@@ -1,0 +1,465 @@
+import { useState } from 'react';
+import { Plus, Archive } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { formatRwf } from '../data/templates';
+import {
+  createResource,
+  createService,
+  updateResourceStatus,
+  updateService,
+} from '../lib/firestoreService';
+import type {
+  BranchRecord,
+  BusinessRecord,
+  ResourceRecord,
+  ResourceType,
+  ServiceRecord,
+} from '../types/sokostyle';
+
+interface ServicesAndResourcesViewProps {
+  user: User;
+  business: BusinessRecord;
+  branches: BranchRecord[];
+  services: ServiceRecord[];
+  resourcesByBranch: Record<string, ResourceRecord[]>;
+  onRefresh: () => Promise<void>;
+}
+
+export function ServicesAndResourcesView({
+  user,
+  business,
+  branches,
+  services,
+  resourcesByBranch,
+  onRefresh,
+}: ServicesAndResourcesViewProps) {
+  const [tab, setTab] = useState<'services' | 'resources'>('services');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Add service form
+  const [svcName, setSvcName] = useState('');
+  const [svcCategory, setSvcCategory] = useState('Styling');
+  const [svcDuration, setSvcDuration] = useState(30);
+  const [svcBuffer, setSvcBuffer] = useState(5);
+  const [svcPrice, setSvcPrice] = useState(5000);
+  const [svcReqResource, setSvcReqResource] = useState(true);
+  const [svcResType, setSvcResType] = useState<ResourceType>('chair');
+
+  // Add resource form
+  const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id ?? '');
+  const [resName, setResName] = useState('');
+  const [resType, setResType] = useState<Exclude<ResourceType, 'none'>>('chair');
+  const [resServiceIds, setResServiceIds] = useState<string[]>([]);
+
+  const showToast = (msg: string) => {
+    setNotice(msg);
+    setError(null);
+    window.setTimeout(() => setNotice(null), 3500);
+  };
+
+  const handleAddService = async () => {
+    if (svcName.trim().length < 2) {
+      setError('Enter a service name.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await createService(user, business.id, {
+        name: svcName,
+        category: svcCategory,
+        durationMinutes: svcDuration,
+        bufferMinutes: svcBuffer,
+        priceRwf: svcPrice,
+        requiresResource: svcReqResource,
+        resourceType: svcReqResource ? svcResType : 'none',
+      });
+      setSvcName('');
+      await onRefresh();
+      showToast('Service added to shared business catalogue.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add service.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleArchiveService = async (svc: ServiceRecord) => {
+    setSaving(true);
+    try {
+      await updateService(user, business.id, svc, {
+        status: svc.status === 'active' ? 'archived' : 'active',
+      });
+      await onRefresh();
+      showToast(svc.status === 'active' ? `Archived "${svc.name}".` : `Restored "${svc.name}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update service.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddResource = async () => {
+    if (!selectedBranchId || resName.trim().length < 2) {
+      setError('Choose a branch and enter a resource name.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await createResource(user, business.id, selectedBranchId, {
+        name: resName,
+        resourceType: resType,
+        compatibleServiceIds: resServiceIds,
+      });
+      setResName('');
+      setResServiceIds([]);
+      await onRefresh();
+      showToast('Operational resource added.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add resource.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const activeBranchId = selectedBranchId || branches[0]?.id || '';
+  const branchResources = resourcesByBranch[activeBranchId] ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs text-neutral-500">Catalogue &amp; physical capacity</p>
+          <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
+            Services &amp; Resources
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setTab('services')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+              tab === 'services' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
+            }`}
+          >
+            Service Catalogue ({services.filter((s) => s.status === 'active').length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('resources')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+              tab === 'resources' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
+            }`}
+          >
+            Chairs, Rooms &amp; Stations
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="p-3.5 rounded-lg bg-teal-50 border border-teal-200 text-sm text-teal-900">
+          {notice}
+        </div>
+      )}
+
+      {tab === 'services' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-neutral-200 rounded-xl p-6">
+            <h3 className="font-display text-base font-semibold text-neutral-950 mb-4">
+              Add shared service
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+              <label className="md:col-span-2 block">
+                <span className="text-xs font-medium text-neutral-700">Service name *</span>
+                <input
+                  type="text"
+                  value={svcName}
+                  onChange={(e) => setSvcName(e.target.value)}
+                  placeholder="e.g. Executive Fade"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Category</span>
+                <input
+                  type="text"
+                  value={svcCategory}
+                  onChange={(e) => setSvcCategory(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Duration (m)</span>
+                <input
+                  type="number"
+                  min={5}
+                  value={svcDuration}
+                  onChange={(e) => setSvcDuration(Number(e.target.value) || 30)}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono tabular-nums border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Price (RWF)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={svcPrice}
+                  onChange={(e) => setSvcPrice(Number(e.target.value) || 0)}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono tabular-nums border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleAddService}
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-neutral-950 rounded-lg hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Add service
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-5 text-xs text-neutral-600">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={svcReqResource}
+                  onChange={(e) => setSvcReqResource(e.target.checked)}
+                />
+                Requires workstation / room
+              </label>
+              {svcReqResource && (
+                <select
+                  value={svcResType}
+                  onChange={(e) => setSvcResType(e.target.value as ResourceType)}
+                  className="px-2.5 py-1 border border-neutral-300 rounded bg-white text-xs"
+                >
+                  <option value="chair">Chair</option>
+                  <option value="station">Nail / Beauty station</option>
+                  <option value="room">Treatment room</option>
+                  <option value="equipment">Equipment</option>
+                </select>
+              )}
+              <label className="inline-flex items-center gap-2">
+                <span>Buffer (min):</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={svcBuffer}
+                  onChange={(e) => setSvcBuffer(Number(e.target.value) || 0)}
+                  className="w-16 px-2 py-1 font-mono tabular-nums border border-neutral-300 rounded"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+            {services.length === 0 ? (
+              <p className="p-8 text-sm text-neutral-500 text-center">No services added yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#f6f7f8] border-b border-neutral-200 text-xs text-neutral-500">
+                    <tr>
+                      <th className="py-3 px-4 font-medium">Service</th>
+                      <th className="py-3 px-4 font-medium">Category</th>
+                      <th className="py-3 px-4 font-medium">Resource</th>
+                      <th className="py-3 px-4 font-medium text-right">Duration</th>
+                      <th className="py-3 px-4 font-medium text-right">Buffer</th>
+                      <th className="py-3 px-4 font-medium text-right">Default Price</th>
+                      <th className="py-3 px-4 font-medium text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {services.map((svc) => (
+                      <tr key={svc.id} className="border-b border-neutral-100 hover:bg-neutral-50/70">
+                        <td className="py-3 px-4 font-medium text-neutral-950">{svc.name}</td>
+                        <td className="py-3 px-4 text-neutral-600">{svc.category}</td>
+                        <td className="py-3 px-4 text-neutral-600 capitalize">
+                          {svc.requiresResource ? svc.resourceType : 'None'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-700">
+                          {svc.durationMinutes} min
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-500">
+                          {svc.bufferMinutes} min
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
+                          {formatRwf(svc.priceRwf)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveService(svc)}
+                            className="inline-flex items-center gap-1 text-xs text-neutral-600 hover:text-neutral-950 cursor-pointer"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            {svc.status === 'active' ? 'Archive' : 'Restore'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'resources' && (
+        <div className="space-y-6">
+          {branches.length === 0 ? (
+            <div className="bg-white border border-neutral-200 rounded-xl p-8 text-center text-sm text-neutral-500">
+              Create a branch first before adding chairs, stations, or treatment rooms.
+            </div>
+          ) : (
+            <>
+              <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                  <label className="block">
+                    <span className="text-xs font-medium text-neutral-700">Branch</span>
+                    <select
+                      value={activeBranchId}
+                      onChange={(e) => setSelectedBranchId(e.target.value)}
+                      className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
+                    >
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-neutral-700">Resource name</span>
+                    <input
+                      type="text"
+                      value={resName}
+                      onChange={(e) => setResName(e.target.value)}
+                      placeholder="e.g. Treatment Room 1"
+                      className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-neutral-700">Type</span>
+                    <select
+                      value={resType}
+                      onChange={(e) => setResType(e.target.value as Exclude<ResourceType, 'none'>)}
+                      className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
+                    >
+                      <option value="chair">Chair</option>
+                      <option value="station">Station</option>
+                      <option value="room">Room</option>
+                      <option value="equipment">Equipment</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddResource}
+                    disabled={saving}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-neutral-950 rounded-lg hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add resource
+                  </button>
+                </div>
+
+                {services.filter((s) => s.status === 'active').length > 0 && (
+                  <div className="pt-2">
+                    <span className="text-xs text-neutral-500 block mb-2">Compatible services (leave empty to allow all matching types)</span>
+                    <div className="flex flex-wrap gap-2">
+                      {services.filter((s) => s.status === 'active').map((svc) => {
+                        const checked = resServiceIds.includes(svc.id);
+                        return (
+                          <button
+                            key={svc.id}
+                            type="button"
+                            onClick={() =>
+                              setResServiceIds((p) =>
+                                p.includes(svc.id) ? p.filter((x) => x !== svc.id) : [...p, svc.id],
+                              )
+                            }
+                            className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                              checked ? 'border-[#0f766e] bg-teal-50 text-teal-900' : 'border-neutral-200 text-neutral-600'
+                            }`}
+                          >
+                            {svc.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+                {branchResources.length === 0 ? (
+                  <p className="p-8 text-sm text-neutral-500 text-center">
+                    No operational resources configured for this branch yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-[#f6f7f8] border-b border-neutral-200 text-xs text-neutral-500">
+                        <tr>
+                          <th className="py-3 px-4 font-medium">Name</th>
+                          <th className="py-3 px-4 font-medium">Type</th>
+                          <th className="py-3 px-4 font-medium">Compatible services</th>
+                          <th className="py-3 px-4 font-medium text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {branchResources.map((res) => (
+                          <tr key={res.id} className="border-b border-neutral-100">
+                            <td className="py-3 px-4 font-medium text-neutral-950">{res.name}</td>
+                            <td className="py-3 px-4 text-neutral-600 capitalize">{res.resourceType}</td>
+                            <td className="py-3 px-4 text-xs text-neutral-600">
+                              {res.compatibleServiceIds.length === 0
+                                ? 'All matching services'
+                                : res.compatibleServiceIds
+                                    .map((id) => services.find((s) => s.id === id)?.name ?? id)
+                                    .join(', ')}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <select
+                                value={res.status}
+                                onChange={async (e) => {
+                                  await updateResourceStatus(
+                                    user,
+                                    business.id,
+                                    activeBranchId,
+                                    res,
+                                    e.target.value as ResourceRecord['status'],
+                                  );
+                                  await onRefresh();
+                                }}
+                                className="px-2 py-1 text-xs border border-neutral-300 rounded bg-white"
+                              >
+                                <option value="active">Active</option>
+                                <option value="maintenance">Maintenance</option>
+                                <option value="archived">Archived</option>
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

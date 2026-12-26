@@ -1,0 +1,936 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import { resolveEffectiveConfig } from './configEngine';
+import { writePlatformAuditLog } from './identityService';
+import {
+  getSlotBuckets,
+  makeSlotLockId,
+  normalizeStaffKey,
+} from './dateUtils';
+import type {
+  AppointmentRecord,
+  AppointmentStatus,
+  BranchRecord,
+  BusinessRecord,
+  BusinessStatus,
+  CustomerActivityRecord,
+  EntryMethod,
+  FavoriteBusinessRecord,
+  MemberRecord,
+  PublicBookingLookup,
+  PublicBusinessRecord,
+  PublicOfferRecord,
+  PublicSlotLockRecord,
+  PublicTicketLookup,
+  QueueTicketRecord,
+  QueueTicketStatus,
+  ServiceRecord,
+  SupportTicketRecord,
+} from '../types/sokostyle';
+
+export const PLATFORM_ADMIN_EMAIL = 'generaskagiraneza9@gmail.com';
+
+export function isVerifiedPlatformAdmin(user: User | null): boolean {
+  return Boolean(user && user.emailVerified && user.email === PLATFORM_ADMIN_EMAIL);
+}
+
+function makeCode(prefix: string): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}-${out}`;
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`.slice(0, 64);
+}
+
+export function toBusinessSlug(name: string, businessId: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48);
+  const suffix = businessId.slice(-6).replace(/[^a-zA-Z0-9]/g, '');
+  return `${base || 'studio'}-${suffix}`;
+}
+
+export async function syncPublicBusiness(
+  business: BusinessRecord,
+  branches: BranchRecord[],
+  services: ServiceRecord[],
+  members: MemberRecord[],
+): Promise<string> {
+  const slug = toBusinessSlug(business.name, business.id);
+  const path = `publicBusinesses/${slug}`;
+  try {
+    const activeBranches = branches.filter((b) => b.status !== 'archived');
+    const primaryDistrict = activeBranches[0]?.district ?? 'Gasabo (Kigali)';
+    const acceptsWalkIns = business.config.queue.enabled;
+    const acceptsAppointments = business.config.appointments.mode !== 'disabled';
+
+    await setDoc(doc(db, 'publicBusinesses', slug), {
+      businessId: business.id,
+      ownerId: business.ownerId,
+      slug,
+      name: business.name.slice(0, 120),
+      category: business.category,
+      status: business.status,
+      description: (business.description ?? '').slice(0, 600),
+      primaryDistrict,
+      currency: business.currency || 'RWF',
+      acceptsWalkIns,
+      acceptsAppointments,
+      branches: activeBranches.slice(0, 30).map((b) => {
+        const eff = resolveEffectiveConfig(business, b).effective;
+        return {
+          id: b.id,
+          name: b.name,
+          code: b.code,
+          district: b.district,
+          address: b.address,
+          status: b.status,
+          acceptsWalkIns: eff.queue.enabled,
+          acceptsAppointments: eff.appointments.mode !== 'disabled',
+          slotIntervalMinutes: eff.appointments.slotIntervalMinutes || 30,
+          hours: b.hours,
+        };
+      }),
+      services: services
+        .filter((s) => s.status === 'active')
+        .slice(0, 80)
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          category: s.category,
+          durationMinutes: s.durationMinutes,
+          priceRwf: s.priceRwf,
+        })),
+      staffNames: members
+        .filter((m) => m.status === 'active' && (m.role === 'staff' || m.role === 'branch_manager' || m.role === 'owner'))
+        .slice(0, 50)
+        .map((m) => m.name),
+      updatedAt: serverTimestamp(),
+    });
+    return slug;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function loadPublicBusinesses(includeInactive = false): Promise<PublicBusinessRecord[]> {
+  const path = 'publicBusinesses';
+  try {
+    const q = includeInactive
+      ? query(collection(db, path), limit(60))
+      : query(collection(db, path), where('status', '==', 'active'), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as PublicBusinessRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadPublicBusinessBySlug(slug: string): Promise<PublicBusinessRecord | null> {
+  const clean = slug.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!clean) return null;
+  const path = `publicBusinesses/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'publicBusinesses', clean));
+    return snap.exists() ? (snap.data() as PublicBusinessRecord) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function loadQueueTickets(businessId: string): Promise<QueueTicketRecord[]> {
+  const path = `businesses/${businessId}/queueTickets`;
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<QueueTicketRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createQueueTicket(
+  input: {
+    businessId: string;
+    businessName: string;
+    branchId: string;
+    branchName: string;
+    customerName: string;
+    customerPhone: string;
+    customerUid?: string;
+    serviceId: string;
+    serviceName: string;
+    preferredStaffId?: string;
+    assignedStaffName?: string;
+    entryMethod: EntryMethod;
+    priceRwf: number;
+    notes?: string;
+  },
+  user: User | null,
+): Promise<{ id: string; ticketCode: string }> {
+  const id = makeId('qt');
+  const ticketCode = makeCode('SS');
+  const path = `businesses/${input.businessId}/queueTickets/${id}`;
+  try {
+    const assignedName = (input.assignedStaffName || 'Next available').slice(0, 120);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', input.businessId, 'queueTickets', id), {
+      businessId: input.businessId,
+      branchId: input.branchId,
+      branchName: input.branchName.slice(0, 100),
+      ticketCode,
+      customerName: input.customerName.trim().slice(0, 100) || 'Guest',
+      customerPhone: input.customerPhone.trim().slice(0, 40),
+      customerUid: user?.uid ?? input.customerUid ?? '',
+      serviceId: input.serviceId,
+      serviceName: input.serviceName.slice(0, 100),
+      preferredStaffId: input.preferredStaffId ?? '',
+      assignedStaffName: assignedName,
+      entryMethod: input.entryMethod,
+      status: 'waiting' as QueueTicketStatus,
+      priceRwf: Math.max(0, Math.round(input.priceRwf)),
+      notes: (input.notes ?? '').trim().slice(0, 240),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Non-PII public lookup doc keyed by unguessable random ticket code
+    batch.set(doc(db, 'publicTickets', ticketCode), {
+      ticketCode,
+      businessId: input.businessId,
+      businessName: input.businessName.slice(0, 120),
+      branchName: input.branchName.slice(0, 100),
+      serviceName: input.serviceName.slice(0, 100),
+      assignedStaffName: assignedName,
+      status: 'waiting' as QueueTicketStatus,
+      updatedAt: serverTimestamp(),
+    });
+
+    // Signed-in customer activity mirror
+    if (user) {
+      batch.set(doc(db, 'users', user.uid, 'activity', id), {
+        userId: user.uid,
+        kind: 'queue',
+        businessId: input.businessId,
+        businessName: input.businessName.slice(0, 120),
+        branchName: input.branchName.slice(0, 100),
+        code: ticketCode,
+        serviceName: input.serviceName.slice(0, 100),
+        priceRwf: Math.max(0, Math.round(input.priceRwf)),
+        status: 'waiting',
+        scheduledLabel: 'Walk-in queue',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return { id, ticketCode };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateQueueTicketStatus(
+  user: User,
+  businessId: string,
+  ticket: QueueTicketRecord,
+  status: QueueTicketStatus,
+  assignedStaffName?: string,
+): Promise<void> {
+  const path = `businesses/${businessId}/queueTickets/${ticket.id}`;
+  try {
+    const nextStaff = (assignedStaffName ?? ticket.assignedStaffName).slice(0, 120);
+    const nowIso = new Date().toISOString();
+    const lifecyclePatch: Record<string, unknown> = {};
+    if (status === 'called') lifecyclePatch.calledAt = nowIso;
+    if (status === 'in_service') lifecyclePatch.startedAt = nowIso;
+    if (status === 'completed') lifecyclePatch.completedAt = nowIso;
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'queueTickets', ticket.id), {
+      status,
+      assignedStaffName: nextStaff,
+      ...lifecyclePatch,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'publicTickets', ticket.ticketCode), {
+      status,
+      assignedStaffName: nextStaff,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeId('log')), {
+      businessId,
+      scope: 'queue',
+      scopeId: ticket.id,
+      scopeName: ticket.ticketCode,
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: (user.displayName || user.email || 'Staff').slice(0, 120),
+      summary: `Queue ticket ${ticket.ticketCode} moved to ${status.replace('_', ' ')}${assignedStaffName ? ` (${nextStaff})` : ''}.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: ticket.status, assignedStaffName: ticket.assignedStaffName },
+      newValues: { status, assignedStaffName: nextStaff },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function lookupPublicTicket(ticketCode: string): Promise<PublicTicketLookup | null> {
+  const clean = ticketCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (clean.length < 4) return null;
+  const path = `publicTickets/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'publicTickets', clean));
+    return snap.exists() ? (snap.data() as PublicTicketLookup) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function loadAppointments(businessId: string): Promise<AppointmentRecord[]> {
+  const path = `businesses/${businessId}/appointments`;
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(80));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AppointmentRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadPublicSlotLocks(
+  businessId: string,
+  branchId: string,
+  scheduledDate: string,
+): Promise<PublicSlotLockRecord[]> {
+  const path = 'publicSlotLocks';
+  try {
+    const q = query(
+      collection(db, path),
+      where('businessId', '==', businessId),
+      where('branchId', '==', branchId),
+      where('scheduledDate', '==', scheduledDate),
+      limit(120),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<PublicSlotLockRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createAppointment(
+  input: {
+    businessId: string;
+    businessName: string;
+    branchId: string;
+    branchName: string;
+    customerName: string;
+    customerPhone: string;
+    serviceId: string;
+    serviceName: string;
+    assignedStaffName?: string;
+    scheduledDate: string;
+    scheduledTime: string;
+    durationMinutes: number;
+    priceRwf: number;
+    notes?: string;
+  },
+  user: User | null,
+): Promise<{ id: string; bookingCode: string }> {
+  const id = makeId('apt');
+  const bookingCode = makeCode('BK');
+  const path = `businesses/${input.businessId}/appointments/${id}`;
+  const cleanStaffName = (input.assignedStaffName || 'Assigned on arrival').trim().slice(0, 120);
+  const lowerStaff = cleanStaffName.toLowerCase();
+  const shouldLockStaff =
+    Boolean(lowerStaff) &&
+    lowerStaff !== 'assigned on arrival' &&
+    lowerStaff !== 'next available' &&
+    lowerStaff !== 'any';
+  const staffKey = normalizeStaffKey(cleanStaffName);
+  const buckets = shouldLockStaff
+    ? getSlotBuckets(input.scheduledTime, input.durationMinutes || 30)
+    : [];
+
+  try {
+    await runTransaction(db, async (tx) => {
+      if (buckets.length > 0) {
+        const lockRefs = buckets.map((bucketTime) =>
+          doc(
+            db,
+            'publicSlotLocks',
+            makeSlotLockId(input.businessId, input.branchId, cleanStaffName, input.scheduledDate, bucketTime),
+          ),
+        );
+        const lockSnaps = await Promise.all(lockRefs.map((ref) => tx.get(ref)));
+        const conflictSnap = lockSnaps.find((s) => s.exists());
+        if (conflictSnap) {
+          const data = conflictSnap.data() as PublicSlotLockRecord;
+          throw new Error(
+            data.status === 'blocked'
+              ? `${cleanStaffName} is blocked off at ${input.scheduledTime} on ${input.scheduledDate}. Please choose another slot.`
+              : `${cleanStaffName} is already booked at ${input.scheduledTime} on ${input.scheduledDate}. Please choose another slot or staff member.`,
+          );
+        }
+
+        lockRefs.forEach((ref, idx) => {
+          tx.set(ref, {
+            businessId: input.businessId,
+            branchId: input.branchId,
+            staffKey,
+            scheduledDate: input.scheduledDate,
+            bucketTime: buckets[idx],
+            status: 'booked',
+            bookingCode,
+            updatedAt: serverTimestamp(),
+          });
+        });
+      }
+
+      tx.set(doc(db, 'businesses', input.businessId, 'appointments', id), {
+        businessId: input.businessId,
+        branchId: input.branchId,
+        branchName: input.branchName.slice(0, 100),
+        bookingCode,
+        customerName: input.customerName.trim().slice(0, 100),
+        customerPhone: input.customerPhone.trim().slice(0, 40),
+        customerUid: user?.uid ?? '',
+        serviceId: input.serviceId,
+        serviceName: input.serviceName.slice(0, 100),
+        assignedStaffName: cleanStaffName,
+        scheduledDate: input.scheduledDate,
+        scheduledTime: input.scheduledTime,
+        durationMinutes: Math.max(5, Math.min(600, Math.round(input.durationMinutes || 30))),
+        priceRwf: Math.max(0, Math.round(input.priceRwf)),
+        status: 'pending' as AppointmentStatus,
+        notes: (input.notes ?? '').trim().slice(0, 240),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      // Zero-PII public lookup doc keyed by unguessable BK-... code (no customer name/phone)
+      tx.set(doc(db, 'publicBookings', bookingCode), {
+        bookingCode,
+        businessId: input.businessId,
+        businessName: input.businessName.slice(0, 120),
+        branchId: input.branchId,
+        branchName: input.branchName.slice(0, 100),
+        serviceName: input.serviceName.slice(0, 100),
+        assignedStaffName: cleanStaffName,
+        scheduledDate: input.scheduledDate,
+        scheduledTime: input.scheduledTime,
+        durationMinutes: Math.max(5, Math.min(600, Math.round(input.durationMinutes || 30))),
+        status: 'pending' as AppointmentStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (user) {
+        tx.set(doc(db, 'users', user.uid, 'activity', id), {
+          userId: user.uid,
+          kind: 'booking',
+          businessId: input.businessId,
+          businessName: input.businessName.slice(0, 120),
+          branchName: input.branchName.slice(0, 100),
+          code: bookingCode,
+          serviceName: input.serviceName.slice(0, 100),
+          priceRwf: Math.max(0, Math.round(input.priceRwf)),
+          status: 'pending',
+          scheduledLabel: `${input.scheduledDate} · ${input.scheduledTime}`,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    return { id, bookingCode };
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('already booked') || err.message.includes('is blocked off'))
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function createQuickBlock(
+  user: User,
+  input: {
+    businessId: string;
+    branchId: string;
+    branchName: string;
+    staffName: string;
+    scheduledDate: string;
+    scheduledTime: string;
+    durationMinutes: number;
+    reason?: string;
+  },
+): Promise<{ id: string; bookingCode: string }> {
+  const id = makeId('blk');
+  const bookingCode = makeCode('BLK');
+  const path = `businesses/${input.businessId}/appointments/${id}`;
+  const cleanStaffName = input.staffName.trim().slice(0, 120);
+  const staffKey = normalizeStaffKey(cleanStaffName);
+  const duration = Math.max(15, Math.min(480, Math.round(input.durationMinutes || 30)));
+  const buckets = getSlotBuckets(input.scheduledTime, duration);
+  const reason = (input.reason ?? 'Offline phone booking / Quick-Block').trim().slice(0, 240);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const lockRefs = buckets.map((bucketTime) =>
+        doc(
+          db,
+          'publicSlotLocks',
+          makeSlotLockId(input.businessId, input.branchId, cleanStaffName, input.scheduledDate, bucketTime),
+        ),
+      );
+      const lockSnaps = await Promise.all(lockRefs.map((ref) => tx.get(ref)));
+      const conflictSnap = lockSnaps.find((s) => s.exists());
+      if (conflictSnap) {
+        throw new Error(
+          `${cleanStaffName} already has a booking or block overlapping ${input.scheduledTime} on ${input.scheduledDate}.`,
+        );
+      }
+
+      lockRefs.forEach((ref, idx) => {
+        tx.set(ref, {
+          businessId: input.businessId,
+          branchId: input.branchId,
+          staffKey,
+          scheduledDate: input.scheduledDate,
+          bucketTime: buckets[idx],
+          status: 'blocked',
+          bookingCode,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      tx.set(doc(db, 'businesses', input.businessId, 'appointments', id), {
+        businessId: input.businessId,
+        branchId: input.branchId,
+        branchName: input.branchName.slice(0, 100),
+        bookingCode,
+        customerName: 'Quick-Block (offline)',
+        customerPhone: '',
+        customerUid: user.uid,
+        serviceId: 'quick_block',
+        serviceName: reason.slice(0, 100) || 'Offline slot block',
+        assignedStaffName: cleanStaffName,
+        scheduledDate: input.scheduledDate,
+        scheduledTime: input.scheduledTime,
+        durationMinutes: duration,
+        priceRwf: 0,
+        status: 'confirmed' as AppointmentStatus,
+        notes: reason,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      tx.set(doc(db, 'businesses', input.businessId, 'auditLogs', makeId('log')), {
+        businessId: input.businessId,
+        scope: 'appointment',
+        scopeId: id,
+        scopeName: bookingCode,
+        version: 1,
+        changedByUid: user.uid,
+        changedByName: (user.displayName || user.email || 'Staff').slice(0, 120),
+        summary: `Quick-Block created for ${cleanStaffName} on ${input.scheduledDate} at ${input.scheduledTime} (${duration}m).`,
+        effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+        previousValues: {},
+        newValues: { staffName: cleanStaffName, scheduledDate: input.scheduledDate, scheduledTime: input.scheduledTime, durationMinutes: duration },
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    return { id, bookingCode };
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('already has a booking or block')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAppointmentStatus(
+  user: User,
+  businessId: string,
+  apt: AppointmentRecord,
+  status: AppointmentStatus,
+): Promise<void> {
+  const path = `businesses/${businessId}/appointments/${apt.id}`;
+  try {
+    const pubBookingRef = doc(db, 'publicBookings', apt.bookingCode);
+    const pubBookingSnap = apt.serviceId !== 'quick_block' ? await getDoc(pubBookingRef) : null;
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'appointments', apt.id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    if (pubBookingSnap && pubBookingSnap.exists()) {
+      batch.update(pubBookingRef, {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (status === 'cancelled' || status === 'no_show') {
+      const lowerStaff = (apt.assignedStaffName || '').trim().toLowerCase();
+      if (lowerStaff && lowerStaff !== 'assigned on arrival' && lowerStaff !== 'next available') {
+        const buckets = getSlotBuckets(apt.scheduledTime, apt.durationMinutes || 30);
+        buckets.forEach((bucketTime) => {
+          const lockId = makeSlotLockId(
+            businessId,
+            apt.branchId,
+            apt.assignedStaffName,
+            apt.scheduledDate,
+            bucketTime,
+          );
+          batch.delete(doc(db, 'publicSlotLocks', lockId));
+        });
+      }
+    }
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeId('log')), {
+      businessId,
+      scope: 'appointment',
+      scopeId: apt.id,
+      scopeName: apt.bookingCode,
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: (user.displayName || user.email || 'Staff').slice(0, 120),
+      summary: `Appointment ${apt.bookingCode} updated to ${status.replace('_', ' ')}.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: apt.status },
+      newValues: { status },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadCustomerFavorites(uid: string): Promise<FavoriteBusinessRecord[]> {
+  const path = `users/${uid}/favorites`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    return snap.docs.map((d) => d.data() as FavoriteBusinessRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function toggleFavoriteBusiness(
+  uid: string,
+  biz: PublicBusinessRecord,
+  isCurrentlyFavorite: boolean,
+): Promise<void> {
+  const path = `users/${uid}/favorites/${biz.businessId}`;
+  try {
+    const ref = doc(db, 'users', uid, 'favorites', biz.businessId);
+    if (isCurrentlyFavorite) {
+      await deleteDoc(ref);
+    } else {
+      await setDoc(ref, {
+        userId: uid,
+        businessId: biz.businessId,
+        slug: biz.slug,
+        name: biz.name,
+        category: biz.category,
+        district: biz.primaryDistrict,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function loadCustomerActivity(uid: string): Promise<CustomerActivityRecord[]> {
+  const path = `users/${uid}/activity`;
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(50)));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CustomerActivityRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createSupportTicket(
+  user: User,
+  input: {
+    requesterType: 'business' | 'customer';
+    businessId?: string;
+    subject: string;
+    message: string;
+  },
+): Promise<string> {
+  const id = makeId('sup');
+  const path = `supportTickets/${id}`;
+  try {
+    await setDoc(doc(db, 'supportTickets', id), {
+      requesterUid: user.uid,
+      requesterName: (user.displayName || user.email || 'User').slice(0, 120),
+      requesterType: input.requesterType,
+      businessId: input.businessId ?? '',
+      subject: input.subject.trim().slice(0, 140),
+      message: input.message.trim().slice(0, 800),
+      status: 'open',
+      resolutionNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function loadSupportTickets(user: User, asAdmin: boolean): Promise<SupportTicketRecord[]> {
+  const path = 'supportTickets';
+  try {
+    const q = asAdmin
+      ? query(collection(db, path), orderBy('createdAt', 'desc'), limit(60))
+      : query(collection(db, path), where('requesterUid', '==', user.uid), limit(30));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<SupportTicketRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateSupportTicketStatus(
+  adminUser: User,
+  ticket: SupportTicketRecord,
+  status: SupportTicketRecord['status'],
+  resolutionNote: string,
+): Promise<void> {
+  const path = `supportTickets/${ticket.id}`;
+  try {
+    const note = resolutionNote.trim().slice(0, 500);
+    await updateDoc(doc(db, 'supportTickets', ticket.id), {
+      status,
+      resolutionNote: note,
+      updatedAt: serverTimestamp(),
+    });
+    await writePlatformAuditLog(adminUser, {
+      action: `support_ticket_${status}`,
+      targetType: 'support_ticket',
+      targetId: ticket.id,
+      targetName: ticket.subject,
+      reason: note || `Status updated to ${status}`,
+      previousValues: { status: ticket.status },
+      newValues: { status, resolutionNote: note },
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadAllBusinessesForAdmin(): Promise<BusinessRecord[]> {
+  const path = 'businesses';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BusinessRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function adminUpdateBusinessStatus(
+  adminUser: User,
+  business: BusinessRecord,
+  nextStatus: BusinessStatus,
+  reason: string,
+): Promise<void> {
+  const path = `businesses/${business.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', business.id), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    const slug = toBusinessSlug(business.name, business.id);
+    const pubRef = doc(db, 'publicBusinesses', slug);
+    const pubSnap = await getDoc(pubRef);
+    if (pubSnap.exists()) {
+      batch.update(pubRef, { status: nextStatus, updatedAt: serverTimestamp() });
+    }
+    batch.set(doc(db, 'businesses', business.id, 'auditLogs', makeId('log')), {
+      businessId: business.id,
+      scope: 'admin',
+      scopeId: business.id,
+      scopeName: business.name.slice(0, 120),
+      version: business.configVersion,
+      changedByUid: adminUser.uid,
+      changedByName: `${adminUser.displayName || 'Admin'} (Platform Admin)`.slice(0, 120),
+      summary: `Platform status changed to ${nextStatus.replace('_', ' ')}: ${reason.trim()}`.slice(0, 240),
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: business.status },
+      newValues: { status: nextStatus, reason: reason.trim() },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    await writePlatformAuditLog(adminUser, {
+      action: `business_status_${nextStatus}`,
+      targetType: 'business',
+      targetId: business.id,
+      targetName: business.name,
+      reason: reason.trim(),
+      previousValues: { status: business.status },
+      newValues: { status: nextStatus },
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function lookupPublicBooking(bookingCode: string): Promise<PublicBookingLookup | null> {
+  const clean = bookingCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (clean.length < 4) return null;
+  const path = `publicBookings/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'publicBookings', clean));
+    return snap.exists() ? (snap.data() as PublicBookingLookup) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function loadPublicOffers(): Promise<PublicOfferRecord[]> {
+  const path = 'publicOffers';
+  try {
+    const q = query(collection(db, path), where('status', '==', 'active'), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<PublicOfferRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadBusinessOffers(businessId: string, ownerId: string): Promise<PublicOfferRecord[]> {
+  const path = 'publicOffers';
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerId', '==', ownerId),
+      where('businessId', '==', businessId),
+      limit(40),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<PublicOfferRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createPublicOffer(
+  business: BusinessRecord,
+  district: string,
+  input: {
+    title: string;
+    discountLabel: string;
+    description: string;
+    promoCode: string;
+    validUntil: string;
+  },
+): Promise<string> {
+  const id = makeId('ofr');
+  const path = `publicOffers/${id}`;
+  try {
+    const slug = toBusinessSlug(business.name, business.id);
+    await setDoc(doc(db, 'publicOffers', id), {
+      businessId: business.id,
+      ownerId: business.ownerId,
+      slug,
+      businessName: business.name.slice(0, 120),
+      district: (district || 'Kigali').slice(0, 80),
+      title: input.title.trim().slice(0, 100),
+      discountLabel: input.discountLabel.trim().slice(0, 32),
+      description: input.description.trim().slice(0, 300),
+      promoCode: input.promoCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24),
+      validUntil: input.validUntil.trim().slice(0, 20),
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePublicOfferStatus(
+  offerId: string,
+  status: 'active' | 'paused',
+): Promise<void> {
+  const path = `publicOffers/${offerId}`;
+  try {
+    await updateDoc(doc(db, 'publicOffers', offerId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePublicOffer(offerId: string): Promise<void> {
+  const path = `publicOffers/${offerId}`;
+  try {
+    await deleteDoc(doc(db, 'publicOffers', offerId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}

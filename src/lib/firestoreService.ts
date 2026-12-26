@@ -1,0 +1,1364 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  DEFAULT_WEEKLY_HOURS,
+  getRecommendedTemplate,
+  getTemplateById,
+} from '../data/templates';
+import type {
+  AppointmentRecord,
+  AuditLogRecord,
+  BranchConfigOverrides,
+  BranchRecord,
+  BranchStatus,
+  BusinessCategory,
+  BusinessCustomerRecord,
+  BusinessRecord,
+  BusinessRole,
+  BusinessStatus,
+  MemberRecord,
+  OperationalConfig,
+  PaymentRecord,
+  PermissionKey,
+  PublicReviewRecord,
+  QueueTicketRecord,
+  ResourceRecord,
+  ResourceType,
+  ServiceRecord,
+} from '../types/sokostyle';
+import { syncPublicBusiness } from './platformService';
+import { syncOwnerMembershipIndex } from './identityService';
+import {
+  loadBusinessCustomers,
+  loadBusinessPayments,
+  loadBusinessReviews,
+} from './operationsService';
+
+export class VersionConflictError extends Error {
+  currentVersion: number;
+  constructor(message: string, currentVersion: number) {
+    super(message);
+    this.name = 'VersionConflictError';
+    this.currentVersion = currentVersion;
+  }
+}
+
+export interface BusinessBundle {
+  branches: BranchRecord[];
+  services: ServiceRecord[];
+  members: MemberRecord[];
+  resourcesByBranch: Record<string, ResourceRecord[]>;
+  auditLogs: AuditLogRecord[];
+  queueTickets: QueueTicketRecord[];
+  appointments: AppointmentRecord[];
+  payments: PaymentRecord[];
+  customers: BusinessCustomerRecord[];
+  reviews: PublicReviewRecord[];
+}
+
+function makeSlugId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  const ts = Date.now().toString(36);
+  return `${prefix}_${ts}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+
+function actorName(user: User): string {
+  return (user.displayName || user.email || 'Business Owner').slice(0, 120);
+}
+
+function sanitizeAuditPayload(obj: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(obj)) as Record<string, unknown>;
+}
+
+export async function ensureUserProfile(user: User): Promise<void> {
+  const path = `users/${user.uid}`;
+  try {
+    const ref = doc(db, 'users', user.uid);
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? (snap.data() as { displayName?: string }) : null;
+    const displayName = (
+      user.displayName ||
+      existing?.displayName ||
+      user.email?.split('@')[0] ||
+      'User'
+    ).slice(0, 120);
+    const email = (user.email || 'user@sokostyle.rw').slice(0, 160);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName,
+        email,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        displayName,
+        email,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function loadOwnedBusinesses(uid: string): Promise<BusinessRecord[]> {
+  const path = 'businesses';
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(25));
+    const snap = await getDocs(q);
+    const rows: BusinessRecord[] = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BusinessRecord, 'id'>),
+    }));
+    rows.sort((a, b) => {
+      const at = a.updatedAt?.toMillis?.() ?? 0;
+      const bt = b.updatedAt?.toMillis?.() ?? 0;
+      return bt - at;
+    });
+    return rows;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadBusinessBundle(businessId: string): Promise<BusinessBundle> {
+  const basePath = `businesses/${businessId}`;
+  try {
+    const [branchSnap, serviceSnap, memberSnap, auditSnap, queueSnap, apptSnap] = await Promise.all([
+      getDocs(query(collection(db, basePath, 'branches'), limit(40))),
+      getDocs(query(collection(db, basePath, 'services'), limit(100))),
+      getDocs(query(collection(db, basePath, 'members'), limit(100))),
+      getDocs(
+        query(
+          collection(db, basePath, 'auditLogs'),
+          orderBy('createdAt', 'desc'),
+          limit(60),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, basePath, 'queueTickets'),
+          orderBy('createdAt', 'desc'),
+          limit(80),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, basePath, 'appointments'),
+          orderBy('createdAt', 'desc'),
+          limit(80),
+        ),
+      ),
+    ]);
+
+    const branches: BranchRecord[] = branchSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BranchRecord, 'id'>),
+    }));
+    const services: ServiceRecord[] = serviceSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<ServiceRecord, 'id'>),
+    }));
+    const members: MemberRecord[] = memberSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<MemberRecord, 'id'>),
+    }));
+    const auditLogs: AuditLogRecord[] = auditSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AuditLogRecord, 'id'>),
+    }));
+    const queueTickets: QueueTicketRecord[] = queueSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<QueueTicketRecord, 'id'>),
+    }));
+    const appointments: AppointmentRecord[] = apptSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<AppointmentRecord, 'id'>),
+    }));
+
+    const resourcesByBranch: Record<string, ResourceRecord[]> = {};
+    const [, payments, customers, reviews] = await Promise.all([
+      Promise.all(
+        branches.map(async (br) => {
+          const resSnap = await getDocs(
+            query(collection(db, basePath, 'branches', br.id, 'resources'), limit(60)),
+          );
+          resourcesByBranch[br.id] = resSnap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ResourceRecord, 'id'>),
+          }));
+        }),
+      ),
+      loadBusinessPayments(businessId).catch(() => []),
+      loadBusinessCustomers(businessId).catch(() => []),
+      loadBusinessReviews(businessId).catch(() => []),
+    ]);
+
+    return {
+      branches,
+      services,
+      members,
+      resourcesByBranch,
+      auditLogs,
+      queueTickets,
+      appointments,
+      payments,
+      customers,
+      reviews,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, basePath);
+  }
+}
+
+export async function createBusinessDraft(
+  user: User,
+  input: {
+    name: string;
+    category: BusinessCategory;
+    phone: string;
+    email?: string;
+    description?: string;
+    website?: string;
+    templateId?: string;
+    onboardingStep?: number;
+  },
+): Promise<string> {
+  const businessId = makeSlugId('biz');
+  const template = input.templateId
+    ? getTemplateById(input.templateId)
+    : getRecommendedTemplate(input.category);
+
+  const bizPath = `businesses/${businessId}`;
+  try {
+    // Step 1: Create root business doc first so downstream rules can resolve ownership via get()
+    await setDoc(doc(db, 'businesses', businessId), {
+      ownerId: user.uid,
+      name: input.name.trim().slice(0, 120),
+      category: input.category,
+      status: 'setup' as BusinessStatus,
+      description: (input.description ?? '').trim().slice(0, 600),
+      phone: input.phone.trim().slice(0, 40),
+      email: (input.email ?? user.email ?? '').trim().slice(0, 160),
+      country: 'Rwanda',
+      currency: 'RWF',
+      timezone: 'Africa/Kigali',
+      website: (input.website ?? '').trim().slice(0, 200),
+      templateId: template.id,
+      templateVersion: template.version,
+      configVersion: 1,
+      onboardingStep: input.onboardingStep ?? 2,
+      onboardingCompleted: false,
+      config: sanitizeAuditPayload(template.defaults as unknown as Record<string, unknown>),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Step 2: Create owner access grant, owner member record, and initial audit log atomically
+    const batch = writeBatch(db);
+    const ownerMemberId = makeSlugId('mem');
+    const logId = makeSlugId('log');
+
+    batch.set(doc(db, 'businesses', businessId, 'access', user.uid), {
+      businessId,
+      uid: user.uid,
+      role: 'owner' as BusinessRole,
+      permissions: [
+        'view_business_profile',
+        'edit_business_identity',
+        'create_branch',
+        'edit_branch_settings',
+        'archive_branch',
+        'manage_users',
+        'assign_branch_staff',
+        'change_template',
+        'edit_branch_workflow',
+        'manage_services',
+        'view_config_history',
+      ] as PermissionKey[],
+      branchIds: [],
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'businesses', businessId, 'members', ownerMemberId), {
+      businessId,
+      name: actorName(user),
+      email: (user.email ?? '').slice(0, 160),
+      phone: input.phone.trim().slice(0, 40),
+      role: 'owner' as BusinessRole,
+      permissions: [],
+      branchIds: [],
+      serviceIds: [],
+      status: 'active',
+      linkedUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', logId), {
+      businessId,
+      scope: 'business',
+      scopeId: businessId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Created business workspace using template "${template.name}".`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: {
+        name: input.name.trim(),
+        category: input.category,
+        templateId: template.id,
+        status: 'setup',
+      },
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    await syncOwnerMembershipIndex(
+      user.uid,
+      { id: businessId, name: input.name.trim(), category: input.category },
+      ownerMemberId,
+    );
+    return businessId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, bizPath);
+  }
+}
+
+export async function updateBusinessIdentity(
+  user: User,
+  business: BusinessRecord,
+  updates: Partial<{
+    name: string;
+    category: BusinessCategory;
+    status: BusinessStatus;
+    description: string;
+    phone: string;
+    email: string;
+    country: string;
+    currency: string;
+    timezone: string;
+    website: string;
+    onboardingStep: number;
+    onboardingCompleted: boolean;
+  }>,
+  summary = 'Updated business identity.',
+): Promise<void> {
+  const path = `businesses/${business.id}`;
+  try {
+    const cleanPayload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    const prevValues: Record<string, unknown> = {};
+    const newValues: Record<string, unknown> = {};
+
+    (Object.keys(updates) as Array<keyof typeof updates>).forEach((key) => {
+      const val = updates[key];
+      if (val === undefined) return;
+      cleanPayload[key] = typeof val === 'string' ? val.trim() : val;
+      prevValues[key] = business[key] ?? '';
+      newValues[key] = cleanPayload[key];
+    });
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', business.id), cleanPayload);
+
+    const logId = makeSlugId('log');
+    batch.set(doc(db, 'businesses', business.id, 'auditLogs', logId), {
+      businessId: business.id,
+      scope: 'business',
+      scopeId: business.id,
+      scopeName: (updates.name ?? business.name).slice(0, 120),
+      version: business.configVersion,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: summary.slice(0, 240),
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: sanitizeAuditPayload(prevValues),
+      newValues: sanitizeAuditPayload(newValues),
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateBusinessConfigTransactional(
+  user: User,
+  businessId: string,
+  expectedVersion: number,
+  nextConfig: OperationalConfig,
+  options: {
+    templateId?: string;
+    templateVersion?: number;
+    summary: string;
+    effectiveAt?: string;
+    scope?: 'business' | 'template';
+    onboardingStep?: number;
+    onboardingCompleted?: boolean;
+    status?: BusinessStatus;
+  },
+): Promise<number> {
+  const path = `businesses/${businessId}`;
+  try {
+    return await runTransaction(db, async (tx) => {
+      const bizRef = doc(db, 'businesses', businessId);
+      const snap = await tx.get(bizRef);
+      if (!snap.exists()) {
+        throw new Error('Business record not found.');
+      }
+      const current = snap.data() as Omit<BusinessRecord, 'id'>;
+      if (current.configVersion !== expectedVersion) {
+        throw new VersionConflictError(
+          `Configuration was updated by another user (version ${current.configVersion}). Reload to merge your edits.`,
+          current.configVersion,
+        );
+      }
+
+      const nextVersion = current.configVersion + 1;
+      const patch: Record<string, unknown> = {
+        config: sanitizeAuditPayload(nextConfig as unknown as Record<string, unknown>),
+        configVersion: nextVersion,
+        updatedAt: serverTimestamp(),
+      };
+      if (options.templateId) patch.templateId = options.templateId;
+      if (options.templateVersion) patch.templateVersion = options.templateVersion;
+      if (options.onboardingStep !== undefined) patch.onboardingStep = options.onboardingStep;
+      if (options.onboardingCompleted !== undefined) patch.onboardingCompleted = options.onboardingCompleted;
+      if (options.status) patch.status = options.status;
+
+      tx.update(bizRef, patch);
+
+      const logRef = doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log'));
+      tx.set(logRef, {
+        businessId,
+        scope: options.scope ?? 'business',
+        scopeId: businessId,
+        scopeName: current.name.slice(0, 120),
+        version: nextVersion,
+        changedByUid: user.uid,
+        changedByName: actorName(user),
+        summary: options.summary.slice(0, 240),
+        effectiveAt:
+          options.effectiveAt || new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+        previousValues: sanitizeAuditPayload({
+          templateId: current.templateId,
+          queue: current.config.queue,
+          appointments: current.config.appointments,
+          entryMethods: current.config.entryMethods,
+          lockedKeys: current.config.lockedKeys ?? [],
+        }),
+        newValues: sanitizeAuditPayload({
+          templateId: options.templateId ?? current.templateId,
+          queue: nextConfig.queue,
+          appointments: nextConfig.appointments,
+          entryMethods: nextConfig.entryMethods,
+          lockedKeys: nextConfig.lockedKeys ?? [],
+        }),
+        createdAt: serverTimestamp(),
+      });
+
+      return nextVersion;
+    });
+  } catch (err) {
+    if (err instanceof VersionConflictError) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function createBranch(
+  user: User,
+  businessId: string,
+  input: {
+    code: string;
+    name: string;
+    district: string;
+    address: string;
+    phone: string;
+    status: BranchStatus;
+    copyDefaults: boolean;
+    hours?: BranchRecord['hours'];
+    configOverrides?: BranchConfigOverrides;
+  },
+): Promise<string> {
+  const branchId = makeSlugId('br');
+  const path = `businesses/${businessId}/branches/${branchId}`;
+  try {
+    const cleanCode = input.code
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '-')
+      .slice(0, 24) || 'BR-01';
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'branches', branchId), {
+      businessId,
+      code: cleanCode,
+      name: input.name.trim().slice(0, 100),
+      district: input.district.trim().slice(0, 80),
+      address: input.address.trim().slice(0, 240),
+      phone: input.phone.trim().slice(0, 40),
+      status: input.status,
+      copyDefaults: input.copyDefaults,
+      configVersion: 1,
+      hours: input.hours ?? DEFAULT_WEEKLY_HOURS,
+      closures: [],
+      configOverrides: sanitizeAuditPayload((input.configOverrides ?? {}) as Record<string, unknown>),
+      serviceOverrides: {},
+      displayPrefs: {
+        showQueueDisplay: true,
+        showEstimatedWait: true,
+        language: 'en',
+      },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'branch',
+      scopeId: branchId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Created branch "${input.name.trim()}" (${cleanCode}).`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: {
+        code: cleanCode,
+        district: input.district,
+        status: input.status,
+        copyDefaults: input.copyDefaults,
+      },
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return branchId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateBranchTransactional(
+  user: User,
+  businessId: string,
+  branchId: string,
+  expectedVersion: number,
+  updates: Partial<{
+    name: string;
+    district: string;
+    address: string;
+    phone: string;
+    status: BranchStatus;
+    copyDefaults: boolean;
+    hours: BranchRecord['hours'];
+    closures: BranchRecord['closures'];
+    configOverrides: BranchConfigOverrides;
+    serviceOverrides: BranchRecord['serviceOverrides'];
+    displayPrefs: BranchRecord['displayPrefs'];
+  }>,
+  summary: string,
+): Promise<number> {
+  const path = `businesses/${businessId}/branches/${branchId}`;
+  try {
+    return await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'businesses', businessId, 'branches', branchId);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Branch not found.');
+      const current = snap.data() as Omit<BranchRecord, 'id'>;
+      if (current.configVersion !== expectedVersion) {
+        throw new VersionConflictError(
+          `Branch settings changed elsewhere (version ${current.configVersion}). Reload before saving.`,
+          current.configVersion,
+        );
+      }
+
+      const nextVersion = current.configVersion + 1;
+      const patch: Record<string, unknown> = {
+        configVersion: nextVersion,
+        updatedAt: serverTimestamp(),
+      };
+      const prevVals: Record<string, unknown> = {};
+      const nextVals: Record<string, unknown> = {};
+
+      (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
+        const val = updates[k];
+        if (val === undefined) return;
+        patch[k] = typeof val === 'string' ? val.trim() : sanitizeAuditPayload(val as unknown as Record<string, unknown>);
+        prevVals[k] = current[k] ?? null;
+        nextVals[k] = patch[k];
+      });
+
+      tx.update(ref, patch);
+
+      tx.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+        businessId,
+        scope: 'branch',
+        scopeId: branchId,
+        scopeName: (updates.name ?? current.name).slice(0, 120),
+        version: nextVersion,
+        changedByUid: user.uid,
+        changedByName: actorName(user),
+        summary: summary.slice(0, 240),
+        effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+        previousValues: sanitizeAuditPayload(prevVals),
+        newValues: sanitizeAuditPayload(nextVals),
+        createdAt: serverTimestamp(),
+      });
+
+      return nextVersion;
+    });
+  } catch (err) {
+    if (err instanceof VersionConflictError) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function archiveBranch(
+  user: User,
+  businessId: string,
+  branch: BranchRecord,
+): Promise<void> {
+  const path = `businesses/${businessId}/branches/${branch.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'branches', branch.id), {
+      status: 'archived' as BranchStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'branch',
+      scopeId: branch.id,
+      scopeName: branch.name.slice(0, 120),
+      version: branch.configVersion,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Archived branch "${branch.name}" while preserving all historical records.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: branch.status },
+      newValues: { status: 'archived' },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function createService(
+  user: User,
+  businessId: string,
+  input: {
+    name: string;
+    category: string;
+    description?: string;
+    durationMinutes: number;
+    bufferMinutes: number;
+    priceRwf: number;
+    requiresResource: boolean;
+    resourceType: ResourceType;
+  },
+): Promise<string> {
+  const serviceId = makeSlugId('svc');
+  const path = `businesses/${businessId}/services/${serviceId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'services', serviceId), {
+      businessId,
+      name: input.name.trim().slice(0, 100),
+      category: input.category.trim().slice(0, 60) || 'General',
+      description: (input.description ?? '').trim().slice(0, 300),
+      durationMinutes: Math.max(5, Math.min(600, Math.round(input.durationMinutes))),
+      bufferMinutes: Math.max(0, Math.min(120, Math.round(input.bufferMinutes))),
+      priceRwf: Math.max(0, Math.round(input.priceRwf)),
+      requiresResource: input.requiresResource,
+      resourceType: input.requiresResource ? input.resourceType : 'none',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'service',
+      scopeId: serviceId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Added service "${input.name.trim()}" (${input.priceRwf.toLocaleString('en-US')} RWF · ${input.durationMinutes}m).`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: {
+        name: input.name.trim(),
+        priceRwf: input.priceRwf,
+        durationMinutes: input.durationMinutes,
+      },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return serviceId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateService(
+  user: User,
+  businessId: string,
+  service: ServiceRecord,
+  updates: Partial<{
+    name: string;
+    category: string;
+    description: string;
+    durationMinutes: number;
+    bufferMinutes: number;
+    priceRwf: number;
+    requiresResource: boolean;
+    resourceType: ResourceType;
+    status: 'active' | 'archived';
+  }>,
+): Promise<void> {
+  const path = `businesses/${businessId}/services/${service.id}`;
+  try {
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
+      if (updates[k] !== undefined) patch[k] = updates[k];
+    });
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'services', service.id), patch);
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'service',
+      scopeId: service.id,
+      scopeName: (updates.name ?? service.name).slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: updates.status === 'archived'
+        ? `Archived service "${service.name}".`
+        : `Updated service "${updates.name ?? service.name}".`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { priceRwf: service.priceRwf, status: service.status },
+      newValues: sanitizeAuditPayload(updates as Record<string, unknown>),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function createMember(
+  user: User,
+  businessId: string,
+  input: {
+    name: string;
+    email?: string;
+    phone: string;
+    role: BusinessRole;
+    permissions: PermissionKey[];
+    branchIds: string[];
+    serviceIds: string[];
+    status?: MemberRecord['status'];
+    commissionRatePercent?: number;
+  },
+): Promise<string> {
+  const memberId = makeSlugId('mem');
+  const path = `businesses/${businessId}/members/${memberId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'members', memberId), {
+      businessId,
+      name: input.name.trim().slice(0, 120),
+      email: (input.email ?? '').trim().slice(0, 160),
+      phone: input.phone.trim().slice(0, 40),
+      role: input.role,
+      permissions: input.permissions.slice(0, 20),
+      branchIds: input.branchIds.slice(0, 20),
+      serviceIds: input.serviceIds.slice(0, 50),
+      status: input.status ?? 'active',
+      commissionRatePercent: Math.max(0, Math.min(100, Math.round(input.commissionRatePercent ?? 0))),
+      linkedUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'member',
+      scopeId: memberId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Added staff member "${input.name.trim()}" as ${input.role.replace('_', ' ')}.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: { role: input.role, branchIds: input.branchIds },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return memberId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateMember(
+  user: User,
+  businessId: string,
+  member: MemberRecord,
+  updates: Partial<{
+    name: string;
+    email: string;
+    phone: string;
+    role: BusinessRole;
+    permissions: PermissionKey[];
+    branchIds: string[];
+    serviceIds: string[];
+    status: MemberRecord['status'];
+    commissionRatePercent: number;
+  }>,
+  summary: string,
+): Promise<void> {
+  const path = `businesses/${businessId}/members/${member.id}`;
+  try {
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
+      if (updates[k] !== undefined) patch[k] = updates[k];
+    });
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'members', member.id), patch);
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'member',
+      scopeId: member.id,
+      scopeName: (updates.name ?? member.name).slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: summary.slice(0, 240),
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {
+        role: member.role,
+        branchIds: member.branchIds,
+        permissions: member.permissions,
+        status: member.status,
+      },
+      newValues: sanitizeAuditPayload(updates as Record<string, unknown>),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function createResource(
+  user: User,
+  businessId: string,
+  branchId: string,
+  input: {
+    name: string;
+    resourceType: Exclude<ResourceType, 'none'>;
+    compatibleServiceIds: string[];
+  },
+): Promise<string> {
+  const resourceId = makeSlugId('res');
+  const path = `businesses/${businessId}/branches/${branchId}/resources/${resourceId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'branches', branchId, 'resources', resourceId), {
+      businessId,
+      branchId,
+      name: input.name.trim().slice(0, 80),
+      resourceType: input.resourceType,
+      compatibleServiceIds: input.compatibleServiceIds.slice(0, 50),
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'resource',
+      scopeId: resourceId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Added ${input.resourceType} resource "${input.name.trim()}".`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: { resourceType: input.resourceType, compatibleServiceIds: input.compatibleServiceIds },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return resourceId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateResourceStatus(
+  user: User,
+  businessId: string,
+  branchId: string,
+  resource: ResourceRecord,
+  status: ResourceRecord['status'],
+): Promise<void> {
+  const path = `businesses/${businessId}/branches/${branchId}/resources/${resource.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'branches', branchId, 'resources', resource.id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'resource',
+      scopeId: resource.id,
+      scopeName: resource.name.slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Set resource "${resource.name}" status to ${status}.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: resource.status },
+      newValues: { status },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Explicit user-triggered workspace seed matching the Kigali Beauty Group
+ * multi-branch example from the architecture specification.
+ */
+export async function seedKigaliBeautyGroup(user: User): Promise<string> {
+  const businessId = makeSlugId('biz_kbg');
+  const template = getTemplateById('tpl_hair_salon_hybrid_v1');
+
+  try {
+    await setDoc(doc(db, 'businesses', businessId), {
+      ownerId: user.uid,
+      name: 'Kigali Beauty Group',
+      category: 'hair_salon' as BusinessCategory,
+      status: 'active' as BusinessStatus,
+      description: 'Multi-branch hair styling, grooming, and beauty studio group across Kigali.',
+      phone: '+250 788 410 220',
+      email: (user.email ?? 'hello@kigalibeauty.rw').slice(0, 160),
+      country: 'Rwanda',
+      currency: 'RWF',
+      timezone: 'Africa/Kigali',
+      website: 'https://kigalibeauty.rw',
+      templateId: template.id,
+      templateVersion: template.version,
+      configVersion: 2,
+      onboardingStep: 8,
+      onboardingCompleted: true,
+      config: {
+        ...template.defaults,
+        lockedKeys: ['operations.paymentMethods', 'operations.receiptEnabled'],
+      },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const batch = writeBatch(db);
+    const brKimId = makeSlugId('br_kim');
+    const brNyaId = makeSlugId('br_nya');
+    const svc1 = makeSlugId('svc_cut');
+    const svc2 = makeSlugId('svc_braid');
+    const svc3 = makeSlugId('svc_blow');
+
+    // Owner RBAC access grant
+    batch.set(doc(db, 'businesses', businessId, 'access', user.uid), {
+      businessId,
+      uid: user.uid,
+      role: 'owner' as BusinessRole,
+      permissions: [
+        'view_business_profile',
+        'edit_business_identity',
+        'create_branch',
+        'edit_branch_settings',
+        'archive_branch',
+        'manage_users',
+        'assign_branch_staff',
+        'change_template',
+        'edit_branch_workflow',
+        'manage_services',
+        'view_config_history',
+      ] as PermissionKey[],
+      branchIds: [brKimId, brNyaId],
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    });
+
+    // Shared services
+    batch.set(doc(db, 'businesses', businessId, 'services', svc1), {
+      businessId,
+      name: 'Precision Haircut & Wash',
+      category: 'Styling',
+      description: 'Wash, tailored cut, and finish.',
+      durationMinutes: 40,
+      bufferMinutes: 10,
+      priceRwf: 8000,
+      requiresResource: true,
+      resourceType: 'chair',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'services', svc2), {
+      businessId,
+      name: 'Knotless Braids (Medium)',
+      category: 'Braiding',
+      description: 'Lightweight protective braids.',
+      durationMinutes: 180,
+      bufferMinutes: 20,
+      priceRwf: 35000,
+      requiresResource: true,
+      resourceType: 'chair',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'services', svc3), {
+      businessId,
+      name: 'Deep Conditioning & Facial Steam',
+      category: 'Treatment',
+      description: 'Botanical mask with warm steam session.',
+      durationMinutes: 60,
+      bufferMinutes: 15,
+      priceRwf: 22000,
+      requiresResource: true,
+      resourceType: 'room',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Branch A: Kimironko (Walk-ins, Shared queue)
+    batch.set(doc(db, 'businesses', businessId, 'branches', brKimId), {
+      businessId,
+      code: 'KGL-KIM',
+      name: 'Kimironko',
+      district: 'Gasabo (Kigali)',
+      address: 'KG 11 Ave, Near Kimironko Market',
+      phone: '+250 788 410 221',
+      status: 'active',
+      copyDefaults: true,
+      configVersion: 1,
+      hours: DEFAULT_WEEKLY_HOURS,
+      closures: [],
+      configOverrides: {
+        entryMethods: ['walk_in', 'staff_registration', 'qr_code'],
+        queue: {
+          enabled: true,
+          organization: 'shared',
+          allocation: 'fifo',
+          assignmentControl: 'automatic',
+        },
+        appointments: { mode: 'disabled' },
+      },
+      serviceOverrides: {
+        [svc1]: { enabled: true, priceRwfOverride: 6500 },
+        [svc3]: { enabled: false, priceRwfOverride: null },
+      },
+      displayPrefs: { showQueueDisplay: true, showEstimatedWait: true, language: 'rw' },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Branch B: Nyarugenge (Appointments + walk-ins, Receptionist allocation)
+    batch.set(doc(db, 'businesses', businessId, 'branches', brNyaId), {
+      businessId,
+      code: 'KGL-NYA',
+      name: 'Nyarugenge',
+      district: 'Nyarugenge (Kigali)',
+      address: 'KN 4 Ave, Kigali Heights Plaza Floor 2',
+      phone: '+250 788 410 222',
+      status: 'active',
+      copyDefaults: true,
+      configVersion: 1,
+      hours: DEFAULT_WEEKLY_HOURS,
+      closures: [],
+      configOverrides: {
+        entryMethods: ['walk_in', 'public_booking_link', 'whatsapp_assisted', 'phone_registration'],
+        queue: {
+          enabled: true,
+          organization: 'per_staff',
+          allocation: 'manual',
+          assignmentControl: 'receptionist',
+        },
+        appointments: { mode: 'hybrid', slotIntervalMinutes: 30 },
+      },
+      serviceOverrides: {
+        [svc2]: { enabled: true, priceRwfOverride: 40000 },
+      },
+      displayPrefs: { showQueueDisplay: true, showEstimatedWait: true, language: 'en' },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Sample resources
+    batch.set(doc(db, 'businesses', businessId, 'branches', brKimId, 'resources', makeSlugId('res')), {
+      businessId,
+      branchId: brKimId,
+      name: 'Styling Chair 1-4',
+      resourceType: 'chair',
+      compatibleServiceIds: [svc1, svc2],
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'branches', brNyaId, 'resources', makeSlugId('res')), {
+      businessId,
+      branchId: brNyaId,
+      name: 'Styling Chair Suite',
+      resourceType: 'chair',
+      compatibleServiceIds: [svc1, svc2],
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'branches', brNyaId, 'resources', makeSlugId('res')), {
+      businessId,
+      branchId: brNyaId,
+      name: 'Treatment Room A',
+      resourceType: 'room',
+      compatibleServiceIds: [svc3],
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Sample staff (including cross-branch assignment!)
+    batch.set(doc(db, 'businesses', businessId, 'members', makeSlugId('mem')), {
+      businessId,
+      name: actorName(user),
+      email: (user.email ?? '').slice(0, 160),
+      phone: '+250 788 410 220',
+      role: 'owner',
+      permissions: [],
+      branchIds: [brKimId, brNyaId],
+      serviceIds: [svc1, svc2, svc3],
+      status: 'active',
+      linkedUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'members', makeSlugId('mem')), {
+      businessId,
+      name: 'Aline Uwimana',
+      email: 'aline@kigalibeauty.rw',
+      phone: '+250 788 552 104',
+      role: 'branch_manager',
+      permissions: ['edit_branch_settings', 'edit_branch_workflow', 'assign_branch_staff', 'view_config_history'],
+      branchIds: [brNyaId],
+      serviceIds: [svc1, svc2, svc3],
+      status: 'active',
+      linkedUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'members', makeSlugId('mem')), {
+      businessId,
+      name: 'Jean Claude Habimana',
+      email: 'jc@kigalibeauty.rw',
+      phone: '+250 788 601 889',
+      role: 'staff',
+      permissions: ['view_business_profile'],
+      branchIds: [brKimId, brNyaId],
+      serviceIds: [svc1],
+      status: 'active',
+      linkedUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'members', makeSlugId('mem')), {
+      businessId,
+      name: 'Claudine Mukamana',
+      email: 'claudine@kigalibeauty.rw',
+      phone: '+250 788 712 403',
+      role: 'receptionist',
+      permissions: ['view_business_profile'],
+      branchIds: [brNyaId],
+      serviceIds: [],
+      status: 'active',
+      linkedUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Audit history
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'business',
+      scopeId: businessId,
+      scopeName: 'Kigali Beauty Group',
+      version: 2,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: 'Locked payment methods and receipt preferences across all branches.',
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { lockedKeys: [] },
+      newValues: { lockedKeys: ['operations.paymentMethods', 'operations.receiptEnabled'] },
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'branch',
+      scopeId: brKimId,
+      scopeName: 'Kimironko',
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: 'Configured Kimironko as walk-in shared FIFO queue with local haircut price RWF 6,500.',
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { appointments: { mode: 'hybrid' } },
+      newValues: { appointments: { mode: 'disabled' }, queue: { organization: 'shared', allocation: 'fifo' } },
+      createdAt: serverTimestamp(),
+    });
+
+    // Sample live queue tickets & appointment so dashboards are populated
+    const qt1Id = makeSlugId('qt');
+    const qt2Id = makeSlugId('qt');
+    const apt1Id = makeSlugId('apt');
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    batch.set(doc(db, 'businesses', businessId, 'queueTickets', qt1Id), {
+      businessId,
+      branchId: brKimId,
+      branchName: 'Kimironko',
+      ticketCode: 'SS-4K2M9Q',
+      customerName: 'Patrick Ndayishimiye',
+      customerPhone: '+250 788 301 445',
+      customerUid: '',
+      serviceId: svc1,
+      serviceName: 'Precision Haircut & Wash',
+      preferredStaffId: '',
+      assignedStaffName: 'Jean Claude Habimana',
+      entryMethod: 'walk_in',
+      status: 'waiting',
+      priceRwf: 6500,
+      notes: 'Requested low fade.',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'publicTickets', 'SS-4K2M9Q'), {
+      ticketCode: 'SS-4K2M9Q',
+      businessId,
+      businessName: 'Kigali Beauty Group',
+      branchName: 'Kimironko',
+      serviceName: 'Precision Haircut & Wash',
+      assignedStaffName: 'Jean Claude Habimana',
+      status: 'waiting',
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'businesses', businessId, 'queueTickets', qt2Id), {
+      businessId,
+      branchId: brNyaId,
+      branchName: 'Nyarugenge',
+      ticketCode: 'SS-8R5T3P',
+      customerName: 'Sandrine Iradukunda',
+      customerPhone: '+250 788 922 110',
+      customerUid: '',
+      serviceId: svc2,
+      serviceName: 'Knotless Braids (Medium)',
+      preferredStaffId: '',
+      assignedStaffName: 'Aline Uwimana',
+      entryMethod: 'qr_code',
+      status: 'in_service',
+      priceRwf: 40000,
+      notes: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(doc(db, 'businesses', businessId, 'appointments', apt1Id), {
+      businessId,
+      branchId: brNyaId,
+      branchName: 'Nyarugenge',
+      bookingCode: 'BK-9N7W4K',
+      customerName: 'Diane Uwase',
+      customerPhone: '+250 788 640 992',
+      customerUid: '',
+      serviceId: svc3,
+      serviceName: 'Deep Conditioning & Facial Steam',
+      assignedStaffName: 'Aline Uwimana',
+      scheduledDate: todayStr,
+      scheduledTime: '14:30',
+      durationMinutes: 60,
+      priceRwf: 22000,
+      status: 'confirmed',
+      notes: 'Sensitive skin preference noted.',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+
+    // Publish non-PII public storefront for account-free customer discovery
+    const loadedBiz = {
+      id: businessId,
+      ownerId: user.uid,
+      name: 'Kigali Beauty Group',
+      category: 'hair_salon' as BusinessCategory,
+      status: 'active' as BusinessStatus,
+      description: 'Multi-branch hair styling, grooming, and beauty studio group across Kigali.',
+      phone: '+250 788 410 220',
+      country: 'Rwanda',
+      currency: 'RWF',
+      timezone: 'Africa/Kigali',
+      templateId: template.id,
+      templateVersion: template.version,
+      configVersion: 2,
+      onboardingStep: 8,
+      onboardingCompleted: true,
+      config: {
+        ...template.defaults,
+        lockedKeys: ['operations.paymentMethods', 'operations.receiptEnabled'],
+      },
+    } as BusinessRecord;
+
+    const bundle = await loadBusinessBundle(businessId);
+    await syncPublicBusiness(loadedBiz, bundle.branches, bundle.services, bundle.members);
+    await syncOwnerMembershipIndex(
+      user.uid,
+      { id: businessId, name: 'Kigali Beauty Group', category: 'hair_salon' },
+      'owner',
+    );
+    return businessId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `businesses/${businessId}`);
+  }
+}

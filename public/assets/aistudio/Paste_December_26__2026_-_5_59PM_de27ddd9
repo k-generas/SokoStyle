@@ -1,0 +1,944 @@
+# **SokoStyle — Complete User Features & Access Specification**
+
+
+
+Product requirements v1.0
+
+All three user groups
+
+
+
+We are now defining the complete user experience from account creation to daily operations.
+
+The objective is simple:
+
+**Every person using SokoStyle should see the features they need, have the permissions they are entitled to, and never be exposed to controls they are not authorized to use.**
+
+We will define three main user groups:
+
+1. **Platform administrators** — operate and control SokoStyle itself.
+2. **Business users** — own and operate salons, barbershops and other businesses.
+3. **Customers** — discover businesses, join queues, book services and manage their customer activity.
+
+One important distinction: business owners, managers, receptionists, barbers and stylists are all business-side users. They should not need separate authentication systems. Their permissions determine what they can access.
+
+# **1. Overall user architecture**
+
+**SokoStyle Platform**
+
+Authentication · Authorization · Business data · Customer data
+
+**Admin**
+
+Platform control
+
+**Business**
+
+Business operations
+
+**Customer**
+
+Service access
+
+These are three different access experiences, but they can use a shared identity and authentication foundation.
+
+## **Important account-design decisions**
+
+- An administrator account must not be created through public business registration.
+- A business owner registers a normal account, then creates or claims a business.
+- Staff receive invitations from authorized business users.
+- Customers can browse without an account where possible.
+- Customers should not be forced to register just to see available services.
+- A person can be both a customer and a business user under the same login identity.
+- A person can belong to multiple businesses, with separate permissions in each.
+
+# **2. User group A — Platform administrators**
+
+## **A1. Who is an administrator?**
+
+An administrator is responsible for operating the SokoStyle platform, not managing the daily activities of an individual salon.
+
+We should distinguish these administrator roles:
+
+| Role                  | Responsibility                                      |
+| --------------------- | --------------------------------------------------- |
+| Superadmin            | Full platform control                               |
+| Platform support      | Assist businesses and customers                     |
+| Platform operations   | Monitor business activity and system operations     |
+| Finance administrator | Manage platform subscriptions and financial records |
+| Platform analyst      | Access permitted platform-wide analytics            |
+
+For the first release, some of these can be permission sets rather than separate formal job titles.
+
+[ezyrentalsweb](https://images.openai.com/static-rsc-4/uhsyx7u36VlC4YfmVFsOfDEMGoFwJL7D7GlGmEMmRfnES-AxrmbJLIHOXZ6fI-mhz0H6tG32hyaqeevA-IaMEBWMqRAsOe4nfF9uE2XVAuw-rihMuq4w9pHR6Hc5SwgLmefKWf0EUcOhnTTnT2GKAoYLL3u946MOXAxRdPiGE-c?purpose=inline)
+
+[ezyrentals.ca](https://ezyrentals.ca/?utm_source=chatgpt.com)
+
+## **A2. Administrator account creation**
+
+**Do not put an administrator registration button on the public login page.**
+
+Recommended workflow:
+
+1. Superadmin or authorized administrator creates an invitation.
+2. Invitee receives a secure invitation.
+3. Invitee verifies their email or phone and establishes credentials.
+4. Invitee sets up multi-factor authentication.
+5. Superadmin assigns an administrator role and permissions.
+6. Administrator logs in and accesses the platform control dashboard.
+
+An administrator account should have:
+
+- Verified contact information.
+- Strong authentication.
+- Multi-factor authentication.
+- Active/inactive status.
+- Assigned role and permissions.
+- Login history.
+- Security audit history.
+
+## **A3. Administrator login**
+
+After authentication, the administrator lands on the **Platform Dashboard**.
+
+The dashboard should show:
+
+- Total registered businesses.
+- Active businesses.
+- Temporarily closed and suspended businesses.
+- Total registered customers.
+- Total business users.
+- New registrations.
+- Subscription status and platform revenue, when monetization is active.
+- Platform incidents and system health.
+- Support requests awaiting attention.
+
+These metrics should be calculated from actual platform records, not manually maintained figures.
+
+## **A4. Administrator features**
+
+### **1. Dashboard and analytics**
+
+- Platform overview.
+- Business growth statistics.
+- Customer activity.
+- User registration trends.
+- Business category distribution.
+- Branch activity.
+- Subscription performance.
+- Operational reports.
+
+### **2. Business management**
+
+- View registered businesses.
+- Search and filter businesses.
+- View business profiles.
+- View branch information.
+- Review business status.
+- Suspend or reinstate businesses with an authorized reason.
+- Handle ownership disputes.
+- Review business verification requests, if verification is introduced.
+- View business configuration for troubleshooting.
+
+An administrator should not silently modify a business's operating rules.
+
+### **3. User management**
+
+- Search platform users.
+- View account status.
+- Review account security events.
+- Disable compromised accounts.
+- Manage administrator invitations.
+- Assign administrator roles.
+- Handle account recovery cases.
+- Review suspicious activity.
+
+### **4. Customer management**
+
+- Search customer accounts.
+- Review support-related account information.
+- Handle reported issues.
+- Investigate duplicate accounts.
+- Manage customer complaints according to policy.
+
+Customer data access must be limited to what is necessary for the support task.
+
+### **5. Platform configuration**
+
+- Manage available business categories.
+- Manage operational templates.
+- Manage platform-wide defaults.
+- Manage supported features.
+- Configure platform notifications.
+- Manage subscription plans.
+- Manage platform policies.
+
+### **6. Support and dispute management**
+
+- Receive support requests.
+- Assign support cases.
+- Track case status.
+- Communicate with businesses and customers.
+- Record resolution notes.
+- Escalate cases.
+
+### **7. Audit and security**
+
+- View administrator actions.
+- Review login history.
+- Review configuration changes.
+- Review suspension history.
+- Review permission changes.
+- Investigate suspicious access.
+
+## **A5. Administrator permissions**
+
+| Feature                  | Superadmin | Support       | Operations    | Finance        |
+| ------------------------ | ---------- | ------------- | ------------- | -------------- |
+| Platform overview        | ✓          | Limited       | ✓             | Limited        |
+| Create administrators    | ✓          | —             | —             | —              |
+| Manage businesses        | ✓          | Limited       | Limited       | —              |
+| Suspend businesses       | ✓          | —             | \*            | —              |
+| Manage customers         | ✓          | Support scope | Limited       | —              |
+| Manage templates         | ✓          | —             | \*            | —              |
+| Manage subscriptions     | ✓          | —             | —             | ✓              |
+| View audit logs          | ✓          | Own cases     | Relevant logs | Financial logs |
+| Change platform security | ✓          | —             | —             | —              |
+
+`*` Requires explicit permission.
+
+**Security rule:** Even a superadmin's actions should be logged. No one should have invisible platform-level control.
+
+# **3. User group B — Business owners and business teams**
+
+This is the most important user group for commercial success.
+
+If owners find SokoStyle difficult, they will stop using it. If their staff cannot operate it quickly, the business will return to its old workflow.
+
+## **B1. Business-side user types**
+
+| User             | Main purpose                                         |
+| ---------------- | ---------------------------------------------------- |
+| Business owner   | Own and control the business                         |
+| Co-owner         | Share ownership and authorized control, if supported |
+| Business manager | Oversee business operations                          |
+| Branch manager   | Manage an assigned branch                            |
+| Receptionist     | Register and coordinate customers                    |
+| Barber/stylist   | Deliver services and manage assigned work            |
+| Accountant       | Manage financial records                             |
+
+We should support configurable roles, rather than creating a completely separate application for each one.
+
+## **B2. Business owner account creation**
+
+[Shot of a handsome young barber standing alone in his salon and using his cellphone](https://images.openai.com/static-rsc-4/OnfhwA4CSe5dtf4_mnD9nsMqUAT-4rPgAQ5fcDd9NF1OFzNcW9dyiaOpTfDG1-ct0qK1hU11D6H77hhrxoYVheJ6kQ4Z_58OK2XopjvqKAdskICOXgy669BFxEjQmALKH9KgiUuFRlzAEJz2r5ar0XCpCoBqzesLEoHQp7RPWqMJedIMeEhjRbNZzlEFntSj?purpose=inline)
+
+The owner should follow this journey:
+
+## **Business owner registration**
+
+1. **Open SokoStyle**
+
+   Select "I'm a business owner."
+2. **Create personal account**
+
+   Enter name, phone or email and establish authentication credentials.
+3. **Verify identity contact**
+
+   Complete the verification process.
+4. **Create business**
+
+   Enter business name and category.
+5. **Configure business**
+
+   Choose an operational template and customize its settings.
+6. **Create first branch**
+
+   Enter location, working hours and contact details.
+7. **Configure services**
+
+   Add services, durations and prices.
+8. **Add employees**
+
+   Invite staff or create the first staff accounts.
+9. **Activate workspace**
+
+   Enter the business dashboard.
+
+An owner should be able to skip nonessential setup and return later. For example, they may register their business and services first, then invite employees later.
+
+## **B3. Business owner dashboard**
+
+The owner should have a complete overview of their business.
+
+[Salon Management System Dashboard Skins by MindInventory UI/UX for MindInventory on Dribbble](https://images.openai.com/static-rsc-4/m1_ikQvrywmHyTXuwIFnPgFs1Li22kJqFsBYQg3UQmjnaqMIIB4ebXG4qLW0xECjX1DAbVUBoko5oZWGB4Tv0AvS5XaXVpJ37hG-PZkiHfaWXTJRSn0-P6GeZhHu38rLIMKI65FR5e00HKgJP4Z-h4qSk-SGENmtETEcXGLufto?purpose=inline)
+
+[dribbble.com](https://dribbble.com/shots/18671960-Salon-Management-System-Dashboard-Skins?utm_source=chatgpt.com)
+
+Dashboard information:
+
+- Today's customer count.
+- Customers waiting.
+- Customers currently being served.
+- Completed services.
+- Cancelled and skipped customers.
+- Today's appointments.
+- Available staff.
+- Branch performance.
+- Revenue and payment summaries, once financial functionality is active.
+- Notifications and operational alerts.
+
+The dashboard should adapt to the business's configuration. A business with appointments disabled should not see appointment management as an active operational requirement.
+
+## **B4. Owner features**
+
+| Module            | Features                                                |
+| ----------------- | ------------------------------------------------------- |
+| Business profile  | Edit business identity, contact details and description |
+| Branch management | Add, edit, close and archive branches                   |
+| Operations        | Configure queue and appointment workflows               |
+| Staff             | Invite, deactivate, assign and manage staff             |
+| Roles             | Create and assign permissions                           |
+| Services          | Add, edit, deactivate and categorize services           |
+| Pricing           | Set business and branch prices                          |
+| Scheduling        | Configure hours, holidays and availability              |
+| Queue             | Monitor and control queue operations                    |
+| Appointments      | Manage reservations and booking rules                   |
+| Customers         | View customer records and service history               |
+| Payments          | Review payment records and balances                     |
+| Reports           | Review operational and financial performance            |
+| Notifications     | Configure customer communication                        |
+| Marketing         | Loyalty, promotions and customer retention              |
+| Settings          | Manage business preferences                             |
+| Subscription      | Review plan and usage limits                            |
+| Support           | Contact SokoStyle support                               |
+
+Not every feature has to be available in every subscription plan. We will define that separately without hiding essential operational capabilities behind arbitrary restrictions.
+
+## **B5. Business staff features**
+
+Staff should not receive the entire owner dashboard.
+
+Their workspace should be designed around their responsibilities.
+
+### **Branch manager**
+
+- View branch dashboard.
+- View assigned employees.
+- Manage branch working hours.
+- Assign staff to services.
+- Monitor queue and appointments.
+- Reassign customers where permitted.
+- Review branch performance.
+- Manage branch-specific settings where authorized.
+- Approve certain operational changes.
+
+### **Receptionist**
+
+[美容室の当日予約を確実に取る方法｜電話でスムーズに予約するコツと注意点 | コラム | コスタヘアー](https://images.openai.com/static-rsc-4/rxrckunSlyxZcwwRq6BXjTh6MDIBqoHdPPlmSLB6SnsiyaoKgfxYH6r29ACkSmL5GkTBnCZFKiIYJIV9wsjqvQkWEGIfXqeNvk3Jy63B3bZzASaNJnFqT5l8fE9Nih8D4XQ4uGswx6G7OvfpO9hdB-lf6yw3TtAfyNEn0WzC4jk?purpose=inline)
+
+[costa-hair.jp](https://www.costa-hair.jp/column/same-day-hair-salon-booking-tips-2026-03-06?utm_source=chatgpt.com)
+
+- Register walk-in customers.
+- Create customer queue tickets.
+- Register telephone and WhatsApp requests.
+- Create appointments where permitted.
+- Select services.
+- Assign or request a barber/stylist.
+- View queue position and status.
+- Call the next customer.
+- Cancel or reschedule appointments where permitted.
+- Record customer arrival.
+- View customer contact details needed for service.
+- Handle customer check-in.
+
+### **Barber or stylist**
+
+- View personal dashboard.
+- View assigned customers.
+- See the next customer in their queue.
+- Accept or reject assignments according to business rules.
+- Start a service.
+- Mark a service completed.
+- Record services delivered.
+- View working schedule.
+- Set availability or request a break, subject to manager approval.
+- View permitted personal performance reports.
+- View relevant customer preferences and service history.
+
+### **Accountant**
+
+- View authorized payment records.
+- Review transaction history.
+- Reconcile recorded payments.
+- Review financial reports.
+- Export permitted reports.
+- Identify missing payment records.
+- View service and payment summaries.
+
+An accountant should not automatically be allowed to change queue settings, assign staff or edit business ownership.
+
+## **B6. Staff account creation and login**
+
+There are two main staff onboarding methods.
+
+**Method 1: Invitation**
+
+1. Owner or authorized manager selects "Invite staff."
+2. Enters employee name and contact details.
+3. Selects role.
+4. Assigns branch or branches.
+5. Selects permissions if the role is customizable.
+6. Sends invitation.
+7. Employee accepts the invitation.
+8. Employee verifies their contact and creates authentication credentials.
+9. Employee enters their assigned workspace.
+
+**Method 2: Owner-assisted account creation**
+
+1. Owner adds the employee.
+2. System creates a pending membership.
+3. Employee receives an invitation to activate their own login.
+4. Employee completes activation.
+
+Do not let owners create passwords for employees and share them. Each staff member should have their own identity.
+
+## **B7. Business user login and workspace selection**
+
+A person may belong to several businesses or branches.
+
+After login, the application should resolve their memberships and present the appropriate workspace.
+
+Example:
+
+**Choose your workspace**
+
+**Kigali Fresh Barbershop**
+
+Manager
+
+Kimironko branch
+
+**Gentlemen's Studio**
+
+Barber
+
+Nyarugenge branch
+
+Illustrative workspace selector.
+
+The selected workspace determines:
+
+- Which business data is accessible.
+- Which branches appear.
+- Which dashboard loads.
+- Which permissions apply.
+- Which services and staff records can be accessed.
+
+If a person has only one business workspace, they can go directly to it.
+
+**Never trust a business ID sent by the frontend without verifying membership and permissions on the server.**
+
+# **4. User group C — Customers (end users)**
+
+Customers are the people receiving services from businesses.
+
+They are different from business users. They should not need to understand SokoStyle's internal business-management structure.
+
+Their experience should be extremely simple.
+
+## **C1. Customer access methods**
+
+We should support three ways to use SokoStyle:
+
+1. Browse without creating an account.
+2. Register or log in as a customer.
+3. Access a business's queue or booking link directly.
+
+[QR Codes For Salons & Spas: How To Create & Improve Experience | Uniqode](https://images.openai.com/static-rsc-4/fntAGLrvFo6yv5MMdnGH1xecTn8wNVzlz-mLhsV26hy5dk4KLisWrEwgCUD2-ikWYVckZ0UyCmdtJqVzGd47d7KA5pBeec_bp347CWodq94FyUg8NEQceZwwupefDLW4muSIZ9d906a8l4tnrFF_EsS7y0zmj9J2r8dd5Ya3GWc?purpose=inline)
+
+[Home](https://images.openai.com/static-rsc-4/bRqiF2Y2_FndJ2hYBU7jBPllwUO1bFyEdUzV2SY_V2WGuaL9oS8hgUHqh2IluP__EmFCv2DqL00tjE0jTu4Ga07JOulgB5KNZfOJ9zgulls03mOobrCB8PBQ7vQIIPk8u0slMRxHgzKUEADq3shgDIcWk_VCRjDgCtVqduMuQmw?purpose=inline)
+
+[Salon Software Management & Booking System | Foohat](https://images.openai.com/static-rsc-4/YkHLMWD2aWyKcqfX_eD4e-yPn5pBGDP1biO3W1OrYsF9ZsEZyhmcFPeNtfqqOFC-f6JzkeglLZ-uNy2i-noOuP4Uh6UIqmtq0dcoaakY8Sqlaw8C53akWSYxdMSswHQpA-OWQYmYOCBTPu_AqDQzBn3VXDbqC5mA_GrX0v5ZnzM?purpose=inline)
+
+11
+
+The customer should be able to use a business's public page without downloading an application.
+
+For Rwanda, mobile-friendly web pages and QR codes are a sensible initial approach.
+
+## **C2. Customer account creation**
+
+Recommended registration process:
+
+## **Customer registration**
+
+1. Customer opens SokoStyle or a business's public link.
+2. Selects "Create account" if they want a personal account.
+3. Enters name and phone number or email.
+4. Verifies their contact information.
+5. Sets up authentication.
+6. Optionally adds profile information and preferences.
+7. Accesses their customer dashboard.
+
+### **But registration should not be mandatory for everything.**
+
+For example:
+
+| Customer action                      | Account required?                            |
+| ------------------------------------ | -------------------------------------------- |
+| Browse businesses                    | No                                           |
+| View business profile                | No                                           |
+| View services and prices             | No                                           |
+| View public opening hours            | No                                           |
+| Join a queue                         | Not necessarily                              |
+| Book an appointment                  | Not necessarily, if guest booking is enabled |
+| View personal booking history        | Yes                                          |
+| Manage personal profile              | Yes                                          |
+| Save favorite businesses             | Yes                                          |
+| Access loyalty rewards               | Usually yes                                  |
+| Manage notifications and preferences | Yes                                          |
+
+A guest customer should receive a secure way to retrieve their queue ticket or booking confirmation. Avoid exposing private records through predictable URLs or sequential ticket numbers.
+
+## **C3. Customer discovery features**
+
+Customers should be able to:
+
+- Browse available businesses.
+- Search by business name.
+- Filter by category.
+- Filter by district or location.
+- View business profiles.
+- View branch locations.
+- View opening hours.
+- View services and prices.
+- View available staff, where the business allows it.
+- View public booking availability.
+- View customer ratings and reviews, once reviews are introduced.
+- Save favorite businesses if logged in.
+
+We should not promise real-time availability unless the business maintains its schedule and staff status accurately.
+
+## **C4. Customer queue features**
+
+This is our initial product's most important customer-facing workflow.
+
+[Barbershop Walk-In App & Queue System | ScanQueue Australia](https://images.openai.com/static-rsc-4/R9b-dZRUlznKpXGgixIrw16Dq9KgvAd-fj7lnNl1x9YqSMqXPsg5YK9ds5ulzOiMuDvi5NC_FOJiqKH-ASJl4rMAp2m4m5svfMMH6xiV9dKMTLfFd33J-VCiUftO08Rcb0kP3aUq8T_cGx6CbWpH6Y1BNbGLqy-NwN1nIkYiY2U?purpose=inline)
+
+[scanqueue.com](https://scanqueue.com/solutions/barbershops?utm_source=chatgpt.com)
+
+A customer should be able to:
+
+1. Open the business's queue page or scan its QR code.
+2. Select the service.
+3. Choose a preferred barber if that business allows it.
+4. Enter their name and required contact information, or use guest registration.
+5. Join the queue.
+6. Receive a queue ticket.
+7. See their current queue status.
+8. Receive notification when called, if notifications are enabled.
+9. Arrive at the appropriate service station.
+10. Receive confirmation when the service is completed.
+
+The queue page should show information such as:
+
+- Ticket number.
+- Queue status.
+- Number of people ahead, where meaningful.
+- Business location.
+- Selected service.
+- Assigned barber, if disclosed.
+- Instructions from the business.
+
+It should not promise an exact waiting time when the system lacks reliable data.
+
+### **Queue statuses visible to customers**
+
+| Status     | Customer-facing explanation                    |
+| ---------- | ---------------------------------------------- |
+| Waiting    | You are in the queue                           |
+| Called     | The business is ready for you                  |
+| In service | Your service has started                       |
+| Completed  | Your service is finished                       |
+| Skipped    | The business could not serve you at that point |
+| Cancelled  | Your queue entry was cancelled                 |
+
+If the customer is skipped, the interface should explain how to contact staff or request re-entry where the business permits it.
+
+## **C5. Customer appointment features**
+
+When a business supports appointments, customers should be able to:
+
+- Browse available services.
+- Select a branch.
+- Select a service.
+- Choose a preferred staff member, if allowed.
+- View available dates and times.
+- Book an appointment.
+- Receive confirmation.
+- Reschedule, if permitted.
+- Cancel, according to business policy.
+- Receive reminders.
+- View upcoming appointments.
+- View past appointments.
+
+The customer should not be shown appointment times that are already reserved or blocked.
+
+## **C6. Customer account dashboard**
+
+[Salon Booking App Development | Case Study by Bamboo Agile](https://images.openai.com/static-rsc-4/jquntjyJHnxu_VASsIOv5GF7y3URpsy4kAirVqlx7TG5xNJF7qERtaODgC55vnBS5I12fIZFegzkSqhi5hmI9a0sxw_hSXZPbLmgwM8I7en2rAvTDtf9D3GBhTjqMGaRDJy4YA6Qa0hDKaf3LWIO9Sxk5_dsEa7i_iPPyaOTQ8U?purpose=inline)
+
+[bambooagile.eu](https://bambooagile.eu/case-studies/salon-booking-app?utm_source=chatgpt.com)
+
+The customer dashboard should have these sections:
+
+| Section       | Features                             |
+| ------------- | ------------------------------------ |
+| Home          | Quick access to recent activity      |
+| My queue      | Current and recent queue tickets     |
+| My bookings   | Upcoming and past appointments       |
+| Discover      | Find salons and barbershops          |
+| Favorites     | Saved businesses                     |
+| History       | Completed services                   |
+| Reviews       | Rate and review eligible experiences |
+| Rewards       | Loyalty points and benefits          |
+| Notifications | Booking and service updates          |
+| Profile       | Personal information and preferences |
+| Security      | Login sessions and account security  |
+| Support       | Report issues and request help       |
+
+Some sections will remain hidden until their respective modules are introduced.
+
+## **C7. Customer account management**
+
+Customers should be able to:
+
+- Edit their name and profile information.
+- Change and verify their phone or email.
+- Manage notification preferences.
+- Manage login credentials.
+- Review active sessions.
+- Request account deletion.
+- Export or request access to their personal data.
+- Submit complaints.
+- Block unwanted marketing communications.
+
+Businesses should not be able to edit a customer's account credentials or impersonate the customer.
+
+## **5. Complete feature access matrix**
+
+This gives us a high-level view of who owns each part of the system.
+
+Legend: ✓ Full or permitted access, L Limited access, — No access.
+
+| Feature                     | Superadmin | Business owner | Staff | Customer            |
+| --------------------------- | ---------- | -------------- | ----- | ------------------- |
+| Platform management         | ✓          | —              | —     | —                   |
+| Business registration       | —          | ✓              | —     | —                   |
+| Business profile management | L          | ✓              | L     | —                   |
+| Branch management           | L          | ✓              | L     | —                   |
+| Staff management            | L          | ✓              | L     | —                   |
+| Business configuration      | L          | ✓              | L     | —                   |
+| Services management         | L          | ✓              | L     | —                   |
+| Queue administration        | L          | ✓              | ✓     | —                   |
+| Join queue                  | —          | —              | —     | ✓                   |
+| Appointment management      | L          | ✓              | ✓     | L                   |
+| Book appointments           | —          | —              | —     | ✓                   |
+| Customer management         | L          | ✓              | L     | Own profile         |
+| Financial management        | L          | ✓              | L     | Own payment records |
+| Business reports            | L          | ✓              | L     | —                   |
+| Platform subscriptions      | ✓          | Own plan       | —     | —                   |
+| Customer reviews            | L          | Respond/manage | —     | ✓                   |
+| Platform support            | ✓          | ✓              | L     | ✓                   |
+
+The `L` column means access depends on assigned permissions or the particular resource. It is not blanket access.
+
+# **6. Shared authentication and account lifecycle**
+
+All three user groups need a consistent authentication foundation.
+
+We should avoid creating three completely separate login systems.
+
+## **A. Authentication methods**
+
+Recommended initial methods:
+
+- Phone number and password.
+- Email and password.
+- One-time verification codes for contact verification and account recovery.
+- Optional Google sign-in later.
+
+Phone-first authentication is worth considering for Rwanda, but we should validate whether customers and business owners prefer phone, email or both.
+
+Do not assume an SMS verification provider is free or reliable. Provider costs and delivery failures must be considered.
+
+## **B. Login workflow**
+
+## **Universal login flow**
+
+1. Person enters phone/email and authentication credentials.
+2. Backend verifies the credentials.
+3. Backend checks whether the account is active.
+4. Backend retrieves the user's authorized memberships and roles.
+5. System determines the correct destination.
+6. User enters the appropriate dashboard or workspace.
+
+### **Login routing rules**
+
+| User's access                           | Destination                                                |
+| --------------------------------------- | ---------------------------------------------------------- |
+| Platform administrator                  | Admin dashboard                                            |
+| Business owner with one business        | Business dashboard                                         |
+| Business owner with multiple businesses | Business workspace selector                                |
+| Staff member with one branch            | Assigned staff dashboard                                   |
+| Staff member with multiple branches     | Branch/workspace selector                                  |
+| Customer                                | Customer dashboard                                         |
+| Customer and business user              | Customer or business workspace, according to selected mode |
+
+A user must never gain administrator access simply by selecting an administrator option on the login screen.
+
+Administrator status must be determined by trusted backend permissions.
+
+## **C. Password and account recovery**
+
+Every user type needs:
+
+- Forgot-password flow.
+- Contact verification.
+- Secure credential reset.
+- Account recovery.
+- Session management.
+- Logout from all devices.
+- Suspicious login protection.
+- Account lockout or rate limiting after repeated failed attempts.
+
+For administrators, enforce multi-factor authentication.
+
+For business owners, provide stronger protection for sensitive actions such as changing ownership, payment details or security settings.
+
+For customers, keep account recovery simple without weakening verification.
+
+## **D. Account status lifecycle**
+
+An account and a business membership are not the same thing.
+
+For example, an employee may leave a salon but should not lose their personal SokoStyle identity.
+
+Recommended account statuses:
+
+| Status               | Meaning                                |
+| -------------------- | -------------------------------------- |
+| Pending verification | Contact not verified                   |
+| Active               | Account can authenticate               |
+| Temporarily locked   | Security or administrative restriction |
+| Suspended            | Account access restricted              |
+| Deactivated          | Account no longer active               |
+| Deletion requested   | Deletion process pending               |
+
+Memberships should have their own statuses:
+
+- Invitation pending.
+- Active.
+- Suspended.
+- Revoked.
+- Expired.
+
+This separation is important for users who work for multiple businesses.
+
+# **7. Permissions and security architecture**
+
+This deserves its own engineering design.
+
+We should implement **RBAC with resource-level authorization**.
+
+RBAC means Role-Based Access Control.
+
+For example:
+
+- Receptionist role grants customer registration.
+- Barber role grants assigned-service management.
+- Owner role grants business management.
+- Superadmin role grants platform administration.
+
+But a role alone is insufficient.
+
+A receptionist at Branch A should not automatically access Branch B.
+
+Therefore, authorization must evaluate:
+
+**Authorization decision**
+
+\\[ \text{Access} = f(\text{User, Role, Permission, Business, Branch, Resource}) \\]
+
+Conceptual model: all relevant context must be checked before granting access.
+
+### **Example authorization rules**
+
+| Request                                                  | Expected result |
+| -------------------------------------------------------- | --------------- |
+| Barber views their assigned customers                    | Allow           |
+| Barber views another business's customers                | Deny            |
+| Receptionist creates a queue ticket at their branch      | Allow           |
+| Receptionist changes business ownership                  | Deny            |
+| Branch manager edits authorized branch settings          | Allow           |
+| Branch manager accesses an unassigned branch             | Deny            |
+| Customer views their own booking                         | Allow           |
+| Customer views another customer's booking                | Deny            |
+| Platform support views an assigned support case          | Allow           |
+| Platform support changes administrator security settings | Deny            |
+
+### **Non-negotiable security requirements**
+
+1. Enforce permissions on the server.
+2. Use business and branch scoping consistently.
+3. Use database row-level security where appropriate, in addition to application authorization.
+4. Record sensitive administrative actions in audit logs.
+5. Protect personal information.
+6. Avoid predictable access links for private queue and booking records.
+7. Rate-limit authentication and public registration endpoints.
+8. Use secure session and token handling.
+9. Require reauthentication for sensitive account changes.
+10. Test cross-business data access explicitly.
+
+# **8. Recommended interface structure**
+
+We should have three distinct application experiences, even if they share one frontend codebase.
+
+## **SokoStyle interfaces**
+
+**Admin application**
+
+Platform dashboard, business directory, user administration, subscriptions, support, analytics and security.
+
+**Business application**
+
+Business dashboard, branches, staff, services, queue, bookings, customers, payments, reports and settings.
+
+**Customer application**
+
+Discover businesses, view services, join queues, book appointments, manage profile and view history.
+
+Suggested routes:
+
+```plaintext
+/admin
+/admin/businesses
+/admin/users
+/admin/support
+/admin/settings
+
+/business
+/business/:businessId/dashboard
+/business/:businessId/branches
+/business/:businessId/staff
+/business/:businessId/services
+/business/:businessId/queue
+/business/:businessId/bookings
+/business/:businessId/customers
+/business/:businessId/reports
+/business/:businessId/settings
+
+/app
+/app/discover
+/app/queue
+/app/bookings
+/app/history
+/app/favorites
+/app/profile
+/app/settings
+
+/b/:publicBusinessSlug
+/b/:publicBusinessSlug/queue
+/b/:publicBusinessSlug/book
+```
+
+Public business pages should work without login. Private dashboards must require authentication and authorization.
+
+# **9. What belongs in the first release?**
+
+We need to separate the complete product vision from the first commercially usable release.
+
+Trying to build every feature above before testing with actual salons would be a mistake.
+
+## **Release priorities**
+
+Release 1 — Essential
+
+**Build first**
+
+- Admin authentication and basic platform dashboard.
+- Business owner registration and login.
+- Business and branch creation.
+- Template selection and operational configuration.
+- Staff invitations and basic roles.
+- Service management.
+- Walk-in queue management.
+- Customer guest registration and queue tracking.
+- Basic customer accounts.
+- Business and branch permissions.
+- Audit logs for sensitive changes.
+
+Release 2 — Business expansion
+
+**After initial validation**
+
+- Appointments.
+- Advanced staff scheduling.
+- Customer history.
+- WhatsApp and SMS notifications.
+- Payments and transaction records.
+- Customer reviews.
+- Business analytics.
+
+Release 3 — Advanced platform
+
+**When demand justifies it**
+
+- Loyalty and rewards.
+- Marketing campaigns.
+- Advanced multi-branch reporting.
+- Subscription billing.
+- Advanced resource and workstation scheduling.
+- More sophisticated permissions.
+- Business integrations.
+
+## **10. Final product requirements checklist**
+
+These are the major documents we should produce before implementation:
+
+| Specification                | What it defines                          |
+| ---------------------------- | ---------------------------------------- |
+| User journey specification   | Registration, login and navigation       |
+| Role and permission matrix   | Every role's permitted actions           |
+| Authentication specification | Verification, recovery and sessions      |
+| Business owner specification | Business account and dashboard           |
+| Staff specification          | Staff onboarding and workspaces          |
+| Customer specification       | Discovery, queues and bookings           |
+| Admin specification          | Platform operations                      |
+| Data model                   | Users, accounts, memberships and records |
+| API specification            | Backend endpoints and authorization      |
+| UI specification             | Screens, navigation and interaction      |
+| Security specification       | Tenant isolation, audit and access       |
+| Acceptance tests             | How we prove each feature works          |
+
+**My recommendation:** do not move directly into UI development yet. We should finish the functional requirements first, particularly the distinction between a person's account, their business membership, their role and their active workspace.
+
+That separation will prevent major architectural problems later.
+
+# **11. Next: define the account and identity architecture**
+
+There is one foundational question we need to settle before designing every screen.
+
+**Should one person be able to use one SokoStyle account for multiple purposes?**
+
+For example, a person could:
+
+- Own a barbershop.
+- Work as a barber at another business.
+- Visit other salons as a customer.
+- Manage more than one business.
+
+My recommendation is **one personal identity, multiple memberships and customer capabilities**. This avoids duplicate accounts and makes workspace switching possible.
+
+We should establish that as the identity architecture before developing the detailed registration and login screens.

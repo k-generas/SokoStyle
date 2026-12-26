@@ -1,0 +1,1360 @@
+# MASTER BUILD DIRECTIVE: SOKOSTYLE
+## Complete Business Management, Operational Configuration, Identity, Authentication, and Multi-Role Platform
+
+You are acting as a **principal software architect, senior full-stack engineer, database architect, cybersecurity engineer, UI/UX designer, and QA engineer**.
+
+Your assignment is to fully develop **SokoStyle**, a production-oriented, multi-tenant salon and beauty-business management platform.
+
+This is an implementation assignment, not a brainstorming exercise, design exercise, or UI-only prototype.
+
+You must inspect the existing project, understand its current architecture, preserve working functionality, and implement the complete scope defined in this document.
+
+**Your objective is to finish the implementation, not merely describe how it should be implemented.**
+
+---
+
+# PART 1 — PRODUCT VISION
+
+SokoStyle is a Rwanda-first platform serving:
+
+- Barbershops.
+- Hair salons.
+- Beauty salons.
+- Nail studios.
+- Spas.
+- Other service-based beauty businesses.
+
+SokoStyle must accommodate different operational workflows instead of forcing every business to operate identically.
+
+For example:
+
+- One barbershop may use a shared first-come-first-served queue.
+- Another may assign customers to specific barbers.
+- A hair salon may accept both walk-ins and appointments.
+- A nail studio may allocate technicians and workstations.
+- A spa may require appointment scheduling, treatment durations, and room availability.
+
+The platform must support these differences through configurable business templates and editable operational settings.
+
+## Core architectural principle
+
+**One personal account. Multiple purposes. Multiple business memberships. One secure identity.**
+
+A person may simultaneously:
+
+- Own a barbershop.
+- Work as a barber at another business.
+- Manage multiple businesses.
+- Visit other salons as a customer.
+- Manage different branches.
+- Have different permissions in different businesses.
+
+These capabilities must coexist under one authentication identity.
+
+---
+
+# PART 2 — NON-NEGOTIABLE DEVELOPMENT RULES
+
+Follow these rules throughout development.
+
+### 2.1 Inspect before implementing
+
+Before modifying anything:
+
+1. Inspect the complete project structure.
+2. Identify the existing frontend framework and architecture.
+3. Identify the backend implementation.
+4. Inspect the database schema and existing migrations.
+5. Inspect authentication and authorization.
+6. Identify existing routes, components, APIs, integrations, and reusable functionality.
+7. Identify incomplete features and architectural problems.
+8. Determine which existing functionality must be preserved.
+
+Do not blindly replace the existing application.
+
+Do not create a second authentication system, duplicate database models, or parallel business logic when an existing implementation can be extended correctly.
+
+### 2.2 Implement real functionality
+
+Do not create:
+
+- Fake dashboards.
+- Decorative buttons.
+- Hardcoded user accounts.
+- Simulated authentication presented as real authentication.
+- Fake database records presented as production data.
+- Frontend-only permissions.
+- Buttons that do nothing.
+- Forms that cannot save data.
+- Placeholder APIs presented as completed integrations.
+- Mock analytics presented as actual business analytics.
+
+Every implemented feature must have a working interaction and a properly connected data flow.
+
+Where an external integration requires credentials, implement the integration structure, configuration, validation, and honest unavailable-state handling. Never fabricate successful transactions or messages.
+
+### 2.3 Preserve architectural consistency
+
+Use the existing project's technology unless there is a compelling technical reason to change it.
+
+Maintain:
+
+- Consistent naming conventions.
+- Reusable components.
+- Clear separation of concerns.
+- Centralized validation.
+- Consistent API responses.
+- Proper error handling.
+- Database migrations.
+- Secure environment configuration.
+- Maintainable code.
+
+### 2.4 Work sequentially
+
+Implement the project in the modules defined below.
+
+Do not jump ahead to advanced features while foundational modules are incomplete.
+
+After completing each module:
+
+1. Run relevant tests.
+2. Inspect the implementation.
+3. Fix discovered problems.
+4. Verify database relationships.
+5. Verify permissions.
+6. Confirm acceptance criteria.
+7. Continue to the next module.
+
+Do not stop after generating a development plan.
+
+Do not ask for confirmation after every module. Make reasonable, secure engineering decisions and continue.
+
+If an essential external dependency or missing credential genuinely blocks an operation, implement everything possible around that dependency and document the precise blocker.
+
+### 2.5 Completion honesty
+
+Never mark a feature as completed merely because its screen exists.
+
+A feature is complete only when its frontend, backend, persistence, authorization, validation, and relevant tests work.
+
+Maintain a development checklist and update it as implementation progresses.
+
+---
+
+# PART 3 — SYSTEM ARCHITECTURE
+
+Implement SokoStyle as a secure multi-tenant platform.
+
+The architecture must distinguish four fundamental concepts:
+
+1. **Identity:** Who is the person?
+2. **Membership:** What relationship does the person have with a business?
+3. **Role and permissions:** What is the person allowed to do?
+4. **Workspace:** Which business or operating context is the person currently using?
+
+Never combine these concepts into one user-role field.
+
+## 3.1 One identity, multiple capabilities
+
+A single user must be able to possess multiple business memberships and customer capabilities.
+
+Example:
+
+User A:
+- Owner of Business 1.
+- Branch manager of Business 2.
+- Barber at Business 3.
+- Customer at Business 4.
+
+All these relationships must belong to the same personal account.
+
+Do not create separate login accounts for these purposes.
+
+## 3.2 Business and branch separation
+
+A business is not the same thing as a branch.
+
+One business may contain:
+
+- One branch.
+- Multiple branches.
+- Different staff members at each branch.
+- Different operating hours.
+- Different service availability.
+- Different resources.
+- Different branch-specific operational configurations.
+
+A branch must belong to a business.
+
+Branch-level configuration must respect business-level restrictions.
+
+## 3.3 Configuration hierarchy
+
+Implement this hierarchy:
+
+1. Platform defaults.
+2. Business-category template defaults.
+3. Business-specific configuration.
+4. Branch-level overrides, where permitted.
+
+A business template provides a starting configuration, not an unchangeable operating model.
+
+Template changes must not silently destroy existing business customizations.
+
+Provide a preview of proposed configuration changes and preserve existing customizations by default.
+
+Record configuration versions and their change history.
+
+---
+
+# PART 4 — BUSINESS CATEGORY AND TEMPLATE ENGINE
+
+Implement these business categories:
+
+1. Barbershop.
+2. Hair salon.
+3. Beauty salon.
+4. Nail studio.
+5. Spa.
+6. Other service business.
+
+Each category must have a suitable starting template.
+
+### Barbershop template
+- Walk-in queue.
+- Barber roster.
+- First-come-first-served option.
+- Staff-specific allocation option.
+- Services and prices.
+- Queue visibility.
+- Customer registration.
+
+### Hair salon template
+- Walk-in customers.
+- Appointments.
+- Stylist roster.
+- Stylist availability.
+- Service duration.
+- Service-specific pricing.
+- Optional staff preference.
+
+### Beauty salon template
+- Service catalogue.
+- Staff allocation.
+- Walk-ins and appointments.
+- Service duration.
+- Availability configuration.
+
+### Nail studio template
+- Technician management.
+- Appointment scheduling.
+- Workstation allocation.
+- Service duration.
+- Resource availability.
+
+### Spa template
+- Appointment-based workflows.
+- Treatment durations.
+- Staff availability.
+- Room allocation.
+- Resource management.
+
+### Other template
+- General service-business configuration.
+- Editable services.
+- Editable staff.
+- Configurable customer-entry workflows.
+
+All templates must be editable.
+
+Do not restrict a business from enabling a feature simply because its category template does not initially enable it.
+
+---
+
+# PART 5 — MODULE 1: BUSINESS MANAGEMENT AND OPERATIONAL CONFIGURATION
+
+Implement the complete business management module.
+
+## 5.1 Business registration
+
+Allow an authorized user to:
+
+1. Create a personal account.
+2. Register a business.
+3. Select its category.
+4. Enter business information.
+5. Choose a starting template.
+6. Create the first branch.
+7. Configure operational settings.
+8. Add services.
+9. Invite staff.
+10. Review the configuration.
+11. Activate the business workspace.
+
+Incomplete onboarding must be saved so the user can continue later.
+
+## 5.2 Business identity
+
+Support:
+
+- Business name.
+- Category.
+- Description.
+- Logo.
+- Contact phone.
+- Email.
+- Country.
+- Currency.
+- Time zone.
+- Social media links.
+- Business status.
+- Public business identifier or slug.
+
+Defaults:
+
+- Country: Rwanda.
+- Currency: RWF.
+- Time zone: Africa/Kigali.
+
+## 5.3 Branch management
+
+Allow authorized business users to:
+
+- Create branches.
+- Edit branch information.
+- Activate or deactivate branches.
+- Assign staff.
+- Configure operating hours.
+- Configure closures and holidays.
+- Configure available services.
+- Configure branch contacts.
+- Configure branch-specific queue settings.
+- Configure appointment availability.
+- Configure resources such as chairs, rooms, and workstations.
+- View branch-level operational information.
+
+Support single-branch and multi-branch businesses.
+
+## 5.4 Operational configuration
+
+Every business must be able to configure:
+
+### Customer entry
+- Walk-in.
+- Receptionist registration.
+- QR-code registration.
+- Public booking link.
+- Phone-assisted registration.
+- WhatsApp-assisted registration.
+
+### Queue configuration
+- Shared queue.
+- Individual staff queues.
+- Service-specific queues.
+- First-come-first-served allocation.
+- Next-available-staff allocation.
+- Manual assignment.
+- Staff-preference options.
+- Automatic assignment where supported.
+- Receptionist-controlled assignment.
+- Staff-controlled assignment.
+- Public or private queue visibility.
+- Customer identification requirements.
+- Skip policy.
+- Cancellation policy.
+- Queue closing rules.
+
+### Appointment configuration
+- Disabled.
+- Appointments only.
+- Walk-ins only.
+- Appointments and walk-ins together.
+
+Support:
+
+- Advance booking windows.
+- Appointment intervals.
+- Staff availability.
+- Service duration.
+- Buffer time.
+- Cancellation rules.
+- Late-arrival rules.
+- Confirmation requirements.
+- Optional deposit settings.
+
+### Business operating configuration
+- Opening hours.
+- Breaks.
+- Holidays.
+- Temporary closures.
+- Service availability.
+- Staff availability.
+- Resource availability.
+- Notification preferences.
+- Supported payment methods.
+- Receipt settings.
+- Public visibility.
+
+## 5.5 Business lifecycle
+
+Support:
+
+- Draft.
+- Setup in progress.
+- Active.
+- Temporarily closed.
+- Suspended.
+- Archived.
+
+Archiving must preserve historical records.
+
+Suspension must not silently delete business data.
+
+## 5.6 Configuration history
+
+Record:
+
+- Previous configuration.
+- New configuration.
+- User responsible.
+- Timestamp.
+- Effective time.
+- Business and branch affected.
+
+Support safe configuration updates and concurrency protection.
+
+---
+
+# PART 6 — USER TYPES AND PERMISSIONS
+
+Implement a proper role-based authorization system.
+
+Roles are not simply labels displayed in the UI. Each role must have explicitly defined permissions.
+
+## 6.1 Platform administrators
+
+Support:
+
+### Superadmin
+- Manage platform settings.
+- Manage administrators.
+- Manage business categories.
+- Manage templates.
+- Manage businesses.
+- Manage users.
+- Manage subscriptions.
+- Access platform-wide analytics.
+- Review audit logs.
+- Manage platform security.
+
+### Platform support
+- View authorized support information.
+- Handle support requests.
+- Assist users.
+- Access only the information required for support.
+
+### Platform operations
+- Monitor platform operations.
+- Review business status.
+- Manage authorized operational tasks.
+
+### Finance administrator
+- Access authorized financial and subscription information.
+- Review transactions.
+- Reconcile platform financial records.
+
+### Platform analyst
+- Access permitted aggregated analytics.
+- Generate reports.
+
+Important:
+
+Platform administrator accounts must never be created through ordinary public registration.
+
+They must be created through authorized invitation or provisioning.
+
+Require MFA for platform administrators.
+
+Log sensitive administrator actions.
+
+Support must not automatically possess superadmin privileges.
+
+## 6.2 Business users
+
+Implement:
+
+### Business owner
+- Manage business identity.
+- Manage branches.
+- Configure business operations.
+- Manage memberships.
+- Assign roles and permissions.
+- Manage services.
+- Manage staff.
+- Access authorized reports.
+- Manage business settings.
+
+### Co-owner
+Support multiple co-owners if the ownership model is enabled.
+
+Ownership rights must be explicit and distinguishable from ordinary staff permissions.
+
+### Business manager
+- Manage permitted business operations.
+- Manage assigned staff.
+- Manage services.
+- Access authorized reports.
+- Configure permitted settings.
+
+### Branch manager
+- Manage assigned branch.
+- Manage branch staff.
+- Manage branch hours.
+- Manage branch queue and appointments.
+- Access branch-level reports.
+- Modify only authorized branch settings.
+
+### Receptionist
+- Register walk-in customers.
+- Create queue tickets.
+- Register appointments.
+- Select services.
+- Assign staff when permitted.
+- Check customers in.
+- Manage authorized queue operations.
+- Record customer contact information.
+
+### Barber or stylist
+- View assigned customers.
+- View relevant customer requests.
+- Accept assignments where required.
+- Start services.
+- Complete services.
+- Record completed services.
+- Manage permitted availability.
+- Submit break or availability requests.
+- Access permitted personal performance information.
+
+### Accountant
+- Access authorized transaction records.
+- Review payments.
+- Reconcile financial records.
+- Generate financial reports.
+- Export permitted information.
+
+A person may hold different roles in different businesses.
+
+Do not implement one global role field for all business relationships.
+
+## 6.3 Permission management
+
+Implement permissions at business and branch level.
+
+Examples:
+
+- `business.read`
+- `business.update`
+- `branch.create`
+- `branch.read`
+- `branch.update`
+- `staff.invite`
+- `staff.remove`
+- `staff.assign_role`
+- `service.create`
+- `service.update`
+- `queue.create`
+- `queue.manage`
+- `appointment.manage`
+- `payment.read`
+- `payment.reconcile`
+- `reports.read`
+- `configuration.update`
+
+Support permission delegation within authorized boundaries.
+
+Never trust frontend permission checks alone.
+
+Every protected backend operation must verify the current user's authorization.
+
+---
+
+# PART 7 — CUSTOMER EXPERIENCE
+
+Customers are an independent user group.
+
+A customer must not need to become a business employee or create a business workspace to use SokoStyle.
+
+## 7.1 Public discovery
+
+Allow visitors to browse businesses without registering.
+
+Support:
+
+- Search by business name.
+- Search by category.
+- Search by location.
+- District-based filtering where available.
+- Business profile pages.
+- Branch information.
+- Operating hours.
+- Services and prices.
+- Staff information where publicly available.
+- Booking availability where supported.
+
+## 7.2 Customer registration
+
+Customers may create a personal account to manage their activity.
+
+A customer account must use the same universal identity architecture as business accounts.
+
+Do not create a separate authentication system for customers.
+
+## 7.3 Customer dashboard
+
+Implement:
+
+- Home.
+- Discover businesses.
+- My queue tickets.
+- My appointments.
+- Favorites.
+- Service history.
+- Reviews.
+- Notifications.
+- Rewards, when implemented.
+- Profile.
+- Account security.
+- Support.
+
+## 7.4 Customer account settings
+
+Support:
+
+- Name.
+- Verified phone number.
+- Email.
+- Contact verification.
+- Notification preferences.
+- Session management.
+- Account recovery.
+- Data access and export requests.
+- Account deletion requests.
+- Marketing opt-out.
+
+Do not merge customer records based only on matching names or unverified phone numbers.
+
+---
+
+# PART 8 — QUEUE MANAGEMENT FOUNDATION
+
+The platform must support configurable walk-in operations.
+
+A first-come-first-served queue is one supported workflow, not a universal assumption.
+
+## 8.1 Queue entry
+
+Customers may join through:
+
+- QR code.
+- Public business link.
+- Receptionist registration.
+- Staff registration.
+
+The business configuration determines which methods are enabled.
+
+## 8.2 Queue lifecycle
+
+Implement these statuses:
+
+- Waiting.
+- Called.
+- In service.
+- Completed.
+- Skipped.
+- Cancelled.
+
+Define and validate allowed state transitions.
+
+## 8.3 Staff allocation
+
+Support the configured assignment method:
+
+- FIFO shared queue.
+- Per-staff queue.
+- Per-service queue.
+- Next available staff member.
+- Manual assignment.
+
+For a shared FIFO queue, prevent staff members from claiming the same customer simultaneously.
+
+Implement server-side atomic assignment and appropriate transaction or concurrency controls.
+
+## 8.4 Customer tracking
+
+Customers should be able to:
+
+- View their ticket.
+- View current status.
+- View queue position where meaningful.
+- Receive status updates where notifications are available.
+- Access their ticket securely.
+
+Do not promise precise waiting times until sufficient reliable data exists.
+
+Guest customers must have a secure way to retrieve their tickets without creating predictable or easily guessed ticket URLs.
+
+---
+
+# PART 9 — STAFF INVITATION AND MEMBERSHIP MANAGEMENT
+
+Implement secure staff invitations.
+
+The business owner or authorized manager must be able to:
+
+1. Enter the invitee's name.
+2. Enter a phone number or email.
+3. Select a role.
+4. Assign one or more branches.
+5. Configure permitted permissions.
+6. Send an invitation.
+7. Track invitation status.
+
+Invitation states:
+
+- Pending.
+- Accepted.
+- Expired.
+- Revoked.
+
+If the invitee already has a SokoStyle identity, link the accepted invitation to that identity.
+
+If the invitee does not have an identity, allow them to create one and then accept the invitation.
+
+Do not create a separate account automatically without the user's consent.
+
+Removing a staff member must revoke their business membership.
+
+It must not delete their personal account or historical business records.
+
+---
+
+# PART 10 — IDENTITY ARCHITECTURE: ONE ACCOUNT, MULTIPLE PURPOSES
+
+This architecture is mandatory.
+
+## 10.1 Identity
+
+A user has one stable internal identity.
+
+Use a permanent internal user ID.
+
+Do not use phone number or email as the permanent primary key.
+
+Support verified contact information and account recovery.
+
+## 10.2 Membership
+
+A user may have multiple memberships.
+
+Each membership connects:
+
+- User.
+- Business.
+- Membership status.
+- Assigned roles.
+- Branch assignments.
+- Permissions.
+
+Membership status:
+
+- Invitation pending.
+- Active.
+- Suspended.
+- Revoked.
+- Expired.
+
+## 10.3 Customer capability
+
+Customer capability must be available to the same identity.
+
+Customer profile data must not create a second authentication identity.
+
+Allow verified guest activity to be linked to an account safely.
+
+## 10.4 Workspace switching
+
+Create a clear workspace selector.
+
+A user must be able to switch between:
+
+- Personal/customer context.
+- Business A.
+- Business B.
+- Branch A.
+- Branch B.
+- Other authorized workspaces.
+
+The available workspaces must be determined by actual memberships and permissions.
+
+When switching workspaces:
+
+1. Keep the authenticated identity.
+2. Change the active workspace context.
+3. Reload the correct business or branch data.
+4. Re-check permissions on the server.
+5. Clear or replace data cached from the previous workspace.
+6. Update navigation and dashboard content.
+
+Never carry permissions from one business into another.
+
+## 10.5 Login destination
+
+After successful login:
+
+- A customer with no business membership should enter the customer experience.
+- A user with one business workspace may enter that workspace if appropriate.
+- A user with multiple business memberships should be able to choose a workspace.
+- A user with authorized administrative access may enter the platform administration dashboard.
+- A user with both customer and business capabilities must be able to switch contexts.
+
+Never allow someone to select an administrator role simply by choosing an option on the login screen.
+
+---
+
+# PART 11 — AUTHENTICATION AND ACCOUNT SECURITY
+
+Implement a complete authentication foundation.
+
+Support appropriate registration and login flows using the existing project's authentication technology.
+
+Required capabilities:
+
+- Registration.
+- Login.
+- Logout.
+- Contact verification.
+- Password hashing or secure provider-managed credentials.
+- Password reset.
+- Account recovery.
+- Session management.
+- Logout from all devices.
+- Rate limiting.
+- Secure error handling.
+- Account status checks.
+- Session expiration.
+- Reauthentication for sensitive operations.
+
+Support phone and/or email authentication according to the existing provider's capabilities.
+
+Do not assume an SMS integration is configured or free.
+
+Platform administrators must use MFA.
+
+Business users must receive appropriate protection for sensitive account and ownership operations.
+
+Handle:
+
+- Duplicate registration attempts.
+- Existing phone numbers.
+- Existing email addresses.
+- Unverified contacts.
+- Expired invitations.
+- Expired verification codes.
+- Incorrect credentials.
+- Locked accounts.
+- Suspended accounts.
+- Revoked memberships.
+- Lost access to a phone number.
+- Account recovery.
+- Unauthorized workspace access.
+
+Do not reveal whether an arbitrary email or phone number belongs to an existing account through insecure error messages.
+
+---
+
+# PART 12 — DATABASE DESIGN
+
+Inspect the existing database before introducing changes.
+
+Extend the schema through versioned migrations.
+
+Use relational tables for core business relationships and structured JSON fields only where flexible configuration genuinely requires them.
+
+The architecture should support entities equivalent to:
+
+### Identity and authentication
+- `users`
+- `user_profiles`
+- `user_emails`
+- `user_phones`
+- `user_sessions`
+
+### Business
+- `businesses`
+- `branches`
+- `business_members`
+- `branch_members`
+- `business_ownerships`
+
+### Roles and authorization
+- `roles`
+- `permissions`
+- `role_permissions`
+- `member_roles`
+- `platform_admins`
+- `platform_admin_assignments`
+
+### Configuration
+- `business_templates`
+- `template_settings`
+- `business_configurations`
+- `branch_configurations`
+- `configuration_history`
+
+### Business operations
+- `services`
+- `branch_services`
+- `staff_services`
+- `resources`
+- `resource_services`
+- `branch_hours`
+- `branch_closures`
+
+### Customers
+- `customer_profiles`
+- `customer_business_links`
+- `customer_favorites`
+- `reviews`
+
+### Operations foundation
+- `queue_entries`
+- `queue_events`
+- `appointments`
+- `invitations`
+- `audit_logs`
+
+These are conceptual entities, not permission to create duplicate tables blindly.
+
+Adapt them to the actual database and existing architecture.
+
+Implement:
+
+- Foreign keys.
+- Appropriate indexes.
+- Unique constraints.
+- Referential integrity.
+- Soft deletion or archival where appropriate.
+- Transaction safety.
+- Tenant isolation.
+- Migration rollback strategy where practical.
+
+Use database row-level security when supported and appropriate.
+
+---
+
+# PART 13 — API AND BACKEND REQUIREMENTS
+
+Implement secure backend operations for:
+
+- Authentication.
+- Business registration.
+- Business retrieval and updates.
+- Template retrieval.
+- Business configuration.
+- Branch creation and management.
+- Staff invitations.
+- Membership management.
+- Role assignment.
+- Permission checks.
+- Service management.
+- Queue operations.
+- Customer operations.
+- Workspace switching.
+- Audit history.
+
+Example route structure, adaptable to the existing backend:
+
+`/api/auth/*`
+
+`/api/businesses`
+
+`/api/businesses/:businessId`
+
+`/api/businesses/:businessId/templates`
+
+`/api/businesses/:businessId/configuration`
+
+`/api/businesses/:businessId/branches`
+
+`/api/businesses/:businessId/members`
+
+`/api/businesses/:businessId/invitations`
+
+`/api/branches/:branchId/configuration`
+
+`/api/branches/:branchId/services`
+
+`/api/branches/:branchId/queue`
+
+`/api/customers/*`
+
+`/api/workspaces/*`
+
+`/api/admin/*`
+
+Use proper request validation, authorization middleware, structured errors, and consistent response formats.
+
+The backend must determine the user's actual permissions.
+
+Do not accept a client-supplied business ID as proof of access.
+
+---
+
+# PART 14 — USER INTERFACE AND EXPERIENCE
+
+Build a professional, modern, responsive interface.
+
+The platform must work across:
+
+- Desktop.
+- Tablets.
+- Mobile phones.
+
+Prioritize simple workflows for business owners and staff who may not be technically experienced.
+
+Avoid unnecessarily complicated navigation.
+
+## Required application areas
+
+### Public experience
+- Landing page.
+- Business discovery.
+- Business profile.
+- Branch profile.
+- Public queue access.
+- Public booking access where enabled.
+- Registration and login.
+
+### Customer workspace
+- Customer dashboard.
+- Queue tracking.
+- Appointments.
+- Favorites.
+- History.
+- Profile.
+- Security.
+
+### Business workspace
+- Overview dashboard.
+- Business profile.
+- Branch management.
+- Operational configuration.
+- Services.
+- Staff.
+- Memberships.
+- Roles and permissions.
+- Queue management.
+- Appointments.
+- Customers.
+- Reports where data exists.
+- Settings.
+- Subscription area, if supported by the existing project.
+
+### Platform administration
+- Admin dashboard.
+- Business management.
+- User management.
+- Category management.
+- Template management.
+- Membership and access administration.
+- Support operations.
+- Audit logs.
+- Platform settings.
+
+## UI quality requirements
+
+- Consistent design system.
+- Clear typography.
+- Accessible color contrast.
+- Useful loading states.
+- Useful empty states.
+- Validation messages.
+- Error states.
+- Confirmation for destructive actions.
+- Responsive tables and navigation.
+- Clear workspace identity.
+- Clear branch identity.
+- Role-appropriate navigation.
+
+Do not show buttons for actions a user cannot perform.
+
+Do not confuse hiding a button with implementing authorization.
+
+---
+
+# PART 15 — SECURITY AND DATA PROTECTION
+
+Security is a foundational requirement.
+
+Implement:
+
+1. Authentication verification.
+2. Server-side authorization.
+3. Business-level tenant isolation.
+4. Branch-level access control.
+5. Secure session handling.
+6. Secure password handling.
+7. MFA for administrators.
+8. Invitation verification.
+9. Rate limiting.
+10. Input validation.
+11. Protection against unauthorized data access.
+12. Audit logging.
+13. Secure account recovery.
+14. Safe handling of personal data.
+15. Appropriate deletion and archival processes.
+
+Test that:
+
+- Business A cannot access Business B's private records.
+- A branch manager cannot access unauthorized branches.
+- A receptionist cannot access restricted financial information.
+- A revoked employee cannot continue using business permissions.
+- A customer cannot access another customer's private queue or booking information.
+- A regular user cannot become an administrator through frontend manipulation.
+- Switching workspaces cannot expose previously cached business data.
+
+Security must be enforced in the backend and database, not only in the UI.
+
+---
+
+# PART 16 — AUDIT LOGGING AND HISTORICAL INTEGRITY
+
+Record important actions, including:
+
+- Business creation.
+- Business updates.
+- Branch creation.
+- Branch updates.
+- Configuration changes.
+- Staff invitations.
+- Invitation acceptance.
+- Role assignments.
+- Permission changes.
+- Staff removal.
+- Ownership changes.
+- Business suspension.
+- Administrative actions.
+- Sensitive account changes.
+
+Each relevant audit record should identify:
+
+- Actor.
+- Action.
+- Affected entity.
+- Timestamp.
+- Relevant business and branch.
+- Appropriate before-and-after values.
+
+Do not expose sensitive secrets or credentials in logs.
+
+---
+
+# PART 17 — TESTING AND ACCEPTANCE CRITERIA
+
+Create and run tests throughout development.
+
+Do not postpone all testing until the end.
+
+## Identity tests
+
+- One identity can own multiple businesses.
+- One identity can work for multiple businesses.
+- One identity can also be a customer.
+- One identity can have different roles in different businesses.
+- One identity can switch workspaces securely.
+- Revoking a membership does not delete the personal account.
+
+## Business tests
+
+- Create all six business categories.
+- Select and customize templates.
+- Create a single-branch business.
+- Create a multi-branch business.
+- Assign staff to branches.
+- Configure different branch settings.
+- Save incomplete onboarding.
+- Activate and archive a business.
+- Preserve configuration history.
+
+## Permission tests
+
+- Owners have authorized management access.
+- Managers have only delegated access.
+- Branch managers are restricted to assigned branches.
+- Receptionists cannot access restricted finance operations.
+- Barbers can perform permitted service operations.
+- Accountants can access authorized financial records.
+- Administrators have role-appropriate permissions.
+
+## Customer tests
+
+- Browse without registering.
+- View public business information.
+- Register a customer account.
+- Join an enabled queue.
+- Retrieve a guest ticket securely.
+- View only their own private records.
+
+## Security tests
+
+- Cross-tenant access attempts are rejected.
+- Unauthorized API calls are rejected.
+- Revoked memberships lose access.
+- Workspace switching refreshes permissions.
+- Administrative access cannot be self-assigned.
+- Sensitive changes are audited.
+
+## Quality tests
+
+- Forms validate correctly.
+- Errors are handled.
+- Loading states work.
+- Navigation works.
+- Responsive layouts work.
+- No critical console errors.
+- No broken API routes.
+- No unresolved database migrations.
+- No decorative buttons masquerading as functional features.
+
+---
+
+# PART 18 — IMPLEMENTATION ORDER
+
+Follow this order.
+
+### Phase 0 — Existing project audit
+Inspect the repository, identify its current architecture, and produce a concise implementation map.
+
+### Phase 1 — Database and architecture
+Implement or correct the foundational data model, migrations, relationships, and tenant boundaries.
+
+### Phase 2 — Universal identity and authentication
+Implement one identity, registration, login, contact verification, account recovery, sessions, and security.
+
+### Phase 3 — Roles, memberships, and permissions
+Implement business memberships, branch memberships, role assignment, permission checks, and administrative access.
+
+### Phase 4 — Business management
+Implement business registration, categories, templates, configuration, onboarding, and business lifecycle.
+
+### Phase 5 — Branch management
+Implement single-branch and multi-branch workflows, staff assignments, and branch-specific settings.
+
+### Phase 6 — Workspace switching
+Implement secure customer, business, branch, and administrative workspace selection.
+
+### Phase 7 — Staff invitation and management
+Implement invitation, acceptance, membership management, role assignment, and revocation.
+
+### Phase 8 — Services and resources
+Implement service catalogues, prices, durations, staff-service relationships, and operational resources.
+
+### Phase 9 — Queue foundation
+Implement walk-in registration, queue state transitions, configurable assignment, concurrency protection, and secure customer tracking.
+
+### Phase 10 — Customer experience
+Implement public discovery, customer accounts, customer dashboards, and customer profile management.
+
+### Phase 11 — Platform administration
+Implement platform administration interfaces and authorized management operations.
+
+### Phase 12 — Testing and hardening
+Run tests, fix defects, review authorization, verify migrations, and check all acceptance criteria.
+
+Do not treat a phase as complete until its acceptance criteria pass.
+
+---
+
+# PART 19 — DEVELOPMENT CHECKLIST
+
+Maintain a checklist with these statuses:
+
+- NOT STARTED
+- IN PROGRESS
+- IMPLEMENTED
+- TESTED
+- VERIFIED
+- BLOCKED
+
+For every major feature, record:
+
+- Frontend status.
+- Backend status.
+- Database status.
+- Authorization status.
+- Testing status.
+- Remaining blockers.
+
+Do not mark a feature VERIFIED if it has not been tested.
+
+Do not silently omit a requirement.
+
+If an item cannot be implemented because of a real external limitation, explain why and implement the remaining available functionality.
+
+---
+
+# PART 20 — FINAL COMPLETION REQUIREMENTS
+
+The assignment is complete only when:
+
+1. The complete agreed architecture has been implemented.
+2. The major user groups have working interfaces.
+3. Business registration and configuration work.
+4. Business templates work.
+5. Single and multiple branches work.
+6. Staff memberships and invitations work.
+7. Roles and permissions work.
+8. One identity can serve multiple purposes.
+9. Workspace switching works securely.
+10. Authentication and account recovery work.
+11. Customers can access their permitted experiences.
+12. The queue foundation works.
+13. Platform administration works within its authorized boundaries.
+14. Database migrations are applied and consistent.
+15. Security and tenant-isolation tests pass.
+16. Critical user journeys have been tested.
+17. There are no known critical implementation defects.
+
+At completion, provide:
+
+- Implemented features.
+- Database changes.
+- API routes created or updated.
+- Authentication and authorization implementation.
+- Tests executed and their results.
+- Remaining limitations.
+- External credentials or configuration still required.
+- Any requirements that remain incomplete.
+
+**Do not claim that the entire project is finished if any required feature remains incomplete or unverified.**
+
+---
+
+# FINAL EXECUTION COMMAND
+
+Begin by auditing the existing SokoStyle project.
+
+Then implement the complete system in the specified order.
+
+Do not stop at architecture documentation, mockups, generated UI, or a development plan.
+
+Write and modify the actual project files.
+
+Connect the frontend, backend, and database.
+
+Run the relevant tests, fix failures, and continue through the implementation checklist.
+
+Prioritize correctness, security, maintainability, and working user journeys over superficial speed.
+
+**Your mission is to turn the existing SokoStyle project into a functioning, secure, multi-tenant salon and beauty-business management platform covering every requirement in this directive.**

@@ -1,0 +1,416 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored privately per user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Top-level tenant business entity owning branches, services, staff, and operational configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["barbershop", "hair_salon", "beauty_salon", "nail_studio", "spa", "other"] },
+        "status": { "type": "string", "enum": ["setup", "active", "temporarily_closed", "suspended", "archived"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "website": { "type": "string", "maxLength": 200 },
+        "templateId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateVersion": { "type": "integer" },
+        "configVersion": { "type": "integer" },
+        "onboardingStep": { "type": "integer" },
+        "onboardingCompleted": { "type": "boolean" },
+        "config": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "status", "phone", "country", "currency", "timezone", "templateId", "templateVersion", "configVersion", "onboardingStep", "onboardingCompleted", "config", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Physical branch belonging to a business with local operating hours, closures, service availability, and permitted configuration overrides.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "active", "temporarily_closed", "suspended", "archived"] },
+        "copyDefaults": { "type": "boolean" },
+        "configVersion": { "type": "integer" },
+        "hours": { "type": "object" },
+        "closures": { "type": "array" },
+        "configOverrides": { "type": "object" },
+        "serviceOverrides": { "type": "object" },
+        "displayPrefs": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "code", "name", "district", "address", "phone", "status", "copyDefaults", "configVersion", "hours", "closures", "configOverrides", "serviceOverrides", "displayPrefs", "createdAt", "updatedAt"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Shared service catalogue item defined at business level with default duration, buffer, and RWF price.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 300 },
+        "durationMinutes": { "type": "integer" },
+        "bufferMinutes": { "type": "integer" },
+        "priceRwf": { "type": "integer" },
+        "requiresResource": { "type": "boolean" },
+        "resourceType": { "type": "string", "enum": ["none", "chair", "station", "room", "equipment"] },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "category", "durationMinutes", "bufferMinutes", "priceRwf", "requiresResource", "resourceType", "status", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Business staff member or manager with role, delegated permissions, assigned branches, and capable services.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["owner", "business_manager", "branch_manager", "receptionist", "staff", "accountant"] },
+        "permissions": { "type": "array" },
+        "branchIds": { "type": "array" },
+        "serviceIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "invited", "inactive", "archived"] },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "phone", "role", "permissions", "branchIds", "serviceIds", "status", "linkedUid", "createdAt", "updatedAt"]
+    },
+    "AccessGrant": {
+      "title": "AccessGrant",
+      "description": "Security-critical RBAC access record keyed by Firebase Auth UID for a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "business_manager", "branch_manager", "receptionist", "staff", "accountant"] },
+        "permissions": { "type": "array" },
+        "branchIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "uid", "role", "permissions", "branchIds", "status", "updatedAt"]
+    },
+    "Resource": {
+      "title": "Resource",
+      "description": "Branch-level operational resource such as barber chair, nail station, treatment room, or equipment.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "resourceType": { "type": "string", "enum": ["chair", "station", "room", "equipment"] },
+        "compatibleServiceIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "maintenance", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "branchId", "name", "resourceType", "compatibleServiceIds", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only history entry capturing every configuration, branch, role, or lifecycle change.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["business", "branch", "template", "member", "service", "resource", "queue", "appointment", "admin"] },
+        "scopeId": { "type": "string", "maxLength": 128 },
+        "scopeName": { "type": "string", "maxLength": 120 },
+        "version": { "type": "integer" },
+        "changedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "changedByName": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 240 },
+        "effectiveAt": { "type": "string", "maxLength": 60 },
+        "previousValues": { "type": "object" },
+        "newValues": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "scope", "scopeId", "scopeName", "version", "changedByUid", "changedByName", "summary", "effectiveAt", "previousValues", "newValues", "createdAt"]
+    },
+    "PublicBusiness": {
+      "title": "PublicBusiness",
+      "description": "Publicly browsable business storefront projection containing zero private PII.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["barbershop", "hair_salon", "beauty_salon", "nail_studio", "spa", "other"] },
+        "status": { "type": "string", "enum": ["setup", "active", "temporarily_closed", "suspended", "archived"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "primaryDistrict": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "acceptsWalkIns": { "type": "boolean" },
+        "acceptsAppointments": { "type": "boolean" },
+        "branches": { "type": "array" },
+        "services": { "type": "array" },
+        "staffNames": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "slug", "name", "category", "status", "primaryDistrict", "currency", "acceptsWalkIns", "acceptsAppointments", "branches", "services", "staffNames", "updatedAt"]
+    },
+    "QueueTicket": {
+      "title": "QueueTicket",
+      "description": "Live walk-in queue entry scoped to a business and branch.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "ticketCode": { "type": "string", "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "maxLength": 100 },
+        "preferredStaffId": { "type": "string", "maxLength": 128 },
+        "assignedStaffName": { "type": "string", "maxLength": 120 },
+        "entryMethod": { "type": "string", "enum": ["walk_in", "staff_registration", "qr_code", "public_booking_link", "phone_registration", "whatsapp_assisted"] },
+        "status": { "type": "string", "enum": ["waiting", "called", "in_service", "completed", "skipped", "cancelled"] },
+        "priceRwf": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "branchId", "branchName", "ticketCode", "customerName", "customerPhone", "customerUid", "serviceId", "serviceName", "preferredStaffId", "assignedStaffName", "entryMethod", "status", "priceRwf", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled customer booking scoped to a business and branch.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "bookingCode": { "type": "string", "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerUid": { "type": "string", "maxLength": 128 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "maxLength": 100 },
+        "assignedStaffName": { "type": "string", "maxLength": 120 },
+        "scheduledDate": { "type": "string", "maxLength": 20 },
+        "scheduledTime": { "type": "string", "maxLength": 10 },
+        "durationMinutes": { "type": "integer" },
+        "priceRwf": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "checked_in", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "branchId", "branchName", "bookingCode", "customerName", "customerPhone", "customerUid", "serviceId", "serviceName", "assignedStaffName", "scheduledDate", "scheduledTime", "durationMinutes", "priceRwf", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Platform support or dispute case submitted by a business user or customer.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "maxLength": 120 },
+        "requesterType": { "type": "string", "enum": ["business", "customer"] },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved", "closed"] },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "requesterType", "businessId", "subject", "message", "status", "resolutionNote", "createdAt", "updatedAt"]
+    },
+    "CustomerActivity": {
+      "title": "CustomerActivity",
+      "description": "Owner-scoped mirror of a customer's queue tickets and bookings across businesses.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["queue", "booking"] },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 24 },
+        "serviceName": { "type": "string", "maxLength": 100 },
+        "priceRwf": { "type": "integer" },
+        "status": { "type": "string", "maxLength": 30 },
+        "scheduledLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "businessId", "businessName", "branchName", "code", "serviceName", "priceRwf", "status", "scheduledLabel", "createdAt", "updatedAt"]
+    },
+    "FavoriteBusiness": {
+      "title": "FavoriteBusiness",
+      "description": "Customer's saved favorite business.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 40 },
+        "district": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "businessId", "slug", "name", "category", "district", "createdAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Per-user business membership index separating personal identity from business roles and lifecycle.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "businessCategory": { "type": "string", "enum": ["barbershop", "hair_salon", "beauty_salon", "nail_studio", "spa", "other"] },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "business_manager", "branch_manager", "receptionist", "staff", "accountant"] },
+        "permissions": { "type": "array" },
+        "branchIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "invitationId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "businessId", "businessName", "businessCategory", "memberId", "role", "permissions", "branchIds", "status", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Explicit business staff invitation addressed to a verified email identity; must be accepted before granting access.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "businessCategory": { "type": "string", "enum": ["barbershop", "hair_salon", "beauty_salon", "nail_studio", "spa", "other"] },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "invitedEmail": { "type": "string", "maxLength": 160 },
+        "invitedName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "business_manager", "branch_manager", "receptionist", "staff", "accountant"] },
+        "permissions": { "type": "array" },
+        "branchIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "revoked"] },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "invitedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "businessName", "businessCategory", "memberId", "invitedEmail", "invitedName", "role", "permissions", "branchIds", "status", "invitedByUid", "invitedByName", "createdAt", "updatedAt"]
+    },
+    "PlatformAuditLog": {
+      "title": "PlatformAuditLog",
+      "description": "Immutable central log of all platform administrator actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["business", "support_ticket", "platform_config"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "previousValues": { "type": "object" },
+        "newValues": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actorName", "action", "targetType", "targetId", "targetName", "reason", "previousValues", "newValues", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles accessible only to the owning user."
+    },
+    "/users/{userId}/favorites/{businessId}": {
+      "schema": { "$ref": "#/entities/FavoriteBusiness" },
+      "description": "Customer saved favorite businesses."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/CustomerActivity" },
+      "description": "Customer personal queue and booking history."
+    },
+    "/publicBusinesses/{slug}": {
+      "schema": { "$ref": "#/entities/PublicBusiness" },
+      "description": "Public storefront directory for account-free customer discovery."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Multi-tenant business roots isolated by ownerId, access subcollection, and platform admins."
+    },
+    "/businesses/{businessId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Branches owned by a business with local operating rules and overrides."
+    },
+    "/businesses/{businessId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/Service" },
+      "description": "Business-wide service catalogue items."
+    },
+    "/businesses/{businessId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Staff and manager records scoped to the business."
+    },
+    "/businesses/{businessId}/access/{uid}": {
+      "schema": { "$ref": "#/entities/AccessGrant" },
+      "description": "RBAC lookup grants keyed by authenticated user UID."
+    },
+    "/businesses/{businessId}/branches/{branchId}/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/Resource" },
+      "description": "Workstations, chairs, treatment rooms, and equipment belonging to a branch."
+    },
+    "/businesses/{businessId}/queueTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/QueueTicket" },
+      "description": "Live walk-in queue entries per business and branch."
+    },
+    "/businesses/{businessId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled appointments per business and branch."
+    },
+    "/businesses/{businessId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only versioned configuration, operations, and lifecycle audit trail."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support requests and disputes handled by SokoStyle platform admins."
+    },
+    "/users/{userId}/memberships/{businessId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Per-user business membership index supporting multi-business workspace switching and clean membership revocation."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Pending and resolved staff invitations linked by verified email."
+    },
+    "/platformAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/PlatformAuditLog" },
+      "description": "Append-only log of all platform administrator actions."
+    }
+  }
+}

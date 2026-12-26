@@ -1,0 +1,1313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Primitive Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isPlatformAdmin() {
+      return isVerified() && request.auth.token.email == 'generaskagiraneza9@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    function isStringList(val, maxLen) {
+      return isBoundedList(val, maxLen) && (val.size() == 0 || val[0] is string);
+    }
+
+    function businessPath(businessId) {
+      return /databases/$(database)/documents/businesses/$(businessId);
+    }
+
+    function accessPath(businessId, uid) {
+      return /databases/$(database)/documents/businesses/$(businessId)/access/$(uid);
+    }
+
+    function isBusinessOwner(businessId) {
+      return isSignedIn()
+        && exists(businessPath(businessId))
+        && get(businessPath(businessId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasActiveAccess(businessId) {
+      return isSignedIn()
+        && exists(accessPath(businessId, request.auth.uid))
+        && get(accessPath(businessId, request.auth.uid)).data.status == 'active';
+    }
+
+    function getAccessData(businessId) {
+      return get(accessPath(businessId, request.auth.uid)).data;
+    }
+
+    function isBusinessReader(businessId) {
+      return isPlatformAdmin() || isBusinessOwner(businessId) || hasActiveAccess(businessId);
+    }
+
+    function hasRoleIn(businessId, roles) {
+      return isPlatformAdmin() || isBusinessOwner(businessId) || (
+        hasActiveAccess(businessId) && getAccessData(businessId).role in roles
+      );
+    }
+
+    function canRecordPayments(businessId) {
+      return hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant']);
+    }
+
+    function canRefundPayments(businessId) {
+      return hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+    }
+
+    function canAccessCustomerPii(businessId) {
+      return hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant']);
+    }
+
+    function canManageAllOps(businessId) {
+      return hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'receptionist']);
+    }
+
+    function hasBusinessPermission(businessId, perm) {
+      return isPlatformAdmin() || isBusinessOwner(businessId) || (
+        hasActiveAccess(businessId) && (
+          getAccessData(businessId).role == 'owner' ||
+          perm in getAccessData(businessId).permissions
+        )
+      );
+    }
+
+    function canEditBranch(businessId, branchId) {
+      return isBusinessOwner(businessId) || (
+        hasActiveAccess(businessId) && (
+          getAccessData(businessId).role == 'owner' ||
+          'edit_branch_settings' in getAccessData(businessId).permissions ||
+          (getAccessData(businessId).role == 'branch_manager' && branchId in getAccessData(businessId).branchIds)
+        )
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptString(data, 'phone', 40)
+        && isOptString(data, 'status', 24)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function invitationPath(invitationId) {
+      return /databases/$(database)/documents/invitations/$(invitationId);
+    }
+
+    function isAcceptingMatchingInvite(invitationId, businessId, role, permissions, branchIds) {
+      return isVerified()
+        && invitationId is string
+        && invitationId.size() >= 4
+        && exists(invitationPath(invitationId))
+        && get(invitationPath(invitationId)).data.status == 'pending'
+        && getAfter(invitationPath(invitationId)).data.status == 'accepted'
+        && get(invitationPath(invitationId)).data.invitedEmail == request.auth.token.email.lower()
+        && get(invitationPath(invitationId)).data.businessId == businessId
+        && get(invitationPath(invitationId)).data.role == role
+        && get(invitationPath(invitationId)).data.permissions == permissions
+        && get(invitationPath(invitationId)).data.branchIds == branchIds;
+    }
+
+    function isValidUserMembership(data, userId, businessId) {
+      return data.keys().hasAll([
+          'userId', 'businessId', 'businessName', 'businessCategory',
+          'memberId', 'role', 'permissions', 'branchIds', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'businessId', 'businessName', 'businessCategory',
+          'memberId', 'role', 'permissions', 'branchIds', 'status',
+          'invitationId', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.businessId is string && data.businessId == businessId
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && data.businessCategory in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
+        && data.memberId is string && data.memberId.size() <= 128
+        && data.role in ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff', 'accountant']
+        && isStringList(data.permissions, 20)
+        && isStringList(data.branchIds, 20)
+        && data.status in ['active', 'revoked']
+        && isOptString(data, 'invitationId', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll([
+          'businessId', 'businessName', 'businessCategory', 'memberId',
+          'invitedEmail', 'invitedName', 'role', 'permissions', 'branchIds',
+          'status', 'invitedByUid', 'invitedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'businessName', 'businessCategory', 'memberId',
+          'invitedEmail', 'invitedName', 'role', 'permissions', 'branchIds',
+          'status', 'invitedByUid', 'invitedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && data.businessCategory in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
+        && data.memberId is string && data.memberId.size() <= 128
+        && data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 160
+        && data.invitedName is string && data.invitedName.size() >= 1 && data.invitedName.size() <= 120
+        && data.role in ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff', 'accountant']
+        && isStringList(data.permissions, 20)
+        && isStringList(data.branchIds, 20)
+        && data.status in ['pending', 'accepted', 'declined', 'revoked']
+        && data.invitedByUid is string && data.invitedByUid.size() <= 128
+        && data.invitedByName is string && data.invitedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorEmail', 'actorName', 'action', 'targetType',
+          'targetId', 'targetName', 'reason', 'previousValues', 'newValues', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'actorName', 'action', 'targetType',
+          'targetId', 'targetName', 'reason', 'previousValues', 'newValues', 'createdAt'
+        ])
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 160
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType in ['business', 'support_ticket', 'platform_config', 'review']
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.targetName is string && data.targetName.size() <= 120
+        && data.reason is string && data.reason.size() <= 300
+        && data.previousValues is map
+        && data.newValues is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'status', 'phone', 'country',
+          'currency', 'timezone', 'templateId', 'templateVersion',
+          'configVersion', 'onboardingStep', 'onboardingCompleted',
+          'config', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'status', 'description', 'phone',
+          'email', 'country', 'currency', 'timezone', 'website',
+          'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
+          'onboardingCompleted', 'config', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
+        && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
+        && isOptString(data, 'description', 600)
+        && data.phone is string && data.phone.size() <= 40
+        && isOptString(data, 'email', 160)
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
+        && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60
+        && isOptString(data, 'website', 200)
+        && data.templateId is string && data.templateId.size() <= 80 && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.templateVersion is int && data.templateVersion >= 1
+        && data.configVersion is int && data.configVersion >= 1
+        && data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 8
+        && data.onboardingCompleted is bool
+        && data.config is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicBusiness(data, slug) {
+      return data.keys().hasAll([
+          'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
+          'primaryDistrict', 'currency', 'acceptsWalkIns', 'acceptsAppointments',
+          'branches', 'services', 'staffNames', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
+          'description', 'primaryDistrict', 'currency', 'acceptsWalkIns',
+          'acceptsAppointments', 'branches', 'services', 'staffNames', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug is string && data.slug == slug && data.slug.size() <= 100
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
+        && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
+        && isOptString(data, 'description', 600)
+        && data.primaryDistrict is string && data.primaryDistrict.size() <= 80
+        && data.currency is string && data.currency.size() <= 10
+        && data.acceptsWalkIns is bool
+        && data.acceptsAppointments is bool
+        && isBoundedList(data.branches, 30)
+        && isBoundedList(data.services, 80)
+        && isStringList(data.staffNames, 50)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBranch(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'code', 'name', 'district', 'address', 'phone',
+          'status', 'copyDefaults', 'configVersion', 'hours', 'closures',
+          'configOverrides', 'serviceOverrides', 'displayPrefs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'code', 'name', 'district', 'address', 'phone',
+          'status', 'copyDefaults', 'configVersion', 'hours', 'closures',
+          'configOverrides', 'serviceOverrides', 'displayPrefs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.district is string && data.district.size() <= 80
+        && data.address is string && data.address.size() <= 240
+        && data.phone is string && data.phone.size() <= 40
+        && data.status in ['draft', 'active', 'temporarily_closed', 'suspended', 'archived']
+        && data.copyDefaults is bool
+        && data.configVersion is int && data.configVersion >= 1
+        && data.hours is map
+        && isBoundedList(data.closures, 50)
+        && data.configOverrides is map
+        && data.serviceOverrides is map
+        && data.displayPrefs is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'category', 'durationMinutes', 'bufferMinutes',
+          'priceRwf', 'requiresResource', 'resourceType', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'category', 'description', 'durationMinutes',
+          'bufferMinutes', 'priceRwf', 'requiresResource', 'resourceType',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isOptString(data, 'description', 300)
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
+        && data.bufferMinutes is int && data.bufferMinutes >= 0 && data.bufferMinutes <= 120
+        && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && data.requiresResource is bool
+        && data.resourceType in ['none', 'chair', 'station', 'room', 'equipment']
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'phone', 'role', 'permissions', 'branchIds',
+          'serviceIds', 'status', 'linkedUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'email', 'phone', 'role', 'permissions',
+          'branchIds', 'serviceIds', 'status', 'availabilityStatus',
+          'commissionRatePercent', 'linkedUid', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isOptString(data, 'email', 160)
+        && data.phone is string && data.phone.size() <= 40
+        && data.role in ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff', 'accountant']
+        && isStringList(data.permissions, 20)
+        && isStringList(data.branchIds, 20)
+        && isStringList(data.serviceIds, 50)
+        && data.status in ['active', 'invited', 'inactive', 'archived']
+        && (!('availabilityStatus' in data) || data.availabilityStatus in ['available', 'serving', 'on_break', 'unavailable', 'off_duty'])
+        && (!('commissionRatePercent' in data) || (data.commissionRatePercent is int && data.commissionRatePercent >= 0 && data.commissionRatePercent <= 100))
+        && data.linkedUid is string && data.linkedUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessGrant(data, businessId, uid) {
+      return data.keys().hasAll([
+          'businessId', 'uid', 'role', 'permissions', 'branchIds', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'uid', 'role', 'permissions', 'branchIds', 'status', 'invitationId', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.uid is string && data.uid == uid
+        && data.role in ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff', 'accountant']
+        && isStringList(data.permissions, 20)
+        && isStringList(data.branchIds, 20)
+        && data.status in ['active', 'revoked']
+        && isOptString(data, 'invitationId', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResource(data, businessId, branchId) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'name', 'resourceType',
+          'compatibleServiceIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'name', 'resourceType',
+          'compatibleServiceIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.branchId is string && data.branchId == branchId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.resourceType in ['chair', 'station', 'room', 'equipment']
+        && isStringList(data.compatibleServiceIds, 50)
+        && data.status in ['active', 'maintenance', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQueueTicket(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'branchName', 'ticketCode', 'customerName',
+          'customerPhone', 'customerUid', 'serviceId', 'serviceName',
+          'preferredStaffId', 'assignedStaffName', 'entryMethod', 'status',
+          'priceRwf', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'branchName', 'ticketCode', 'customerName',
+          'customerPhone', 'customerUid', 'serviceId', 'serviceName',
+          'preferredStaffId', 'assignedStaffId', 'assignedStaffName', 'entryMethod', 'status',
+          'priceRwf', 'notes', 'calledAt', 'startedAt', 'completedAt', 'paymentId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.branchId is string && data.branchId.size() <= 128
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 24 && data.ticketCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.customerUid is string && data.customerUid.size() <= 128
+        && data.serviceId is string && data.serviceId.size() <= 128
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.preferredStaffId is string && data.preferredStaffId.size() <= 128
+        && isOptString(data, 'assignedStaffId', 128)
+        && data.assignedStaffName is string && data.assignedStaffName.size() <= 120
+        && data.entryMethod in ['walk_in', 'staff_registration', 'qr_code', 'public_booking_link', 'phone_registration', 'whatsapp_assisted']
+        && data.status in ['waiting', 'called', 'in_service', 'completed', 'skipped', 'left', 'no_show', 'cancelled']
+        && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && isOptString(data, 'notes', 240)
+        && isOptString(data, 'calledAt', 40)
+        && isOptString(data, 'startedAt', 40)
+        && isOptString(data, 'completedAt', 40)
+        && isOptString(data, 'paymentId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicTicket(data, ticketCode) {
+      return data.keys().hasAll([
+          'ticketCode', 'businessId', 'businessName', 'branchName',
+          'serviceName', 'assignedStaffName', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketCode', 'businessId', 'businessName', 'branchName',
+          'serviceName', 'assignedStaffName', 'status', 'updatedAt'
+        ])
+        && data.ticketCode is string && data.ticketCode == ticketCode && data.ticketCode.size() <= 24
+        && data.businessId is string && data.businessId.size() <= 128
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.assignedStaffName is string && data.assignedStaffName.size() <= 120
+        && data.status in ['waiting', 'called', 'in_service', 'completed', 'skipped', 'left', 'no_show', 'cancelled']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'branchName', 'bookingCode', 'customerName',
+          'customerPhone', 'customerUid', 'serviceId', 'serviceName',
+          'assignedStaffName', 'scheduledDate', 'scheduledTime',
+          'durationMinutes', 'priceRwf', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'branchName', 'bookingCode', 'customerName',
+          'customerPhone', 'customerUid', 'serviceId', 'serviceName',
+          'assignedStaffName', 'scheduledDate', 'scheduledTime',
+          'durationMinutes', 'priceRwf', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.branchId is string && data.branchId.size() <= 128
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.bookingCode is string && data.bookingCode.size() >= 4 && data.bookingCode.size() <= 24 && data.bookingCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.customerUid is string && data.customerUid.size() <= 128
+        && data.serviceId is string && data.serviceId.size() <= 128
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.assignedStaffName is string && data.assignedStaffName.size() <= 120
+        && data.scheduledDate is string && data.scheduledDate.size() <= 20
+        && data.scheduledTime is string && data.scheduledTime.size() <= 10
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
+        && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && data.status in ['pending', 'confirmed', 'checked_in', 'completed', 'no_show', 'cancelled']
+        && isOptString(data, 'notes', 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'requesterUid', 'requesterName', 'requesterType', 'businessId',
+          'subject', 'message', 'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requesterUid', 'requesterName', 'requesterType', 'businessId',
+          'subject', 'message', 'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ])
+        && data.requesterUid is string && data.requesterUid.size() <= 128
+        && data.requesterName is string && data.requesterName.size() <= 120
+        && data.requesterType in ['business', 'customer']
+        && data.businessId is string && data.businessId.size() <= 128
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 140
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 800
+        && data.status in ['open', 'in_review', 'resolved', 'closed']
+        && data.resolutionNote is string && data.resolutionNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, businessId) {
+      return data.keys().hasAll(['userId', 'businessId', 'slug', 'name', 'category', 'district', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'businessId', 'slug', 'name', 'category', 'district', 'createdAt'])
+        && data.userId is string && data.userId == userId
+        && data.businessId is string && data.businessId == businessId
+        && data.slug is string && data.slug.size() <= 100
+        && data.name is string && data.name.size() <= 120
+        && data.category is string && data.category.size() <= 40
+        && data.district is string && data.district.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomerActivity(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'kind', 'businessId', 'businessName', 'branchName',
+          'code', 'serviceName', 'priceRwf', 'status', 'scheduledLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'kind', 'businessId', 'businessName', 'branchName',
+          'code', 'serviceName', 'priceRwf', 'status', 'scheduledLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.kind in ['queue', 'booking']
+        && data.businessId is string && data.businessId.size() <= 128
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.code is string && data.code.size() <= 24
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.priceRwf is int && data.priceRwf >= 0
+        && data.status is string && data.status.size() <= 30
+        && data.scheduledLabel is string && data.scheduledLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'scope', 'scopeId', 'scopeName', 'version',
+          'changedByUid', 'changedByName', 'summary', 'effectiveAt',
+          'previousValues', 'newValues', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'scope', 'scopeId', 'scopeName', 'version',
+          'changedByUid', 'changedByName', 'summary', 'effectiveAt',
+          'previousValues', 'newValues', 'createdAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.scope in ['business', 'branch', 'template', 'member', 'service', 'resource', 'queue', 'appointment', 'payment', 'customer', 'review', 'billing', 'admin']
+        && data.scopeId is string && data.scopeId.size() <= 128
+        && data.scopeName is string && data.scopeName.size() <= 120
+        && data.version is int && data.version >= 1
+        && data.changedByUid is string && data.changedByUid == request.auth.uid
+        && data.changedByName is string && data.changedByName.size() <= 120
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240
+        && data.effectiveAt is string && data.effectiveAt.size() <= 60
+        && data.previousValues is map
+        && data.newValues is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'branchName', 'linkedKind', 'linkedId',
+          'linkedCode', 'customerName', 'customerPhone', 'serviceName',
+          'staffName', 'amountChargedRwf', 'discountRwf', 'amountReceivedRwf',
+          'balanceRwf', 'paymentMethod', 'status', 'recordedByUid',
+          'recordedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'branchName', 'linkedKind', 'linkedId',
+          'linkedCode', 'customerName', 'customerPhone', 'serviceName',
+          'staffName', 'amountChargedRwf', 'discountRwf', 'amountReceivedRwf',
+          'balanceRwf', 'tipRwf', 'commissionRatePercent', 'commissionRwf',
+          'paymentMethod', 'status', 'recordedByUid', 'recordedByName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.branchId is string && data.branchId.size() <= 128
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.linkedKind in ['queue', 'appointment', 'direct']
+        && data.linkedId is string && data.linkedId.size() <= 128
+        && data.linkedCode is string && data.linkedCode.size() <= 32
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.serviceName is string && data.serviceName.size() <= 120
+        && data.staffName is string && data.staffName.size() <= 120
+        && data.amountChargedRwf is int && data.amountChargedRwf >= 0 && data.amountChargedRwf <= 50000000
+        && data.discountRwf is int && data.discountRwf >= 0 && data.discountRwf <= 50000000
+        && data.amountReceivedRwf is int && data.amountReceivedRwf >= 0 && data.amountReceivedRwf <= 50000000
+        && data.balanceRwf is int && data.balanceRwf >= 0 && data.balanceRwf <= 50000000
+        && (!('tipRwf' in data) || (data.tipRwf is int && data.tipRwf >= 0 && data.tipRwf <= 50000000))
+        && (!('commissionRatePercent' in data) || (data.commissionRatePercent is int && data.commissionRatePercent >= 0 && data.commissionRatePercent <= 100))
+        && (!('commissionRwf' in data) || (data.commissionRwf is int && data.commissionRwf >= 0 && data.commissionRwf <= 50000000))
+        && data.paymentMethod in ['cash', 'mtn_momo', 'airtel_money', 'card', 'bank_transfer']
+        && data.status in ['paid', 'partial', 'unpaid', 'refunded']
+        && data.recordedByUid is string && data.recordedByUid.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() <= 120
+        && isOptString(data, 'notes', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessCustomer(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'phone', 'preferredStaffName', 'preferencesNote',
+          'visitsCount', 'totalSpentRwf', 'lastVisitLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'phone', 'preferredStaffName', 'preferencesNote',
+          'visitsCount', 'totalSpentRwf', 'lastVisitLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.preferredStaffName is string && data.preferredStaffName.size() <= 120
+        && data.preferencesNote is string && data.preferencesNote.size() <= 400
+        && data.visitsCount is int && data.visitsCount >= 0 && data.visitsCount <= 100000
+        && data.totalSpentRwf is int && data.totalSpentRwf >= 0 && data.totalSpentRwf <= 500000000
+        && data.lastVisitLabel is string && data.lastVisitLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicReview(data) {
+      return data.keys().hasAll([
+          'businessId', 'slug', 'branchName', 'serviceName', 'ticketCode',
+          'authorName', 'rating', 'comment', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'slug', 'branchName', 'serviceName', 'ticketCode',
+          'authorName', 'rating', 'comment', 'businessReply', 'flagged',
+          'flagReason', 'moderationStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug is string && data.slug.size() <= 100
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 24 && data.ticketCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 600
+        && isOptString(data, 'businessReply', 500)
+        && (!('flagged' in data) || data.flagged is bool)
+        && isOptString(data, 'flagReason', 240)
+        && (!('moderationStatus' in data) || data.moderationStatus in ['visible', 'hidden'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSlotLock(data) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'staffKey', 'scheduledDate',
+          'bucketTime', 'status', 'bookingCode', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'staffKey', 'scheduledDate',
+          'bucketTime', 'status', 'bookingCode', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.branchId is string && data.branchId.size() <= 128 && data.branchId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.staffKey is string && data.staffKey.size() >= 1 && data.staffKey.size() <= 40
+        && data.scheduledDate is string && data.scheduledDate.size() <= 20
+        && data.bucketTime is string && data.bucketTime.size() <= 10
+        && data.status in ['booked', 'blocked']
+        && data.bookingCode is string && data.bookingCode.size() >= 4 && data.bookingCode.size() <= 24
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicBooking(data, bookingCode) {
+      return data.keys().hasAll([
+          'bookingCode', 'businessId', 'businessName', 'branchId', 'branchName',
+          'serviceName', 'assignedStaffName', 'scheduledDate', 'scheduledTime',
+          'durationMinutes', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingCode', 'businessId', 'businessName', 'branchId', 'branchName',
+          'serviceName', 'assignedStaffName', 'scheduledDate', 'scheduledTime',
+          'durationMinutes', 'status', 'updatedAt'
+        ])
+        && data.bookingCode is string && data.bookingCode == bookingCode && data.bookingCode.size() <= 24
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.branchId is string && data.branchId.size() <= 128
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.serviceName is string && data.serviceName.size() <= 100
+        && data.assignedStaffName is string && data.assignedStaffName.size() <= 120
+        && data.scheduledDate is string && data.scheduledDate.size() <= 20
+        && data.scheduledTime is string && data.scheduledTime.size() <= 10
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
+        && data.status in ['pending', 'confirmed', 'checked_in', 'completed', 'no_show', 'cancelled']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicOffer(data) {
+      return data.keys().hasAll([
+          'businessId', 'ownerId', 'slug', 'businessName', 'district',
+          'title', 'discountLabel', 'description', 'promoCode', 'validUntil',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'ownerId', 'slug', 'businessName', 'district',
+          'title', 'discountLabel', 'description', 'promoCode', 'validUntil',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug is string && data.slug.size() <= 100
+        && data.businessName is string && data.businessName.size() <= 120
+        && data.district is string && data.district.size() <= 80
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.discountLabel is string && data.discountLabel.size() >= 1 && data.discountLabel.size() <= 32
+        && data.description is string && data.description.size() <= 300
+        && data.promoCode is string && data.promoCode.size() <= 24
+        && data.validUntil is string && data.validUntil.size() <= 20
+        && data.status in ['active', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Public Discovery & Guest Queue Lookup (Zero PII)
+    // ---------------------------------------------------------
+    match /publicBusinesses/{slug} {
+      allow get: if isValidId(slug);
+      allow list: if resource.data.status == 'active' || isPlatformAdmin();
+      allow create: if isSignedIn() && isValidId(slug)
+        && isValidPublicBusiness(incoming(), slug)
+        && (incoming().ownerId == request.auth.uid || isPlatformAdmin())
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(slug)
+        && isValidPublicBusiness(incoming(), slug)
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && (existing().ownerId == request.auth.uid || isPlatformAdmin())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /publicTickets/{ticketCode} {
+      allow get: if isValidId(ticketCode);
+      allow list: if false;
+      allow create: if isValidId(ticketCode)
+        && isValidPublicTicket(incoming(), ticketCode)
+        && incoming().status == 'waiting'
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(ticketCode)
+        && isValidPublicTicket(incoming(), ticketCode)
+        && incoming().businessId == existing().businessId
+        && incoming().ticketCode == existing().ticketCode
+        && isBusinessReader(existing().businessId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /publicReviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isValidPublicReview(incoming())
+        && exists(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode))
+        && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.businessId == incoming().businessId
+        && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.status == 'completed'
+        && !('businessReply' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(reviewId)
+        && isValidPublicReview(incoming())
+        && incoming().businessId == existing().businessId
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['businessReply', 'updatedAt'])
+            && (isBusinessOwner(existing().businessId) || hasBusinessPermission(existing().businessId, 'edit_business_identity') || isPlatformAdmin())
+          ) || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['flagged', 'flagReason', 'updatedAt'])
+            && incoming().flagged == true
+          ) || (
+            isPlatformAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'flagged', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /publicSlotLocks/{lockKey} {
+      allow get: if isValidId(lockKey);
+      allow list: if resource.data.businessId is string
+        && resource.data.branchId is string
+        && resource.data.scheduledDate is string;
+      allow create: if isValidId(lockKey)
+        && isValidPublicSlotLock(incoming())
+        && exists(businessPath(incoming().businessId))
+        && get(businessPath(incoming().businessId)).data.status == 'active'
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'booked' || isBusinessReader(incoming().businessId));
+      allow update: if isSignedIn() && isValidId(lockKey)
+        && isValidPublicSlotLock(incoming())
+        && incoming().businessId == existing().businessId
+        && incoming().updatedAt == request.time
+        && isBusinessReader(existing().businessId);
+      allow delete: if isSignedIn() && isValidId(lockKey)
+        && isBusinessReader(existing().businessId);
+    }
+
+    match /publicBookings/{bookingCode} {
+      allow get: if isValidId(bookingCode);
+      allow list: if false;
+      allow create: if isValidId(bookingCode)
+        && isValidPublicBooking(incoming(), bookingCode)
+        && exists(businessPath(incoming().businessId))
+        && get(businessPath(incoming().businessId)).data.status == 'active'
+        && incoming().status == 'pending'
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(bookingCode)
+        && isValidPublicBooking(incoming(), bookingCode)
+        && incoming().businessId == existing().businessId
+        && incoming().bookingCode == existing().bookingCode
+        && isBusinessReader(existing().businessId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /publicOffers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if resource.data.status == 'active'
+        || isPlatformAdmin()
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(offerId)
+        && isValidPublicOffer(incoming())
+        && (isBusinessOwner(incoming().businessId) || isPlatformAdmin())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(offerId)
+        && isValidPublicOffer(incoming())
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerId == request.auth.uid || isPlatformAdmin())
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(offerId)
+        && (existing().ownerId == request.auth.uid || isPlatformAdmin());
+    }
+
+    // ---------------------------------------------------------
+    // Support & Disputes
+    // ---------------------------------------------------------
+    match /supportTickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId)
+        && (existing().requesterUid == request.auth.uid || isPlatformAdmin());
+      allow list: if isSignedIn()
+        && (isPlatformAdmin() || resource.data.requesterUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPlatformAdmin() && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // User Profiles, Favorites & Customer Activity
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isPlatformAdmin());
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'status', 'updatedAt']);
+      allow delete: if false;
+
+      match /favorites/{businessId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(businessId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(businessId)
+          && request.auth.uid == userId
+          && isValidFavorite(incoming(), userId, businessId)
+          && incoming().createdAt == request.time;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(businessId) && request.auth.uid == userId;
+        allow update: if false;
+      }
+
+      match /memberships/{businessId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(businessId)
+          && (request.auth.uid == userId || isBusinessOwner(businessId) || isPlatformAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isPlatformAdmin());
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(businessId)
+          && isValidUserMembership(incoming(), userId, businessId)
+          && incoming().updatedAt == request.time
+          && (
+            (isBusinessOwner(businessId) && incoming().status == 'active') ||
+            (request.auth.uid == userId
+              && incoming().status == 'active'
+              && ('invitationId' in incoming())
+              && isAcceptingMatchingInvite(incoming().invitationId, businessId, incoming().role, incoming().permissions, incoming().branchIds))
+          );
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(businessId)
+          && isValidUserMembership(incoming(), userId, businessId)
+          && incoming().userId == existing().userId
+          && incoming().businessId == existing().businessId
+          && incoming().updatedAt == request.time
+          && (
+            isBusinessOwner(businessId) ||
+            hasBusinessPermission(businessId, 'manage_users') ||
+            (request.auth.uid == userId
+              && incoming().status == 'active'
+              && ('invitationId' in incoming())
+              && isAcceptingMatchingInvite(incoming().invitationId, businessId, incoming().role, incoming().permissions, incoming().branchIds))
+          );
+        allow delete: if false;
+      }
+
+      match /activity/{activityId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(activityId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(activityId)
+          && request.auth.uid == userId
+          && isValidCustomerActivity(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(activityId)
+          && request.auth.uid == userId
+          && isValidCustomerActivity(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Explicit Staff Invitations & Platform Audit Logs
+    // ---------------------------------------------------------
+    match /invitations/{invitationId} {
+      allow get: if isSignedIn() && isValidId(invitationId) && (
+        isPlatformAdmin() ||
+        existing().invitedEmail == request.auth.token.email.lower() ||
+        isBusinessOwner(existing().businessId) ||
+        hasBusinessPermission(existing().businessId, 'manage_users')
+      );
+      allow list: if isSignedIn() && (
+        isPlatformAdmin() ||
+        resource.data.invitedEmail == request.auth.token.email.lower() ||
+        isBusinessOwner(resource.data.businessId)
+      );
+      allow create: if isVerified() && isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && incoming().status == 'pending'
+        && incoming().invitedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBusinessOwner(incoming().businessId) || hasBusinessPermission(incoming().businessId, 'manage_users'));
+      allow update: if isVerified() && isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && existing().status == 'pending'
+        && incoming().businessId == existing().businessId
+        && incoming().invitedEmail == existing().invitedEmail
+        && incoming().role == existing().role
+        && incoming().permissions == existing().permissions
+        && incoming().branchIds == existing().branchIds
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (request.auth.token.email.lower() == existing().invitedEmail && incoming().status in ['accepted', 'declined']) ||
+          ((isBusinessOwner(existing().businessId) || hasBusinessPermission(existing().businessId, 'manage_users')) && incoming().status == 'revoked')
+        );
+      allow delete: if false;
+    }
+
+    match /platformAuditLogs/{logId} {
+      allow get: if isPlatformAdmin() && isValidId(logId);
+      allow list: if isPlatformAdmin();
+      allow create: if isPlatformAdmin() && isValidId(logId)
+        && isValidPlatformAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Multi-Tenant Businesses & Operational Subcollections
+    // ---------------------------------------------------------
+    match /businesses/{businessId} {
+      allow get: if isSignedIn() && isValidId(businessId) && (
+        isPlatformAdmin() || existing().ownerId == request.auth.uid || hasActiveAccess(businessId)
+      );
+      allow list: if isSignedIn() && (
+        isPlatformAdmin() || resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(businessId)
+        && isValidBusiness(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(businessId)
+        && isValidBusiness(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isPlatformAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) || (
+            (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'status', 'description', 'phone', 'email',
+              'country', 'currency', 'timezone', 'website', 'onboardingStep',
+              'onboardingCompleted', 'updatedAt'
+            ])
+          ) || (
+            (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'change_template'))
+            && incoming().configVersion == existing().configVersion + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'templateId', 'templateVersion', 'configVersion', 'config',
+              'onboardingStep', 'onboardingCompleted', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      match /access/{uid} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(uid)
+          && (request.auth.uid == uid || isBusinessOwner(businessId) || isPlatformAdmin());
+        allow list: if isSignedIn() && (isBusinessOwner(businessId) || isPlatformAdmin());
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(uid)
+          && isValidAccessGrant(incoming(), businessId, uid)
+          && incoming().updatedAt == request.time
+          && (
+            isBusinessOwner(businessId) ||
+            (request.auth.uid == uid
+              && incoming().status == 'active'
+              && ('invitationId' in incoming())
+              && isAcceptingMatchingInvite(incoming().invitationId, businessId, incoming().role, incoming().permissions, incoming().branchIds))
+          );
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(uid)
+          && isValidAccessGrant(incoming(), businessId, uid)
+          && incoming().businessId == existing().businessId
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'permissions', 'branchIds', 'status', 'invitationId', 'updatedAt'])
+          && (isBusinessOwner(businessId) || hasBusinessPermission(businessId, 'manage_users'));
+        allow delete: if isSignedIn() && isValidId(businessId) && isValidId(uid)
+          && isBusinessOwner(businessId);
+      }
+
+      match /branches/{branchId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(branchId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(branchId)
+          && isValidBranch(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasBusinessPermission(businessId, 'create_branch');
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(branchId)
+          && isValidBranch(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().status != 'archived'
+              && canEditBranch(businessId, branchId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'district', 'address', 'phone', 'status', 'copyDefaults',
+                'configVersion', 'hours', 'closures', 'configOverrides',
+                'serviceOverrides', 'displayPrefs', 'updatedAt'
+              ])
+            ) || (
+              incoming().status == 'archived'
+              && isBusinessOwner(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+
+        match /resources/{resourceId} {
+          allow get: if isSignedIn() && isValidId(businessId) && isValidId(branchId) && isValidId(resourceId)
+            && isBusinessReader(businessId);
+          allow list: if isSignedIn() && isBusinessReader(businessId);
+          allow create: if isSignedIn() && isValidId(businessId) && isValidId(branchId) && isValidId(resourceId)
+            && isValidResource(incoming(), businessId, branchId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && canEditBranch(businessId, branchId);
+          allow update: if isSignedIn() && isValidId(businessId) && isValidId(branchId) && isValidId(resourceId)
+            && isValidResource(incoming(), businessId, branchId)
+            && incoming().businessId == existing().businessId
+            && incoming().branchId == existing().branchId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'resourceType', 'compatibleServiceIds', 'status', 'updatedAt'
+            ])
+            && canEditBranch(businessId, branchId);
+          allow delete: if false;
+        }
+      }
+
+      match /services/{serviceId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(serviceId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(serviceId)
+          && isValidService(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasBusinessPermission(businessId, 'manage_services');
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(serviceId)
+          && isValidService(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'description', 'durationMinutes', 'bufferMinutes',
+            'priceRwf', 'requiresResource', 'resourceType', 'status', 'updatedAt'
+          ])
+          && hasBusinessPermission(businessId, 'manage_services');
+        allow delete: if false;
+      }
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(memberId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(memberId)
+          && isValidMember(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasBusinessPermission(businessId, 'manage_users');
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(memberId)
+          && isValidMember(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'email', 'phone', 'role', 'permissions', 'branchIds',
+                'serviceIds', 'status', 'availabilityStatus',
+                'commissionRatePercent', 'linkedUid', 'updatedAt'
+              ])
+              && (hasBusinessPermission(businessId, 'manage_users') || hasBusinessPermission(businessId, 'assign_branch_staff'))
+            ) || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['availabilityStatus', 'updatedAt'])
+              && (existing().linkedUid == request.auth.uid || canManageAllOps(businessId))
+            ) || (
+              isVerified()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'status', 'updatedAt'])
+              && incoming().linkedUid == request.auth.uid
+              && incoming().status == 'active'
+              && existing().email.lower() == request.auth.token.email.lower()
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /queueTickets/{ticketId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(ticketId)
+          && (isBusinessReader(businessId) || existing().customerUid == request.auth.uid);
+        allow list: if isSignedIn() && (
+          isBusinessReader(businessId) || resource.data.customerUid == request.auth.uid
+        );
+        allow create: if isValidId(businessId) && isValidId(ticketId)
+          && isValidQueueTicket(incoming(), businessId)
+          && exists(businessPath(businessId))
+          && get(businessPath(businessId)).data.status == 'active'
+          && incoming().status == 'waiting'
+          && (incoming().customerUid == '' || (isSignedIn() && incoming().customerUid == request.auth.uid))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(ticketId)
+          && isValidQueueTicket(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isBusinessReader(businessId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'assignedStaffId', 'assignedStaffName', 'notes',
+            'calledAt', 'startedAt', 'completedAt', 'paymentId', 'updatedAt'
+          ])
+          && (
+            canManageAllOps(businessId) ||
+            (
+              !('paymentId' in incoming().diff(existing()).affectedKeys()) &&
+              (existing().status == 'waiting' || existing().assignedStaffId == request.auth.uid || existing().assignedStaffId == '')
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(appointmentId)
+          && (isBusinessReader(businessId) || existing().customerUid == request.auth.uid);
+        allow list: if isSignedIn() && (
+          isBusinessReader(businessId) || resource.data.customerUid == request.auth.uid
+        );
+        allow create: if isValidId(businessId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), businessId)
+          && exists(businessPath(businessId))
+          && get(businessPath(businessId)).data.status == 'active'
+          && incoming().status == 'pending'
+          && (incoming().customerUid == '' || (isSignedIn() && incoming().customerUid == request.auth.uid))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isBusinessReader(businessId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedStaffName', 'notes', 'updatedAt'
+            ])) || (
+              existing().customerUid == request.auth.uid
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(paymentId)
+          && canRecordPayments(businessId);
+        allow list: if isSignedIn() && canRecordPayments(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(paymentId)
+          && isValidPayment(incoming(), businessId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canRecordPayments(businessId);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(paymentId)
+          && isValidPayment(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'amountReceivedRwf', 'balanceRwf', 'discountRwf', 'paymentMethod', 'status', 'notes', 'updatedAt'
+          ])
+          && (
+            canRefundPayments(businessId) ||
+            (canRecordPayments(businessId) && incoming().status != 'refunded')
+          );
+        allow delete: if false;
+      }
+
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(customerId)
+          && canAccessCustomerPii(businessId);
+        allow list: if isSignedIn() && canAccessCustomerPii(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(customerId)
+          && isValidBusinessCustomer(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canManageAllOps(businessId);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(customerId)
+          && isValidBusinessCustomer(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && canManageAllOps(businessId);
+        allow delete: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(logId)
+          && hasBusinessPermission(businessId, 'view_config_history');
+        allow list: if isSignedIn() && hasBusinessPermission(businessId, 'view_config_history');
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(logId)
+          && isValidAuditLog(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && isBusinessReader(businessId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

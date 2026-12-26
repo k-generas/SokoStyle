@@ -1,0 +1,848 @@
+SokoStyle — The Complete Real-Life Business Model
+We need to stop thinking about SokoStyle as a collection of dashboards and start thinking about it as a business operating system that participates in the daily economic life of a salon or barbershop.
+
+The real test is not whether a barber can log in.
+
+The real test is:
+- Does the owner get more organized customers and earn more?
+- Does the receptionist spend less time managing confusion?
+- Does the barber serve customers efficiently and earn their agreed income?
+- Does the customer receive a better experience and want to return?
+- Does SokoStyle earn revenue without making the business regret subscribing?
+If any of those five fail, the product has a weak business model.
+
+I'll use a Kigali barbershop as the first example because our initial observations point toward walk-in customers and multiple barbers. Then I'll extend the model to other salon categories.
+1. The complete economic relationship
+The SokoStyle ecosystem
+SokoStyle
+
+Technology, customer discovery, queue management, business operations and customer retention
+
+Business owner
+
+Gets customers, operational control, records and business insights.
+
+
+Staff
+
+Gets work assignments, schedules, customer information and service records.
+
+
+Customers
+
+Discover businesses, join queues, book services and return.
+
+
+SokoStyle revenue
+
+Earns through subscriptions and carefully selected optional services.
+
+
+
+The business earns from delivering services. SokoStyle earns from providing the operating infrastructure. These are separate revenue streams.
+
+The important distinction: SokoStyle should not depend on taking a percentage of every haircut to make money. A subscription model is easier for owners to understand and forecast. Optional transaction fees or paid add-ons can come later, if they create measurable value.
+2. A real-life story: From discovering SokoStyle to earning money
+Let's follow one hypothetical business.
+newtimes.co.rw
+
+
+Business example: Kigali Cuts
+
+Illustrative business, not a real customer or validated pilot.
+- One branch.
+- One owner.
+- One receptionist.
+- Three barbers.
+- Walk-in customers are the main source of business.
+- Some returning customers prefer to request a particular barber.
+
+Stage 1 — The owner discovers SokoStyle
+The owner has a problem.
+
+Customers arrive, ask who is available, wait around, ask how long they will wait, and sometimes leave when the shop gets crowded.
+
+The owner also struggles to answer questions such as:
+- How many customers did we serve today?
+- Which services are most popular?
+- Which barber served which customers?
+- How much money did the business collect?
+- Which customers have not returned?
+- Which hours are busiest?
+The owner discovers SokoStyle through Google, a friend's recommendation, a social media post, or a direct visit from a SokoStyle sales representative.
+
+The landing page should immediately communicate:
+
+Manage your salon. Organize walk-ins. Manage staff. Keep customers coming back.
+
+The owner clicks Get started.
+Stage 2 — Business registration and onboarding
+The owner creates one personal account.
+
+Then:
+1. Selects Register a business.
+2. Enters the business name.
+3. Selects Barbershop.
+4. Creates the first branch.
+5. Adds the location and contact details.
+6. Selects a ready-made barbershop template.
+7. Reviews the template's operating settings.
+8. Adds the barbers and services.
+9. Configures customer entry and queue allocation.
+10. Activates the business.
+The owner should not need a software engineer to configure the shop.
+What the owner configures
+Setting	Example
+Customer entry	Walk-in + QR
+Queue	Shared queue
+Allocation	First come, first served
+Staff	Three barbers
+Staff assignment	Next available barber
+Customer preference	May request a barber
+Services	Haircut, beard trim, wash
+Public queue	Enabled
+Appointments	Optional, disabled initially
+Branch	One Kigali location
+The template supplies defaults. The owner can change them.
+Stage 3 — The owner pays for SokoStyle
+The owner selects a subscription, reviews what is included, and pays through an available supported payment method.
+
+SokoStyle then activates the business subscription and displays the billing status.
+
+Important product rules:
+- Never charge a business simply for registering.
+- Show the subscription price before payment.
+- Provide a clear trial or demo policy if offered.
+- Clearly explain what happens when a subscription expires.
+- Never delete business records because a subscription was not renewed.
+- Do not claim that MoMo payment works until the actual payment integration has been implemented and tested.
+Stage 4 — The owner configures the staff
+The owner invites three barbers and one receptionist.
+Example staff structure
+Owner
+
+Business settings, finances, staff and reports
+
+Owner
+
+Receptionist
+
+Customer registration, queue and check-in
+
+Reception
+
+Barber 1
+
+Assigned customers, service status and personal work records
+
+Barber
+
+Barber 2
+
+Assigned customers, service status and personal work records
+
+Barber
+
+Barber 3
+
+Assigned customers, service status and personal work records
+
+Barber
+
+
+Each employee receives an invitation.
+- If they already use SokoStyle, they accept using their existing account.
+- If they do not, they create an account and accept the invitation.
+- The owner assigns their branch and permissions.
+- Each staff member gets their own login.
+Critical: The owner must not share one password among all barbers. You need individual accountability.
+3. A complete working day inside SokoStyle
+Now let's follow the system from opening time to closing time.
+07:30 — The business opens
+The receptionist opens the business workspace.
+
+The dashboard displays:
+Kigali Cuts — Today
+Open
+
+0
+Waiting
+
+
+0
+In service
+
+
+0
+Completed
+
+
+0 RWF
+Recorded revenue
+
+
+
+Staff availability
+Barber 1
+Available
+
+Barber 2
+Available
+
+Barber 3
+Available
+
+Illustrative dashboard, not live business data.
+The receptionist can see the queue, staff availability, and business status.
+
+The owner can access more information, but does not need to personally manage every customer.
+Features involved
+- Business opening and closing status.
+- Staff attendance or availability.
+- Daily dashboard.
+- Branch-level operational status.
+- Queue overview.
+- Service availability.
+- Staff permissions.
+Additional feature worth building: A staff availability action.
+
+A barber should be able to mark themselves:
+- Available.
+- Serving a customer.
+- On break.
+- Temporarily unavailable.
+- Off duty.
+The owner or manager can control whether staff may change their own availability or must request approval.
+08:00 — Customer A walks into the shop
+A customer arrives without booking online.
+
+This is important: SokoStyle must not make walk-in customers feel that they need an app just to get a haircut.
+
+The receptionist asks what service the customer wants.
+
+The receptionist opens the queue screen and selects:
+- Customer name or guest identification, depending on business settings.
+- Phone number, if required or voluntarily supplied.
+- Service: Haircut.
+- Preferred barber: No preference.
+- Entry method: Walk-in.
+The system creates a queue ticket.
+Queue ticket
+Waiting
+
+#001
+Kigali Cuts · Main Branch
+Detail	Value
+Service	Haircut
+Entry method	Walk-in
+Allocation	FIFO
+Position	1
+Preferred barber	Any available
+Example of a customer ticket.
+The customer does not have to download SokoStyle.
+
+They can receive a printed ticket, a displayed ticket number, or a secure tracking link if the business enables it.
+What the receptionist sees
+- Customer's ticket.
+- Requested service.
+- Queue position.
+- Time registered.
+- Preferred barber.
+- Current status.
+What the customer sees
+- Ticket number.
+- Business name.
+- Queue status.
+- Position in queue, where meaningful.
+- Instructions for when they are called.
+This is the first important value exchange: the business gets an organized queue, while the customer gets clarity.
+08:10 — Customer B joins using QR
+Another customer walks into the shop.
+
+Instead of waiting at the reception desk, they scan a QR code displayed at the entrance.
+
+The QR code opens the business's SokoStyle page.
+
+The customer:
+1. Sees the business name and location.
+2. Selects Haircut.
+3. Enters the required information.
+4. Selects their preferred barber if allowed.
+5. Joins the queue.
+6. Receives their ticket.
+The receptionist sees the new entry immediately.
+
+Important distinction: A QR code should be an alternative entry method, not a requirement. Customers who do not use smartphones must still be served.
+
+The system should also prevent duplicate queue entries and show a useful error if the customer tries to join a closed queue.
+08:20 — How the system assigns barbers
+This is one of SokoStyle's most important features.
+
+A shared FIFO queue does not mean all barbers must serve the same customer. It means the oldest eligible customer is selected first, then assigned according to the business's allocation rules.
+
+For example:
+Queue	Customer	Service	Assigned barber
+1	Customer A	Haircut	Barber 1
+2	Customer B	Haircut	Barber 2
+3	Customer C	Beard trim	Barber 3
+The system should support multiple allocation policies:
+Policy A — Shared FIFO + next available barber
+- The oldest eligible waiting customer is selected.
+- The system finds an available, qualified barber.
+- The barber is assigned the customer.
+- Other barbers cannot claim the same ticket simultaneously.
+This is the recommended starting configuration for the observed barbershop workflow.
+Policy B — Customer chooses a barber
+- Customer selects a preferred barber.
+- The ticket enters that barber's eligible queue.
+- The customer waits for that barber.
+- If the barber becomes unavailable, the customer can choose to wait or accept reassignment, according to the business's rules.
+Policy C — Separate barber queues
+- Each barber has a separate queue.
+- Customers select a barber or are assigned by reception.
+- Queue order is maintained independently.
+Policy D — Receptionist assignment
+- Receptionist selects the barber.
+- System checks availability and service qualifications.
+- Assignment is recorded.
+Policy E — Service-based allocation
+For example:
+- Haircut → barbers qualified for haircuts.
+- Beard treatment → staff qualified for beard services.
+- Hair wash → staff qualified for washing.
+The system must never assign a service to a staff member who is not authorized or qualified for it.
+
+Critical engineering rule: Queue assignment must happen on the server using an atomic operation. A frontend-only check will eventually produce duplicate assignments.
+08:25 — The barber receives a customer
+Barber 1 opens their staff workspace.
+
+They see:
+Barber 1 — Workstation
+Available
+Next customer
+#001
+Customer A
+
+Haircut · Walk-in
+Queue status
+
+Called
+
+Assignment
+
+Barber 1
+
+
+Illustrative staff screen.
+
+The barber can:
+- View the customer ticket.
+- Call the customer.
+- Start the service.
+- Mark the service completed.
+- Report a problem or request reassignment where permitted.
+The system records the transition:
+
+Waiting → Called → In service → Completed
+
+Every transition has a timestamp and actor.
+
+Why does this matter?
+
+Because the owner can later see the number of customers each barber served and how long different services took.
+
+However, these records should be used for operational improvement, not automatically to punish staff. Service times differ by complexity and customer needs.
+09:00 — Another customer books online
+Now consider a customer who wants to visit tomorrow and does not want to arrive without knowing whether their preferred stylist is available.
+
+They search SokoStyle.
+
+They find a salon.
+
+They see:
+- Business profile.
+- Branch location.
+- Services.
+- Prices.
+- Available booking options.
+- Staff profiles where enabled.
+- Available dates and times.
+They select a service and book an appointment.
+
+The system checks:
+1. Is the branch operating at that time?
+2. Is the selected service available?
+3. Is the selected staff member qualified?
+4. Is the staff member available?
+5. Is the required resource available?
+6. Does the appointment conflict with another booking?
+7. Does the business require confirmation or a deposit?
+If all conditions pass, the booking is created.
+
+If the business supports appointments alongside walk-ins, the system must also manage conflicts between those two sources of demand.
+
+For example, a barber cannot be assigned to a walk-in customer at the same time as an appointment.
+
+Do not assume that every barbershop needs online appointments. Some may prefer walk-ins only. SokoStyle should respect the owner's chosen operating model.
+10:00 — The owner checks business performance
+The owner opens the dashboard.
+
+They can see:
+- Customers registered today.
+- Customers currently waiting.
+- Customers being served.
+- Completed services.
+- Cancelled and skipped tickets.
+- Staff availability.
+- Service popularity.
+- Revenue recorded.
+- Outstanding or unpaid service records, if enabled.
+- Appointment activity, if enabled.
+The owner can compare branches if the business has multiple locations.
+
+But be careful: a queue ticket is not automatically a payment record.
+
+SokoStyle must distinguish:
+- Service requested.
+- Service started.
+- Service completed.
+- Amount charged.
+- Amount received.
+- Payment method.
+- Refund or adjustment.
+- Outstanding balance, if the business supports credit.
+This distinction is essential for trustworthy financial reporting.
+12:00 — Lunch break and staff management
+Barber 2 needs a break.
+
+They mark themselves as unavailable or request a break, depending on the business's policy.
+
+The queue engine stops assigning new customers to Barber 2.
+
+Customers already assigned to Barber 2 remain attached to that barber unless the owner or authorized manager reassigns them.
+
+The receptionist can continue assigning customers to Barber 1 and Barber 3.
+
+The owner sees that Barber 2 is on break.
+Staff management features that matter
+Feature	What it does
+Staff profile	Name, contact, branch, role
+Service qualifications	Services the employee can perform
+Availability	Available, busy, break, off duty
+Schedule	Working days and hours
+Queue assignment	Who is serving which customer
+Service history	Completed services
+Performance	Workload and service statistics
+Permissions	What the employee can access
+Membership	Which business they belong to
+An important business question: How are barbers paid?
+Do not assume every salon employs staff in the same way.
+
+SokoStyle should eventually support different compensation arrangements:
+1. Fixed salary.
+2. Commission per completed service.
+3. Percentage-based revenue sharing.
+4. Chair rental.
+5. Hybrid arrangements.
+These should be optional business configuration models, not mandatory features for every salon.
+
+For the first release, record services and financial amounts accurately. Advanced payroll and commission calculations can come later.
+14:00 — A returning customer arrives
+Customer A visited the business last week.
+
+They return today.
+
+The receptionist enters their verified phone number or searches their customer record.
+
+The system finds their previous customer profile.
+
+The receptionist can see permitted information such as:
+- Previous visits.
+- Services received.
+- Preferred barber, if recorded.
+- Relevant service preferences.
+- Previous feedback.
+- Loyalty status, if the business has enabled loyalty.
+The receptionist asks whether they want their usual barber.
+
+This is how SokoStyle helps the business build customer relationships.
+
+It should not make customers repeat their information unnecessarily.
+
+Privacy rule: Staff should see only the customer information necessary to serve them. Sensitive information must not be exposed to every employee.
+16:00 — The customer is served and pays
+After the service is completed, the barber records completion.
+
+The receptionist or authorized cashier records the payment.
+
+For example:
+Item	Amount
+Haircut	3,000 RWF
+Discount	0 RWF
+Total charged	3,000 RWF
+Amount received	3,000 RWF
+Payment method	Cash
+These numbers are illustrative, not a verified Kigali market price.
+
+The payment record is connected to:
+- Customer.
+- Business.
+- Branch.
+- Service.
+- Staff member.
+- Queue ticket or appointment.
+- Transaction timestamp.
+The customer receives a receipt if the business has enabled receipts.
+
+SokoStyle updates the business's recorded revenue.
+
+The business, not SokoStyle, receives the service payment. SokoStyle receives its subscription revenue separately.
+
+If integrated digital payments are later introduced, use a verified payment-provider callback before marking a payment successful.
+18:00 — The customer leaves satisfied
+The customer sees a simple closing experience:
+- Service completed.
+- Receipt or payment confirmation.
+- Option to review the business.
+- Option to save the business as a favorite.
+- Option to book or join the queue again.
+Do not bombard the customer with promotional messages.
+
+Ask for feedback at an appropriate moment.
+
+For example:
+How was your experience today?
+
+The customer can rate their experience and optionally leave a comment.
+
+A review must be linked to a genuine completed visit or another clearly defined verification process.
+
+The business should be able to respond to reviews under reasonable moderation rules.
+20:00 — The owner closes the business
+At closing time, the owner or authorized manager closes the branch.
+
+The system checks:
+- Customers still waiting.
+- Services still in progress.
+- Appointments not completed.
+- Payments not recorded.
+- Staff still marked as working.
+- Any tickets that need a closing status.
+The system should not automatically mark unfinished services as completed.
+
+The owner receives a daily summary.
+Kigali Cuts — Daily summary
+
+Illustrative numbers for a hypothetical day
+42
+Customers served
+
+3
+Barbers working
+
+126,000
+Recorded sales · RWF
+
+4
+Cancelled tickets
+
+
+Service breakdown
+Service	Completed
+Haircut	30
+Beard trim	8
+Haircut + beard	4
+These are demonstration values, not a revenue forecast.
+The owner can now make decisions using records instead of memory.
+4. What each person gets from SokoStyle
+The product should be designed around the value each user receives.
+A. Business owner
+barbergo.online
+
+
+Feature	Owner's benefit
+Business profile	Professional online presence
+Branch management	Control multiple locations
+Staff management	Know who works where
+Roles and permissions	Delegate without sharing passwords
+Queue management	Reduce disorder and confusion
+Appointments	Accept planned visits
+Service catalogue	Show services and prices
+Customer records	Understand returning customers
+Payment records	Track recorded business transactions
+Reports	Understand business activity
+Reviews	Understand customer satisfaction
+Subscription settings	Manage SokoStyle plan
+Owner's real outcome: Better control over daily operations, more reliable records, and a stronger ability to retain customers.
+B. Receptionist
+dpr.bins.jp
+
+
+The receptionist should have a simple operational screen, not a complicated management dashboard.
+
+Their main jobs:
+- Register walk-ins.
+- Find existing customers.
+- Create queue tickets.
+- Manage appointment check-ins.
+- Assign barbers where permitted.
+- See staff availability.
+- Handle cancellations and skips.
+- Record payments if authorized.
+- Give customers accurate information.
+Design principle: The receptionist should be able to register a walk-in in a few steps, even during busy periods.
+C. Barber or stylist
+biggerthan-business.com
+
+
+The staff member needs:
+- Personal login.
+- Today's schedule.
+- Availability status.
+- Assigned customer list.
+- Service details.
+- Start and complete controls.
+- Customer preferences where permitted.
+- Service history.
+- Personal performance summary.
+- Break requests.
+They should not be forced to manage business subscriptions, branches, or owner-level finances.
+D. Customer
+info.planity.com
+
+
+Customers need two different ways to interact.
+
+Walk-in customer:
+- Enters the shop.
+- Registers at reception or scans QR.
+- Gets a ticket.
+- Waits.
+- Gets called.
+- Receives the service.
+- Pays.
+- Leaves.
+Online customer:
+- Finds a salon.
+- Checks services and prices.
+- Checks availability.
+- Books or joins an enabled queue.
+- Receives status information.
+- Visits.
+- Gets served.
+- Pays.
+- Leaves a review.
+- Returns later.
+Do not force every customer to download an application or register an account. A mobile-friendly website and secure guest access should be enough for many customer journeys.
+5. What exactly does each business category get?
+This is where configurable templates become commercially important.
+
+A barbershop, nail studio and spa should not receive identical dashboards and operating workflows.
+
+
+1. Barbershop
+Walk-in focused
+- Shared or individual queues.
+- Barber assignment.
+- Customer barber preferences.
+- Services and prices.
+- Walk-in history.
+- Optional appointments.
+- Staff performance records.
+
+
+
+
+2. Hair salon
+Mixed operations
+- Walk-ins and appointments.
+- Stylist availability.
+- Service duration and pricing.
+- Customer preferences.
+- Multiple services in one visit.
+- Optional deposits.
+- Appointment reminders.
+
+
+
+
+3. Beauty salon
+- Service catalogue.
+- Staff qualification.
+- Appointment scheduling.
+- Walk-in registration.
+- Treatment records.
+- Customer preferences.
+- Optional room/resource allocation.
+
+
+
+
+4. Nail studio
+- Technician management.
+- Appointment slots.
+- Workstation allocation.
+- Service duration.
+- Multiple services per visit.
+- Customer service history.
+- Deposit configuration.
+
+
+
+
+5. Spa
+- Treatment scheduling.
+- Therapist availability.
+- Room allocation.
+- Treatment durations.
+- Booking management.
+- Customer preferences.
+- Packages and repeat visits, later.
+
+
+
+An important feature: multiple services in one visit
+Suppose a customer visits a beauty salon for:
+- Hair wash.
+- Hair treatment.
+- Styling.
+These are three services, but one customer visit.
+
+SokoStyle should support a parent visit containing multiple service items, potentially handled by different staff members.
+
+That is better than forcing the receptionist to create three unrelated customer visits.
+
+The data model should eventually distinguish:
+- Customer visit.
+- Service item.
+- Assigned employee.
+- Scheduled duration.
+- Actual duration.
+- Price.
+- Completion status.
+This becomes especially important for hair salons, beauty salons and spas.
+6. Pricing: What should businesses pay?
+Now we reach a sensitive part of the business model.
+
+There are two different questions:
+1. What is SokoStyle worth to the business?
+2. What can the business realistically afford to pay?
+Do not price according to how much software you want to earn from. Price according to the value the customer can see and afford.
+
+I would start with subscriptions, not a compulsory commission on every haircut.
+
+The following are proposed validation prices, not verified market averages.
+Proposed SokoStyle pricing
+Free
+0 RWF
+For discovering the product and trying its basic workflow.
+- One business profile.
+- One branch.
+- Basic service catalogue.
+- Limited queue management.
+- Basic customer entry.
+- Basic dashboard.
+- SokoStyle branding.
+
+Starter
+Recommended first paid plan
+
+5,000 RWF /month
+- One branch.
+- Business profile.
+- Queue management.
+- Up to a proposed 3 staff accounts.
+- Service catalogue.
+- Customer records.
+- Daily operational reports.
+- QR queue access.
+
+Growth
+15,000 RWF /month
+- Everything in Starter.
+- Up to a proposed 10 staff accounts.
+- Appointments.
+- Customer history.
+- Advanced staff permissions.
+- Staff performance reporting.
+- Customer reviews.
+- More reporting.
+- Custom business branding options.
+
+Business / Multi-Branch
+35,000 RWF /month starting
+- Multiple branches.
+- Centralized owner dashboard.
+- Branch managers.
+- Cross-branch reporting.
+- Advanced permissions.
+- Centralized service management.
+- More staff accounts.
+- Priority support, if operationally available.
+
+Enterprise
+Custom pricing
+- Larger salon groups.
+- Custom integrations.
+- Advanced operational configuration.
+- Dedicated onboarding.
+- Contracted service arrangements.
+
+
+My pricing recommendation
+Do not immediately launch all five plans.
+
+Start with:
+- Free trial or free basic version.
+- Starter: 5,000 RWF/month.
+- Growth: 15,000 RWF/month.
+Introduce multi-branch pricing when actual businesses request it.
+
+Why?
+
+Because early-stage SokoStyle has to prove that businesses will consistently use it. Complicated pricing before product validation is unnecessary.
+What should never be charged separately?
+I would include these basic functions in the paid subscription:
+- Business profile.
+- Staff membership.
+- Queue management.
+- Customer records.
+- Service catalogue.
+- Basic reports.
+- Customer QR entry.
+These are core reasons to buy SokoStyle. Charging separately for every small function will make the product difficult to understand.
+What could be paid add-ons later?
+Add-on	Potential charging model
+SMS notifications	Usage-based
+WhatsApp notifications	Usage-based or package
+Custom domain	Annual
+Advanced analytics	Plan upgrade
+Custom onboarding	One-time
+Additional branches	Higher subscription
+Advanced integrations	Custom
+Never promise unlimited messaging when the platform has to pay an external provider per message.
+7. How SokoStyle itself makes money
+Let's model the platform's subscription revenue.
+
+Illustrative scenarios using the proposed prices. These are revenue calculations, not forecasts or guaranteed results.
+SokoStyle monthly revenue calculator
+Starter businesses
+20
+
+100,000 RWF/month
+
+Growth businesses
+10
+
+150,000 RWF/month
+
+Multi-branch businesses
+2
+
+70,000 RWF/month
+
+Total paying businesses: 32
+320,000 RWF
+Illustrative gross monthly subscription revenue
+
+Before taxes, hosting, payment charges, messaging, support, salaries, marketing, refunds and other operating costs.

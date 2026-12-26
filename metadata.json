@@ -1,0 +1,6 @@
+{
+  "name": "SokoStyle",
+  "description": "Business management and operational configuration platform for barbershops, hair salons, beauty salons, nail studios, and spas in Rwanda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
