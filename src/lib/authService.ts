@@ -60,6 +60,16 @@ export function mapAuthError(err: unknown): FriendlyAuthError {
       ? String((err as { code?: unknown }).code)
       : '';
 
+  if (code === 'auth/unauthorized-domain') {
+    const host =
+      typeof window !== 'undefined' && window.location.hostname
+        ? window.location.hostname
+        : 'this domain';
+    return {
+      needsConsoleSetup: true,
+      message: `Google sign-in is blocked because "${host}" is not yet listed as an authorized domain in Firebase. In Firebase Console → Authentication → Settings → Authorized domains, click "Add domain" and enter ${host}, then try again.`,
+    };
+  }
   if (code === 'auth/operation-not-allowed') {
     return {
       needsConsoleSetup: true,

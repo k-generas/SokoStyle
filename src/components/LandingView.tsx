@@ -1,7 +1,7 @@
 import { ArrowRight, Check, Scissors, ShieldCheck, X } from 'lucide-react';
 import { BUSINESS_CATEGORIES, formatRwf } from '../data/templates';
 import { PublicHeader } from './PublicHeader';
-import { SokoLogo } from './SokoLogo';
+import { PublicFooter } from './PublicFooter';
 
 interface LandingViewProps {
   onSignIn: () => void;
@@ -653,14 +653,11 @@ export function LandingView({
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-10">
-        <div className="max-w-[1280px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <SokoLogo size="sm" />
-          <p className="text-xs font-medium text-slate-500">
-            SokoStyle · Business Operating System for Salons &amp; Barbershops · Rwanda · RWF · Africa/Kigali
-          </p>
-        </div>
-      </footer>
+      <PublicFooter
+        onNavigate={navigateTo}
+        onSignIn={onSignIn}
+        onGetStarted={startAction}
+      />
     </div>
   );
 }

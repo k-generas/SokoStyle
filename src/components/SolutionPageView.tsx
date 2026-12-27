@@ -21,7 +21,7 @@ import { useLanguage } from '../lib/i18n';
 import { loadPublicOffers } from '../lib/platformService';
 import type { PublicOfferRecord } from '../types/sokostyle';
 import { PublicHeader } from './PublicHeader';
-import { SokoLogo } from './SokoLogo';
+import { PublicFooter } from './PublicFooter';
 
 interface PublicPageViewProps {
   path: string;
@@ -611,16 +611,11 @@ export function PublicPageView({ path, onNavigate, onSignIn, onGetStarted }: Pub
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-10">
-        <div className="max-w-[1280px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <button type="button" onClick={() => onNavigate('/')} className="cursor-pointer">
-            <SokoLogo size="sm" />
-          </button>
-          <p className="text-xs font-medium text-slate-500">
-            SokoStyle · Business Operating System for Salons &amp; Barbershops · Rwanda · RWF · Africa/Kigali
-          </p>
-        </div>
-      </footer>
+      <PublicFooter
+        onNavigate={onNavigate}
+        onSignIn={onSignIn}
+        onGetStarted={onGetStarted}
+      />
     </div>
   );
 }

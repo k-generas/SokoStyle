@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CreditCard,
   Globe,
+  Headphones,
   Menu,
   Scissors,
   Sparkles,
@@ -38,6 +39,12 @@ const CAPABILITY_ICON_MAP: Record<string, typeof CalendarClock> = {
   'payments-deposits': CreditCard,
 };
 
+const LANG_OPTIONS: Array<{ code: AppLang; label: string; short: string }> = [
+  { code: 'en', label: 'English', short: 'EN' },
+  { code: 'rw', label: 'Kinyarwanda', short: 'RW' },
+  { code: 'fr', label: 'Français', short: 'FR' },
+];
+
 export function PublicHeader({
   activePath = '/',
   onNavigate,
@@ -45,7 +52,7 @@ export function PublicHeader({
   onGetStarted,
 }: PublicHeaderProps) {
   const { lang, setLang, t } = useLanguage();
-  const [openMenu, setOpenMenu] = useState<'solutions' | 'resources' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'solutions' | 'resources' | 'lang' | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
 
@@ -69,6 +76,15 @@ export function PublicHeader({
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
   const go = (path: string) => {
     setOpenMenu(null);
     setMobileOpen(false);
@@ -76,6 +92,7 @@ export function PublicHeader({
   };
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
       <div
         ref={navRef}
@@ -272,25 +289,52 @@ export function PublicHeader({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div
-            className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-extrabold"
-            role="group"
-            aria-label="Language"
-          >
-            {(['en', 'rw', 'fr'] as AppLang[]).map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setLang(code)}
-                className={`px-2 py-1 rounded-md uppercase transition-colors cursor-pointer ${
-                  lang === code
-                    ? 'bg-white text-[#006e51] shadow-xs'
-                    : 'text-slate-500 hover:text-[#0b1526]'
-                }`}
+          <div className="relative hidden sm:block">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'lang' ? null : 'lang'))}
+              className={`w-9 h-9 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                openMenu === 'lang'
+                  ? 'border-[#006e51] bg-emerald-50 text-[#006e51]'
+                  : 'border-transparent hover:border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-[#0b1526]'
+              }`}
+              aria-label="Change language"
+              aria-haspopup="listbox"
+              aria-expanded={openMenu === 'lang'}
+            >
+              <Globe className="w-[18px] h-[18px]" />
+            </button>
+
+            {openMenu === 'lang' && (
+              <div
+                role="listbox"
+                className="absolute right-0 top-full mt-2 w-40 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-30"
               >
-                {code}
-              </button>
-            ))}
+                {LANG_OPTIONS.map((item) => {
+                  const active = lang === item.code;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setLang(item.code);
+                        setOpenMenu(null);
+                      }}
+                      className={`w-full px-3.5 py-2 text-left text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-50 text-[#006e51]'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className="text-[11px] font-mono opacity-70">{item.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -325,127 +369,187 @@ export function PublicHeader({
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+    </header>
+
+      {/* Full-viewport Scrollable Mobile Drawer (rendered outside blurred header) */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-slate-200 bg-white max-h-[82vh] overflow-y-auto px-5 py-5 space-y-5 shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2">
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-white flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          {/* Pinned top bar */}
+          <div className="shrink-0 h-[68px] px-5 border-b border-slate-200 flex items-center justify-between gap-3 bg-white">
+            <button type="button" onClick={() => go('/')} className="shrink-0 cursor-pointer">
+              <SokoLogo />
+            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <label className="relative w-9 h-9 inline-flex items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer">
+                <Globe className="w-[18px] h-[18px]" aria-hidden="true" />
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as AppLang)}
+                  aria-label="Change language"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                >
+                  {LANG_OPTIONS.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0b1526] transition-colors cursor-pointer"
+                aria-label="Close menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable middle content */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-4 pb-10 space-y-5">
+            {/* Primary Directory & Offers Cards */}
+            <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
               <button
                 type="button"
                 onClick={() => go('/app')}
-                className="px-4 py-2 rounded-xl bg-[#ecfdf5] text-[#006e51] text-sm font-extrabold cursor-pointer"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 text-left cursor-pointer"
               >
-                {t('discover')}
+                <span className="inline-flex items-center gap-2.5 text-[15px] font-extrabold text-[#0b1526]">
+                  <span className="w-2 h-2 rounded-full bg-[#19c35b]" />
+                  <span>{t('discover')} (Salons &amp; Shops)</span>
+                </span>
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#ecfdf5] text-[#006e51] text-[11px] font-extrabold shrink-0">
+                  Directory
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => go('/offers')}
-                className="px-4 py-2 rounded-xl bg-[#fff1f2] text-[#e11d48] text-sm font-extrabold cursor-pointer"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-white hover:bg-rose-50/40 text-left cursor-pointer"
               >
-                {t('offers')}
+                <span className="text-[15px] font-extrabold text-[#e11d48]">
+                  {t('offers')} (Daily Deals)
+                </span>
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#fff1f2] text-[#e11d48] text-[11px] font-extrabold shrink-0">
+                  Hot Deals
+                </span>
               </button>
+            </div>
+
+            {/* Quick Links Grid */}
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => go('/pricing')}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-[#0b1526] text-sm font-extrabold cursor-pointer"
+                className="text-left px-3.5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-bold text-[#0b1526] cursor-pointer"
               >
                 {t('pricing')}
               </button>
+              <button
+                type="button"
+                onClick={() => go('/resources/how-it-works')}
+                className="text-left px-3.5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-bold text-[#0b1526] cursor-pointer"
+              >
+                How It Works
+              </button>
             </div>
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-extrabold">
-              {(['en', 'rw', 'fr'] as AppLang[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  className={`px-2 py-1 rounded-md uppercase cursor-pointer ${
-                    lang === code ? 'bg-white text-[#006e51] shadow-xs' : 'text-slate-500'
-                  }`}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#006e51]">
-              For Beauty Businesses
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {BUSINESS_CATEGORY_SOLUTIONS.map((item) => (
-                <button
-                  key={item.slug}
-                  type="button"
-                  onClick={() => go(`/solutions/${item.slug}`)}
-                  className="text-left px-3 py-2 rounded-xl bg-slate-50 text-xs font-bold text-[#0b1526] cursor-pointer"
-                >
-                  {item.shortLabel}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#006e51]">
+                For Beauty Businesses
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {BUSINESS_CATEGORY_SOLUTIONS.map((item) => (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    onClick={() => go(`/solutions/${item.slug}`)}
+                    className="text-left px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-100 text-[13px] font-bold text-[#0b1526] cursor-pointer"
+                  >
+                    {item.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              Business Solutions
-            </p>
-            <div className="space-y-1">
-              {PRODUCT_CAPABILITY_SOLUTIONS.map((item) => (
-                <button
-                  key={item.slug}
-                  type="button"
-                  onClick={() => go(`/solutions/${item.slug}`)}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  {item.shortLabel}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Business Solutions
+              </p>
+              <div className="grid grid-cols-1 gap-1.5">
+                {PRODUCT_CAPABILITY_SOLUTIONS.map((item) => (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    onClick={() => go(`/solutions/${item.slug}`)}
+                    className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 text-[13px] font-bold text-slate-800 cursor-pointer"
+                  >
+                    {item.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              Resources
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {RESOURCE_GUIDES.map((g) => (
-                <button
-                  key={g.slug}
-                  type="button"
-                  onClick={() => go(`/resources/${g.slug}`)}
-                  className="text-left px-3 py-2 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  {g.title}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Resources
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {RESOURCE_GUIDES.filter((g) => g.slug !== 'contact-support').map((g) => (
+                  <button
+                    key={g.slug}
+                    type="button"
+                    onClick={() => go(`/resources/${g.slug}`)}
+                    className="text-left px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    {g.title}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => go('/resources/contact-support')}
+                className="w-full mt-2 py-3 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center gap-2 text-[14px] font-bold text-slate-700 cursor-pointer"
+              >
+                <Headphones className="w-4 h-4 text-slate-500" />
+                <span>Support</span>
+              </button>
             </div>
-          </div>
 
-          <div className="pt-3 border-t border-slate-200 flex gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onSignIn();
-              }}
-              className="flex-1 py-3 rounded-xl border border-slate-300 text-sm font-bold text-[#0b1526] cursor-pointer"
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onGetStarted();
-              }}
-              className="flex-1 py-3 rounded-xl bg-[#19c35b] text-sm font-extrabold text-[#0b1526] cursor-pointer"
-            >
-              Get Started →
-            </button>
+            {/* Primary Actions (visible cleanly once scrolled down) */}
+            <div className="pt-3 border-t border-slate-200 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onGetStarted();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-[#19c35b] hover:bg-[#14a84d] text-[16px] font-extrabold text-[#0b1526] cursor-pointer shadow-xs"
+              >
+                <span>{t('getStarted')}</span>
+                <ArrowRight className="w-5 h-5 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onSignIn();
+                }}
+                className="w-full py-3 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-[15px] font-bold text-[#0b1526] cursor-pointer"
+              >
+                {t('signIn')}
+              </button>
+            </div>
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }
