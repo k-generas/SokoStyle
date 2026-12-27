@@ -14,6 +14,7 @@ import {
 import type { User } from 'firebase/auth';
 import { BUSINESS_CATEGORIES, formatRwf, RWANDA_DISTRICTS } from '../data/templates';
 import { SokoLogo } from './SokoLogo';
+import { StorefrontDetailView } from './StorefrontDetailView';
 import {
   generateAvailableSlots,
   getKigaliTodayKey,
@@ -203,6 +204,8 @@ export function CustomerPortalView({
   }, [user?.uid, initialSlug]);
 
   const filtered = businesses.filter((b) => {
+    if (b.storefrontSettings?.published === false) return false;
+    if (b.storefrontSettings?.marketplaceVisible === false) return false;
     const q = search.trim().toLowerCase();
     const matchSearch =
       !q ||
@@ -285,6 +288,14 @@ export function CustomerPortalView({
     }
     if (custName.trim().length < 1) {
       setError('Enter your name for the queue ticket or booking.');
+      return;
+    }
+    if (
+      selectedBiz.storefrontSettings?.requireStaffSelection &&
+      selectedBiz.staffNames.length > 0 &&
+      !preferredStaff
+    ) {
+      setError('Please select a preferred professional to continue.');
       return;
     }
 
@@ -650,355 +661,55 @@ export function CustomerPortalView({
 
         {/* Public Storefront / Guest Queue / Booking Flow */}
         {tab === 'discover' && selectedBiz && (
-          <div className="space-y-6">
-            <button
-              type="button"
-              onClick={() => setSelectedBiz(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-950 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Back to discovery
-            </button>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 bg-white border border-neutral-200 rounded-xl p-6 space-y-5">
-                <div>
-                  <p className="text-xs text-[#0f766e] font-medium capitalize">
-                    {selectedBiz.category.replace('_', ' ')} · /b/{selectedBiz.slug}
-                  </p>
-                  <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
-                    {selectedBiz.name}
-                  </h2>
-                  {selectedBiz.description && (
-                    <p className="text-sm text-neutral-600 mt-1.5">{selectedBiz.description}</p>
-                  )}
-                </div>
-
-                <div className="pt-4 border-t border-neutral-200">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-xs font-semibold text-neutral-700">
-                      Select 1 or more services
-                    </h3>
-                    {(() => {
-                      const summary = getSelectedServiceSummary(selectedBiz);
-                      return (
-                        <span className="text-[11px] font-mono font-bold text-[#006e51] tabular-nums">
-                          {summary.list.length} selected · {summary.totalDurationMinutes} min · {formatRwf(summary.totalPriceRwf)}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                  <div className="divide-y divide-neutral-100">
-                    {selectedBiz.services.map((svc) => {
-                      const isPicked = selectedServiceIds.includes(svc.id);
-                      return (
-                        <button
-                          key={svc.id}
-                          type="button"
-                          onClick={() => toggleServiceSelection(svc.id)}
-                          className={`w-full py-3 px-3 text-left flex items-center justify-between gap-4 rounded-lg transition-colors cursor-pointer ${
-                            isPicked ? 'bg-[#ecfdf5]' : 'hover:bg-neutral-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                                isPicked
-                                  ? 'bg-[#006e51] border-[#006e51] text-white'
-                                  : 'border-neutral-300 bg-white'
-                              }`}
-                            >
-                              {isPicked && <Check className="w-3 h-3 stroke-[3]" />}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-neutral-950 truncate">{svc.name}</p>
-                              <p className="text-xs text-neutral-500">
-                                {svc.category} · {svc.durationMinutes} min
-                              </p>
-                            </div>
-                          </div>
-                          <span className="font-mono text-xs font-semibold text-neutral-900 tabular-nums shrink-0">
-                            {formatRwf(svc.priceRwf)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {storeReviews.length > 0 && (
-                  <div className="pt-4 border-t border-neutral-200 space-y-3">
-                    <h3 className="text-xs font-semibold text-neutral-700">
-                      Verified customer reviews ({storeReviews.length})
-                    </h3>
-                    <div className="space-y-2.5">
-                      {storeReviews.map((rev) => (
-                        <div key={rev.id} className="p-3 rounded-lg bg-[#f6f7f8] border border-neutral-200 text-xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-neutral-900">{rev.authorName}</span>
-                            <span className="inline-flex items-center gap-0.5 text-amber-600 font-mono">
-                              <Star className="w-3 h-3 fill-current" /> {rev.rating}/5
-                            </span>
-                          </div>
-                          {rev.comment && <p className="text-neutral-700">{rev.comment}</p>}
-                          {rev.businessReply && (
-                            <p className="text-[#0f766e] pt-1 border-t border-neutral-200">
-                              <strong>Business reply:</strong> {rev.businessReply}
-                            </p>
-                          )}
-                          {user && !rev.flagged && (
-                            <div className="pt-1 flex justify-end">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await flagPublicReview(rev.id, 'Flagged by customer from storefront');
-                                  setStoreReviews((prev) =>
-                                    prev.map((item) => (item.id === rev.id ? { ...item, flagged: true } : item)),
-                                  );
-                                }}
-                                className="text-[10px] text-neutral-400 hover:text-red-700 cursor-pointer"
-                              >
-                                Report review
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-5 bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
-                {createdCode ? (
-                  <div className="text-center py-4 space-y-3">
-                    <CheckCircle2 className="w-10 h-10 text-[#0f766e] mx-auto" />
-                    <p className="text-xs text-neutral-500">
-                      {createdCode.kind === 'queue' ? 'Queue ticket issued' : 'Booking request sent'}
-                    </p>
-                    <p className="font-mono text-3xl font-bold tracking-wider text-neutral-950">
-                      {createdCode.code}
-                    </p>
-                    <p className="text-xs text-neutral-600">
-                      Save this private lookup code to track your live status at <strong>{createdCode.bizName}</strong>.
-                    </p>
-                    {createdCode.code && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const code = createdCode.code;
-                          setTab('track');
-                          setSelectedBiz(null);
-                          void handleTrackLookup(code);
-                        }}
-                        className="mt-2 px-4 py-2 text-xs font-medium text-white bg-[#0f766e] rounded-lg cursor-pointer"
-                      >
-                        Track live status
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    {(() => {
-                      const summary = getSelectedServiceSummary(selectedBiz);
-                      return (
-                        <div className="rounded-xl bg-[#f8fafc] border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                          <span className="text-slate-600 truncate">
-                            {summary.combinedName}
-                          </span>
-                          <span className="font-mono font-bold text-[#0b1526] shrink-0 tabular-nums">
-                            {summary.totalDurationMinutes}m · {formatRwf(summary.totalPriceRwf)}
-                          </span>
-                        </div>
-                      );
-                    })()}
-                    <div className="flex items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
-                      <button
-                        type="button"
-                        disabled={!branchWalkIns}
-                        onClick={() => setFlowMode('queue')}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                          flowMode === 'queue' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
-                        }`}
-                      >
-                        <Ticket className="w-3.5 h-3.5" />
-                        {t('joinQueue')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!branchAppointments}
-                        onClick={() => setFlowMode('book')}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium rounded-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                          flowMode === 'book' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
-                        }`}
-                      >
-                        <CalendarClock className="w-3.5 h-3.5" />
-                        {t('bookSlot')}
-                      </button>
-                    </div>
-
-                    <label className="block">
-                      <span className="text-xs font-medium text-neutral-700">Branch</span>
-                      <select
-                        value={selectedBranchId}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setSelectedBranchId(nextId);
-                          const br = selectedBiz.branches.find((b) => b.id === nextId);
-                          if (br) {
-                            if (flowMode === 'book' && !br.acceptsAppointments && br.acceptsWalkIns) {
-                              setFlowMode('queue');
-                            } else if (flowMode === 'queue' && !br.acceptsWalkIns && br.acceptsAppointments) {
-                              setFlowMode('book');
-                            }
-                          }
-                        }}
-                        className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
-                      >
-                        {selectedBiz.branches.map((br) => (
-                          <option key={br.id} value={br.id}>
-                            {br.name} — {br.district}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="block">
-                      <span className="text-xs font-medium text-neutral-700">Your name *</span>
-                      <input
-                        type="text"
-                        value={custName}
-                        onChange={(e) => setCustName(e.target.value)}
-                        placeholder="Guest name or full name"
-                        className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
-                      />
-                    </label>
-
-                    <label className="block">
-                      <span className="text-xs font-medium text-neutral-700">Phone (optional for walk-in)</span>
-                      <input
-                        type="tel"
-                        value={custPhone}
-                        onChange={(e) => setCustPhone(e.target.value)}
-                        className="mt-1 w-full px-3 py-2 text-sm font-mono border border-neutral-300 rounded-lg"
-                      />
-                    </label>
-
-                    {selectedBiz.staffNames.length > 0 && (
-                      <label className="block">
-                        <span className="text-xs font-medium text-neutral-700">Preferred barber / stylist</span>
-                        <select
-                          value={preferredStaff}
-                          onChange={(e) => setPreferredStaff(e.target.value)}
-                          className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
-                        >
-                          <option value="">No preference (next available)</option>
-                          {selectedBiz.staffNames.map((n) => (
-                            <option key={n} value={n}>{n}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-
-                    {flowMode === 'book' && (() => {
-                      const activeBr = selectedBiz.branches.find((b) => b.id === selectedBranchId) ?? selectedBiz.branches[0];
-                      const totalDuration = getSelectedServiceSummary(selectedBiz).totalDurationMinutes;
-                      const dayHours = activeBr?.hours?.[getWeekdayKey(bookingDate)];
-                      const isClosedDay = Boolean(dayHours?.closed);
-                      const slots = isClosedDay
-                        ? []
-                        : generateAvailableSlots(
-                            dayHours?.open || '08:00',
-                            dayHours?.close || '20:00',
-                            activeBr?.slotIntervalMinutes || 30,
-                            totalDuration,
-                          );
-                      const chosenStaffKey = preferredStaff ? normalizeStaffKey(preferredStaff) : '';
-                      const isSlotTaken = (slotTime: string) => {
-                        if (!chosenStaffKey) return false;
-                        const needed = getSlotBuckets(slotTime, totalDuration);
-                        return needed.some((b) =>
-                          slotLocks.some((lk) => lk.staffKey === chosenStaffKey && lk.bucketTime === b),
-                        );
-                      };
-
-                      return (
-                        <div className="space-y-2.5">
-                          <label className="block">
-                            <span className="text-xs font-medium text-neutral-700">Date</span>
-                            <input
-                              type="date"
-                              min={getKigaliTodayKey()}
-                              value={bookingDate}
-                              onChange={(e) => setBookingDate(e.target.value)}
-                              className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg"
-                            />
-                          </label>
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-xs font-medium text-neutral-700">
-                                Available time slots
-                              </span>
-                              {slotsLoading && (
-                                <span className="text-[10px] text-neutral-500">Checking live availability...</span>
-                              )}
-                            </div>
-                            {isClosedDay ? (
-                              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                                This branch is closed on the selected day. Pick another date.
-                              </p>
-                            ) : (
-                              <div className="grid grid-cols-4 gap-1.5 max-h-40 overflow-y-auto pr-1">
-                                {slots.map((slot) => {
-                                  const taken = isSlotTaken(slot);
-                                  const active = bookingTime === slot && !taken;
-                                  return (
-                                    <button
-                                      key={slot}
-                                      type="button"
-                                      disabled={taken}
-                                      onClick={() => setBookingTime(slot)}
-                                      className={`py-1.5 text-[11px] font-mono rounded-lg border transition-colors ${
-                                        taken
-                                          ? 'bg-neutral-100 border-neutral-200 text-neutral-400 line-through cursor-not-allowed'
-                                          : active
-                                            ? 'bg-[#0b1526] border-[#0b1526] text-white font-semibold cursor-pointer'
-                                            : 'bg-white border-neutral-200 text-neutral-800 hover:border-[#006e51] cursor-pointer'
-                                      }`}
-                                    >
-                                      {slot}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {!preferredStaff && (
-                              <p className="text-[10px] text-neutral-500 mt-1">
-                                Choose a specific barber/stylist above to lock their exact slot and view live taken times.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    <button
-                      type="button"
-                      onClick={handleSubmitQueueOrBooking}
-                      disabled={submitting}
-                      className="w-full py-2.5 text-sm font-semibold text-white bg-[#0f766e] rounded-lg hover:bg-[#115e59] disabled:opacity-50 cursor-pointer"
-                    >
-                      {submitting
-                        ? 'Submitting...'
-                        : flowMode === 'queue'
-                          ? t('getQueueTicket')
-                          : t('requestAppointment')}
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+          <StorefrontDetailView
+            user={user}
+            business={selectedBiz}
+            isFavorite={favSet.has(selectedBiz.businessId)}
+            onToggleFavorite={() => void handleToggleFav(selectedBiz)}
+            onBack={() => setSelectedBiz(null)}
+            selectedBranchId={selectedBranchId}
+            onChangeBranch={(nextId) => {
+              setSelectedBranchId(nextId);
+              const br = selectedBiz.branches.find((b) => b.id === nextId);
+              if (br) {
+                if (flowMode === 'book' && !br.acceptsAppointments && br.acceptsWalkIns) {
+                  setFlowMode('queue');
+                } else if (flowMode === 'queue' && !br.acceptsWalkIns && br.acceptsAppointments) {
+                  setFlowMode('book');
+                }
+              }
+            }}
+            selectedServiceIds={selectedServiceIds}
+            onToggleService={toggleServiceSelection}
+            preferredStaff={preferredStaff}
+            onChangeStaff={setPreferredStaff}
+            custName={custName}
+            onChangeCustName={setCustName}
+            custPhone={custPhone}
+            onChangeCustPhone={setCustPhone}
+            bookingDate={bookingDate}
+            onChangeBookingDate={setBookingDate}
+            bookingTime={bookingTime}
+            onChangeBookingTime={setBookingTime}
+            slotLocks={slotLocks}
+            slotsLoading={slotsLoading}
+            flowMode={flowMode}
+            onChangeFlowMode={setFlowMode}
+            submitting={submitting}
+            createdCode={createdCode}
+            onSubmit={() => void handleSubmitQueueOrBooking()}
+            onTrackCode={(code) => {
+              setTab('track');
+              setSelectedBiz(null);
+              void handleTrackLookup(code);
+            }}
+            storeReviews={storeReviews}
+            onReviewFlagged={(reviewId) =>
+              setStoreReviews((prev) =>
+                prev.map((item) => (item.id === reviewId ? { ...item, flagged: true } : item)),
+              )
+            }
+          />
         )}
 
         {/* Guest Queue & Booking Tracker */}

@@ -1,0 +1,904 @@
+# SokoStyle — Complete Business Storefront & Customer Experience
+
+The storefront should be more than a page displaying a business name, services and phone number.
+
+**Every SokoStyle business should receive its own interactive digital branch of the SokoStyle platform.** Customers use it to discover the business, explore services, choose professionals, book appointments, join queues, make payments and manage their interactions.
+
+Behind the storefront, the business management system controls everything customers see and do.
+
+The fundamental architecture is:
+
+**SokoStyle Marketplace**
+
+Discover beauty businesses and professionals
+
+**Business Storefront**
+
+Public customer experience
+
+**Business Workspace**
+
+Private operations and management
+
+**Shared backend, database and business rules**
+
+One source of truth. No duplicated storefront data.
+
+Let's define the complete system.
+
+# 1. What every business gets on its storefront
+
+Each registered business receives a public storefront with its own URL.
+
+Example:
+
+`s oko s tyle.com/shops/kigali-cuts`
+
+The actual URL should not contain spaces. A real example could be:
+
+`sokostyle.com/shops/kigali-cuts`
+
+A storefront should have the following sections.
+
+## A. Business identity and profile
+
+| Feature             | What customers see                            |
+| ------------------- | --------------------------------------------- |
+| Business name       | Official business name                        |
+| Logo                | Business identity                             |
+| Cover image         | Business photography                          |
+| Description         | What the business offers                      |
+| Category            | Barbershop, salon, spa, etc.                  |
+| Location            | Address and map directions                    |
+| Contact information | Phone and WhatsApp                            |
+| Opening hours       | Daily operating hours                         |
+| Business status     | Open, closed, temporarily unavailable         |
+| Social media        | Instagram, Facebook and other supported links |
+| Verification        | Verified business indicator, where applicable |
+
+**Business activities:**
+
+- Create and update the profile.
+- Upload photos.
+- Set business hours.
+- Update contact information.
+- Publish or temporarily hide the storefront.
+- Manage location information.
+
+The owner controls the information. Authorized staff may receive limited editing permissions.
+
+## B. Services catalogue
+
+Customers need to understand what services are available before visiting.
+
+Each service should contain:
+
+| Field                   | Example                      |
+| ----------------------- | ---------------------------- |
+| Service name            | Haircut                      |
+| Description             | Professional haircut         |
+| Category                | Hair services                |
+| Price                   | 5,000 RWF                    |
+| Duration                | 30 minutes                   |
+| Image                   | Service photograph           |
+| Available professionals | Selected barbers             |
+| Availability            | Available / unavailable      |
+| Booking method          | Appointment, walk-in or both |
+| Deposit requirement     | If applicable                |
+| Additional options      | Optional add-ons             |
+
+### Service categories
+
+- Haircuts and grooming.
+- Hair styling.
+- Hair treatment.
+- Hair colouring.
+- Nail services.
+- Makeup.
+- Skincare.
+- Massage and spa treatments.
+- Other business-defined categories.
+
+The platform should not force every business to use the same catalogue.
+
+**Important:** A business should be able to create, edit, deactivate, reorder and categorize its own services.
+
+Customers should see current prices and availability, not outdated information.
+
+## C. Staff and professionals
+
+Customers should be able to discover the people providing the services.
+
+Each public professional profile can contain:
+
+- Name.
+- Professional photograph.
+- Specializations.
+- Short biography.
+- Services offered.
+- Branch where they work.
+- Availability, where appropriate.
+- Rating and reviews.
+- Appointment availability.
+
+### Customer activities
+
+- View professionals.
+- Select a preferred professional.
+- Choose the next available professional.
+- View professional reviews.
+- Book a service with a selected professional.
+
+The business decides whether staff profiles are public.
+
+A business may also offer a booking option called **Any Available Professional**.
+
+## D. Booking and appointment system
+
+Customers should be able to book without downloading an application.
+
+The booking journey:
+
+1. **Choose a service**
+
+   Customer selects the service they want.
+2. **Choose a professional**
+
+   Select a preferred professional or any available professional.
+3. **Choose a branch**
+
+   If the business operates multiple branches.
+4. **Choose date and time**
+
+   Only valid available slots should appear.
+5. **Enter customer information**
+
+   Name and verified contact information where required.
+6. **Confirm booking**
+
+   The system checks availability and creates the appointment.
+7. **Payment or deposit**
+
+   If the business requires one.
+8. **Receive confirmation**
+
+   Confirmation and appointment details are delivered.
+
+Customers should also be able to:
+
+- View upcoming appointments.
+- View past appointments.
+- Cancel according to business policy.
+- Request rescheduling.
+- Receive reminders.
+- Contact the business.
+- See appointment status.
+
+Appointment statuses:
+
+`PENDING → CONFIRMED → CHECKED_IN → IN_SERVICE → COMPLETED`
+
+Other possible states include:
+
+`CANCELLED`, `NO_SHOW`, `REJECTED`, `EXPIRED`.
+
+Do not confuse appointment status with payment status. They are separate records.
+
+## E. Walk-in queue system
+
+This is particularly important for barbershops, given your observations of Kigali businesses.
+
+Customers should be able to join a queue directly from the storefront when the business enables it.
+
+### Customer activities
+
+1. Open the storefront.
+2. Select a branch.
+3. Select a service.
+4. Choose a preferred professional or available assignment.
+5. Enter their information.
+6. Join the queue.
+7. Receive a queue confirmation.
+8. Track their queue status.
+9. Receive a notification when called.
+10. Check in at the business.
+
+### Information customers see
+
+- Queue position, where appropriate.
+- Estimated waiting time.
+- Selected service.
+- Assigned professional, if available.
+- Queue status.
+- Business location.
+- Instructions for arrival.
+
+### Queue statuses
+
+| Status     | Meaning                  |
+| ---------- | ------------------------ |
+| WAITING    | Customer is waiting      |
+| CALLED     | Customer has been called |
+| IN_SERVICE | Service has started      |
+| COMPLETED  | Service is finished      |
+| SKIPPED    | Customer was skipped     |
+| CANCELLED  | Queue entry cancelled    |
+| LEFT       | Customer left the queue  |
+| NO_SHOW    | Customer did not respond |
+
+The business must configure its queue rules.
+
+Possible methods:
+
+- First come, first served.
+- Separate queue per professional.
+- Next available professional.
+- Manual staff assignment.
+- Customer-selected professional.
+
+The customer should only see information relevant to their own queue entry, not private information about other customers.
+
+## F. Gallery and business portfolio
+
+Customers should be able to see what the business actually does.
+
+Features:
+
+- Business interior and exterior photographs.
+- Service photographs.
+- Professional portfolios.
+- Work examples.
+- Promotional images.
+- Videos, if supported.
+
+Business controls:
+
+- Upload images.
+- Organize albums.
+- Choose featured images.
+- Remove outdated content.
+- Moderate portfolio submissions.
+
+For businesses where appearance and results matter, this can strongly influence customer decisions.
+
+## G. Reviews and ratings
+
+Customers should be able to review their experience.
+
+Features:
+
+- Overall business rating.
+- Written reviews.
+- Professional-specific reviews.
+- Service-specific feedback, where appropriate.
+- Review history.
+- Business responses.
+
+Rules:
+
+- Only eligible customers should submit verified-visit reviews.
+- One eligible visit should not generate unlimited duplicate reviews.
+- Businesses must not be able to secretly edit customer reviews.
+- Customers should be able to report inappropriate content.
+- Platform administrators should be able to moderate reported reviews.
+
+## H. Offers and promotions
+
+Businesses can publish offers on their storefront.
+
+Examples:
+
+- Discounted haircut.
+- First-visit promotion.
+- Package deals.
+- Seasonal promotions.
+- Loyalty rewards.
+
+Each promotion needs:
+
+- Name.
+- Description.
+- Applicable services.
+- Price or discount.
+- Start and end date.
+- Usage limits, if applicable.
+- Terms and conditions.
+- Active/inactive status.
+
+Customers can view eligible promotions and use them according to their terms.
+
+## I. Location and contact
+
+Features:
+
+- Address.
+- Map location.
+- Directions.
+- Phone calling.
+- WhatsApp contact.
+- Opening hours.
+- Branch selection.
+- Temporary closure notices.
+
+A business with five branches must not make customers guess which branch is providing the service.
+
+Each branch should have its own availability, location, staff and operating hours.
+
+---
+
+# 2. What customers get on the storefront
+
+The storefront is public, but customers should also have a personal experience when they choose to register or sign in.
+
+I recommend separating these two experiences.
+
+(No account required)
+
+**Guest customer**
+
+- Discover businesses.
+- Browse services and prices.
+- View staff and portfolios.
+- View opening hours and locations.
+- Contact businesses.
+- Start booking or queue entry.
+
+---
+
+(Registered customer)
+
+**SokoStyle customer account**
+
+- Manage appointments.
+- Track queue entries.
+- View payment history.
+- Save favorite businesses.
+- Manage personal information.
+- View past visits.
+- Manage notifications.
+- Submit eligible reviews.
+- Manage preferences and communication consent.
+
+## Customer account dashboard
+
+A customer who signs in should have the following workspace.
+
+| Section         | Customer capability                     |
+| --------------- | --------------------------------------- |
+| Overview        | Upcoming activities and recent updates  |
+| My Appointments | View and manage bookings                |
+| My Queue        | Track active and previous queue entries |
+| My Favorites    | Saved businesses and professionals      |
+| My Payments     | View payment transactions and receipts  |
+| My Reviews      | Manage submitted reviews                |
+| Visit History   | View completed services                 |
+| Notifications   | View business and platform updates      |
+| Profile         | Manage personal details                 |
+| Settings        | Privacy and communication preferences   |
+
+### Customer account actions
+
+Customers can:
+
+- Register.
+- Sign in.
+- Verify their phone or email.
+- Update their profile.
+- Change their password or authentication method.
+- Sign out.
+- Request account deletion.
+- Control marketing communication consent.
+
+### Customer permissions
+
+A customer can:
+
+- Read public business information.
+- Create their own appointments.
+- Manage their own eligible appointments.
+- Create their own queue entries.
+- View their own queue information.
+- View their own payment history.
+- Submit eligible reviews.
+- Manage their own profile and preferences.
+
+A customer cannot:
+
+- Change a business's prices.
+- Modify staff schedules.
+- Access another customer's personal records.
+- Change queue allocation.
+- Mark their own appointment as completed.
+- Change payment verification status.
+- Access private business analytics.
+
+**Critical principle:** A customer account is global. A customer should not need a separate account for every salon, barber or spa they visit.
+
+---
+
+# 3. Business roles and permissions
+
+Now we get to an important part of SokoStyle.
+
+A business does not have one user. It can have an owner, manager, receptionist, professionals and finance staff.
+
+You need a permission system that supports these roles without giving everyone full access.
+
+## Recommended business roles
+
+**1. Business Owner**
+
+(Full business control)
+
+Controls:
+
+- Business profile and storefront.
+- All branches.
+- Staff and permissions.
+- Services and prices.
+- Appointments and queues.
+- Payments and financial reports.
+- Subscriptions and billing.
+- Business settings.
+- Access to all business reports.
+
+---
+
+**2. Business Manager**
+
+Controls:
+
+- Assigned branch operations.
+- Staff schedules.
+- Service management, if authorized.
+- Appointments and queues.
+- Customer records.
+- Branch performance.
+- Daily operational reports.
+
+Usually cannot transfer ownership or access restricted financial settings.
+
+---
+
+**3. Branch Manager**
+
+Controls:
+
+- Assigned branch.
+- Branch-specific staff.
+- Branch opening hours.
+- Branch appointments.
+- Branch queues.
+- Branch service availability.
+- Branch reports.
+
+Cannot manage unrelated branches unless authorized.
+
+---
+
+**4. Receptionist**
+
+Controls:
+
+- Customer check-in.
+- Walk-in registration.
+- Queue management.
+- Appointment creation.
+- Appointment confirmation.
+- Customer contact information needed for operations.
+- Payment recording, if authorized.
+
+Cannot access owner-level settings or unrestricted financial reports.
+
+---
+
+**5. Barber / Stylist / Professional**
+
+Controls:
+
+- Personal schedule.
+- Assigned appointments.
+- Assigned queue entries.
+- Service status updates.
+- Personal availability.
+- Personal customer interaction records.
+- Professional profile, where authorized.
+
+Cannot change the business's subscription, ownership or unrestricted financial records.
+
+---
+
+**6. Accountant / Finance Staff**
+
+Controls:
+
+- Financial transactions.
+- Payment records.
+- Refund records, subject to authorization.
+- Financial summaries.
+- Reconciliation.
+- Revenue and expense reports, if included.
+
+Cannot change staff access or operational settings unless separately granted.
+
+These are default roles. The owner should also be able to grant additional permissions where appropriate.
+
+## Permission matrix
+
+Legend:
+
+- (Full) Full control.
+- (Limited) Restricted control.
+- (No) No access.
+
+| Capability             | Owner | Manager | Receptionist | Professional | Accountant |
+| ---------------------- | ----- | ------- | ------------ | ------------ | ---------- |
+| Business settings      | Full  | Limited | No           | No           | No         |
+| Storefront editing     | Full  | Limited | No           | No           | No         |
+| Manage branches        | Full  | Limited | No           | No           | No         |
+| Manage staff           | Full  | Limited | No           | No           | No         |
+| Manage services        | Full  | Limited | No           | No           | No         |
+| Manage appointments    | Full  | Full    | Full         | Limited      | No         |
+| Manage queues          | Full  | Full    | Full         | Limited      | No         |
+| View customers         | Full  | Limited | Limited      | Limited      | Limited    |
+| Update availability    | Full  | Full    | No           | Limited      | No         |
+| Record payments        | Full  | Limited | Limited      | Limited      | Full       |
+| Refund payments        | Full  | Limited | No           | No           | Limited    |
+| View financial reports | Full  | Limited | No           | No           | Full       |
+| Manage subscriptions   | Full  | No      | No           | No           | No         |
+
+This is a starting configuration, not a hardcoded authorization system.
+
+A manager may receive more access than a receptionist. A professional may also be authorized to record payments. Permissions should be configurable.
+
+---
+
+# 4. Storefront activities and their connection to the business workspace
+
+This is where SokoStyle becomes one integrated platform instead of a collection of disconnected features.
+
+| Customer action        | Storefront result                       | Business workspace result            |
+| ---------------------- | --------------------------------------- | ------------------------------------ |
+| Views a service        | Service details appear                  | Service information is retrieved     |
+| Selects a professional | Professional profile appears            | Professional availability is checked |
+| Books an appointment   | Booking confirmation appears            | Appointment record is created        |
+| Cancels booking        | Updated status appears                  | Staff schedule is updated            |
+| Joins queue            | Queue position/status appears           | Queue entry is created               |
+| Makes payment          | Payment confirmation appears            | Transaction is recorded and verified |
+| Submits review         | Review appears after eligibility checks | Business receives feedback           |
+| Saves favorite         | Business is saved                       | Customer relationship is updated     |
+| Contacts business      | Contact option opens                    | Contact activity may be recorded     |
+| Uses promotion         | Discount is applied                     | Promotion usage is recorded          |
+
+The business workspace must also update the storefront.
+
+For example:
+
+- Owner changes haircut price → new price appears publicly.
+- Manager marks a service unavailable → customers cannot book it.
+- Professional updates availability → booking slots change.
+- Branch closes temporarily → storefront shows the closure.
+- Business disables online queues → customers cannot join that queue.
+- Owner publishes a promotion → customers can see it.
+
+This must happen automatically through shared data and business rules.
+
+---
+
+# 5. Multi-branch storefront architecture
+
+A business and a branch are not the same thing.
+
+One business can operate multiple branches, but all branches belong to one business account.
+
+Example:
+
+**Kigali Cuts**
+
+One business account and one brand
+
+**Kigali Cuts — Kimironko**
+
+Branch A
+
+Its own staff, schedule, queue and availability.
+
+**Kigali Cuts — Remera**
+
+Branch B
+
+Its own staff, schedule, queue and availability.
+
+Shared business identity, with branch-specific operations.
+
+### What can be shared?
+
+- Brand identity.
+- General business description.
+- Main customer support contacts.
+- Service catalogue, where configured.
+- Business-wide promotions.
+- Customer account relationships.
+
+### What must be branch-specific?
+
+- Physical location.
+- Opening hours.
+- Staff assignments.
+- Staff schedules.
+- Appointment availability.
+- Queue operations.
+- Temporary closures.
+- Branch-specific service availability.
+- Branch-specific pricing, if enabled.
+
+Customers should be able to select a branch before booking or joining a queue.
+
+---
+
+# 6. Storefront configuration and business controls
+
+Not every business operates in the same way. SokoStyle should allow each business to configure its storefront.
+
+Here are the settings I recommend.
+
+| Configuration          | Business choices                       |
+| ---------------------- | -------------------------------------- |
+| Storefront visibility  | Published / Unpublished                |
+| Discovery              | Marketplace visible / Direct link only |
+| Appointments           | Enabled / Disabled                     |
+| Walk-in queues         | Enabled / Disabled                     |
+| Professional selection | Required / Optional                    |
+| Branch selection       | Required when applicable               |
+| Deposits               | Required / Optional / Disabled         |
+| Customer registration  | Required / Optional                    |
+| Reviews                | Enabled / Disabled                     |
+| Promotions             | Enabled / Disabled                     |
+| WhatsApp contact       | Enabled / Disabled                     |
+| Service prices         | Public / Hidden                        |
+| Staff profiles         | Public / Hidden                        |
+| Gallery                | Public / Hidden                        |
+
+### Business operating modes
+
+Rather than creating different software products, SokoStyle should support configurable business workflows.
+
+| Business category        | Suggested default          |
+| ------------------------ | -------------------------- |
+| Barbershop               | Walk-in queue first        |
+| Hair salon               | Appointments + walk-ins    |
+| Beauty salon             | Appointments + walk-ins    |
+| Nail studio              | Appointments first         |
+| Spa                      | Scheduled treatments first |
+| Independent professional | Appointment-based          |
+
+These are starting templates. Business owners can change them.
+
+---
+
+# 7. Notifications and customer communication
+
+The storefront and customer account should connect to a notification system.
+
+| Event                   | Customer notification                 |
+| ----------------------- | ------------------------------------- |
+| Appointment created     | Booking confirmation                  |
+| Appointment approved    | Confirmation update                   |
+| Appointment approaching | Reminder                              |
+| Appointment changed     | Updated booking details               |
+| Appointment cancelled   | Cancellation notice                   |
+| Queue joined            | Queue confirmation                    |
+| Queue approaching       | Queue update                          |
+| Customer called         | Come to the service area              |
+| Payment verified        | Payment receipt                       |
+| Promotion published     | Promotional notification, if opted in |
+| Review requested        | Feedback invitation                   |
+
+Supported channels can include:
+
+- In-app notifications.
+- WhatsApp.
+- SMS.
+- Email.
+
+Do not assume every channel is automatically available or free. Each integration needs delivery tracking, failure handling, consent and cost management.
+
+---
+
+# 8. Other features that should not be forgotten
+
+These are important capabilities that will make the storefront more complete.
+
+| Feature                   | Customer benefit               | Business benefit         |
+| ------------------------- | ------------------------------ | ------------------------ |
+| QR code storefront        | Open storefront quickly        | Share business digitally |
+| Direct storefront link    | Easy access                    | Promote on social media  |
+| Search and filters        | Find suitable businesses       | Get discovered           |
+| Favorites                 | Save preferred businesses      | Encourage return visits  |
+| Loyalty programme         | Earn eligible rewards          | Encourage repeat visits  |
+| Service packages          | Discover bundled services      | Increase service sales   |
+| Gift vouchers             | Purchase gifts where supported | New sales channel        |
+| Customer support          | Report problems                | Resolve customer issues  |
+| Business announcements    | See closures and updates       | Communicate changes      |
+| Booking policies          | Understand conditions          | Reduce disputes          |
+| Accessibility information | Make informed choices          | Serve more customers     |
+
+Some features, like loyalty programmes and gift vouchers, should be developed after the core storefront, booking and queue workflows are stable.
+
+---
+
+# 9. Platform-level roles and permissions
+
+Do not confuse business roles with platform administration roles.
+
+SokoStyle itself needs its own administration environment.
+
+Recommended platform roles:
+
+| Role                    | Responsibility                                            |
+| ----------------------- | --------------------------------------------------------- |
+| Superadmin              | Full platform administration                              |
+| Platform Operations     | Business onboarding and operational support               |
+| Customer Support        | Customer and business support cases                       |
+| Finance Administrator   | Platform billing, reconciliation and financial operations |
+| Content Moderator       | Reviews, reports and content moderation                   |
+| Technical Administrator | System health, infrastructure and technical operations    |
+
+Platform staff must not automatically receive unrestricted access to every customer's private data.
+
+Access should be permission-controlled, logged and limited to legitimate support or operational purposes.
+
+---
+
+# 10. Critical system rules
+
+These are not optional design details. They determine whether SokoStyle can operate reliably.
+
+1\. **One account, multiple purposes.** A person can be a customer at one business and an employee at another without creating duplicate accounts.
+
+2\. **One business, multiple branches.** Business identity and branch operations must remain distinct.
+
+3\. **One storefront, shared operational data.** Public and private interfaces must use the same source of truth.
+
+4\. **Server-controlled permissions.** Hiding a button in the frontend does not secure an operation. Every sensitive action must be authorized on the backend.
+
+5\. **Tenant isolation.** A business must never access another business's private information.
+
+6\. **Atomic appointment booking.** Two customers must not successfully book the same unavailable slot.
+
+7\. **Atomic queue assignment.** Two professionals must not claim the same queue entry.
+
+8\. **Verified payments.** A customer saying they paid does not mean the payment is confirmed.
+
+9\. **Audit trails.** Important changes to prices, schedules, payments, permissions and business settings should be traceable.
+
+10\. **Customer privacy.** Customers must only access their own private information and activities.
+
+11\. **Storefront consistency.** Changes in business operations must be reflected publicly without requiring manual developer intervention.
+
+12\. **Business autonomy.** A business owner should be able to manage the storefront without contacting SokoStyle support for ordinary changes.
+
+---
+
+# 11. Recommended storefront navigation
+
+Here is how I would organize the actual public storefront.
+
+**Kigali Cuts**
+
+**Professional grooming. Easy booking.**
+
+Kimironko, Kigali · Open today · Verified business
+
+**Book appointment**
+
+**Join queue**
+
+---
+
+---
+
+**Popular services**
+
+**Classic Haircut**
+
+30 minutes
+
+**5,000 RWF**
+
+(Available)
+
+**Beard Grooming**
+
+20 minutes
+
+**3,000 RWF**
+
+(Available)
+
+---
+
+About · Team · Gallery · Location · Contact · Policies
+
+Illustrative storefront layout. Prices and business details are examples, not real listings.
+
+This is the structure customers should encounter, although the actual sections and buttons should adapt to the business's enabled features.
+
+---
+
+# 12. Development modules: what must be built
+
+To make this implementable, organize the work into modules.
+
+| Module                  | Main responsibility                             |
+| ----------------------- | ----------------------------------------------- |
+| 1. Storefront Engine    | Public pages, business profiles and publishing  |
+| 2. Service Catalogue    | Services, categories, pricing and add-ons       |
+| 3. Staff Profiles       | Professionals, skills and public profiles       |
+| 4. Appointment Engine   | Booking, calendars and scheduling               |
+| 5. Queue Engine         | Walk-in registration and queue allocation       |
+| 6. Customer Accounts    | Identity, profiles and personal dashboard       |
+| 7. Customer CRM         | Customer history, preferences and relationships |
+| 8. Branch Engine        | Multi-branch information and operations         |
+| 9. Reviews Engine       | Reviews, ratings and moderation                 |
+| 10. Promotions Engine   | Discounts, offers and packages                  |
+| 11. Payment Engine      | Deposits, transactions, refunds and receipts    |
+| 12. Notification Engine | SMS, WhatsApp, email and in-app updates         |
+| 13. Permission Engine   | Roles, permissions and tenant isolation         |
+| 14. Marketplace Engine  | Discovery, search and business visibility       |
+| 15. Analytics Engine    | Business and platform reporting                 |
+
+## 13. The implementation order I recommend
+
+Keep the complete product vision. Do not confuse sequencing with removing features.
+
+1. **Foundation**
+   - Identity and accounts.
+   - Businesses and branches.
+   - Roles and permissions.
+   - Business configuration.
+2. **Storefront**
+   - Public business profiles.
+   - Services and prices.
+   - Staff profiles.
+   - Gallery.
+   - Branch information.
+   - Storefront publishing.
+3. **Core customer operations**
+   - Appointment booking.
+   - Walk-in queues.
+   - Customer accounts.
+   - Customer notifications.
+4. **Business operations**
+   - Staff workspaces.
+   - Receptionist workflows.
+   - Owner and manager dashboards.
+   - Customer management.
+   - Financial records.
+5. **Growth and monetization**
+   - Reviews.
+   - Promotions.
+   - Loyalty.
+   - Payment integrations.
+   - Subscription management.
+   - Marketplace discovery and analytics.
+6. **Advanced capabilities**
+   - Original special features.
+   - Advanced automation.
+   - Advanced analytics.
+   - Independent artist multi-tenancy.
+   - More sophisticated integrations.
+
+---
+
+# 14. The questions we must resolve before finalizing the specification
+
+There are several product decisions that affect the database, workflows and user experience. I would not let a developer guess these.
+
+**SokoStyle product decisions** (/5 answered)
+
+[Submit product decisions]
+
+**My final architectural recommendation:** Treat the storefront as a core part of SokoStyle, not a marketing website added on top of the software. Every public customer action must connect to a real business operation, and every authorized business operation must update the customer experience where relevant.
+
+That is what will make SokoStyle a genuine business platform rather than a collection of attractive pages and disconnected dashboards.

@@ -87,18 +87,35 @@ export async function syncPublicBusiness(
     const acceptsWalkIns = business.config.queue.enabled;
     const acceptsAppointments = business.config.appointments.mode !== 'disabled';
 
+    const published = business.storefrontSettings?.published !== false;
+    const effectiveStatus: BusinessStatus = published ? business.status : 'setup';
+
     await setDoc(doc(db, 'publicBusinesses', slug), {
       businessId: business.id,
       ownerId: business.ownerId,
       slug,
       name: business.name.slice(0, 120),
       category: business.category,
-      status: business.status,
+      status: effectiveStatus,
       description: (business.description ?? '').slice(0, 600),
       primaryDistrict,
       currency: business.currency || 'RWF',
       acceptsWalkIns,
       acceptsAppointments,
+      ...(business.phone ? { phone: business.phone.slice(0, 40) } : {}),
+      ...(business.whatsappPhone ? { whatsappPhone: business.whatsappPhone.slice(0, 40) } : {}),
+      ...(business.email ? { email: business.email.slice(0, 160) } : {}),
+      ...(business.website ? { website: business.website.slice(0, 200) } : {}),
+      ...(business.logoUrl ? { logoUrl: business.logoUrl.slice(0, 400) } : {}),
+      ...(business.coverImageUrl ? { coverImageUrl: business.coverImageUrl.slice(0, 400) } : {}),
+      ...(business.instagramUrl ? { instagramUrl: business.instagramUrl.slice(0, 200) } : {}),
+      ...(business.facebookUrl ? { facebookUrl: business.facebookUrl.slice(0, 200) } : {}),
+      ...(business.announcement ? { announcement: business.announcement.slice(0, 280) } : {}),
+      ...(business.bookingPolicy ? { bookingPolicy: business.bookingPolicy.slice(0, 500) } : {}),
+      ...(business.galleryUrls && business.galleryUrls.length > 0
+        ? { galleryUrls: business.galleryUrls.slice(0, 12).map((u) => u.slice(0, 400)) }
+        : {}),
+      ...(business.storefrontSettings ? { storefrontSettings: business.storefrontSettings } : {}),
       ...(business.hostSalonName ? { hostSalonName: business.hostSalonName.slice(0, 120) } : {}),
       ...(business.hostSalonSlug ? { hostSalonSlug: business.hostSalonSlug.slice(0, 100) } : {}),
       branches: activeBranches.slice(0, 30).map((b) => {
@@ -109,6 +126,7 @@ export async function syncPublicBusiness(
           code: b.code,
           district: b.district,
           address: b.address,
+          ...(b.phone ? { phone: b.phone.slice(0, 40) } : {}),
           status: b.status,
           acceptsWalkIns: eff.queue.enabled,
           acceptsAppointments: eff.appointments.mode !== 'disabled',
@@ -123,6 +141,7 @@ export async function syncPublicBusiness(
           id: s.id,
           name: s.name,
           category: s.category,
+          ...(s.description ? { description: s.description.slice(0, 300) } : {}),
           durationMinutes: s.durationMinutes,
           priceRwf: s.priceRwf,
         })),
@@ -869,6 +888,25 @@ export async function loadPublicOffers(): Promise<PublicOfferRecord[]> {
   const path = 'publicOffers';
   try {
     const q = query(collection(db, path), where('status', '==', 'active'), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<PublicOfferRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadPublicOffersForBusiness(businessId: string): Promise<PublicOfferRecord[]> {
+  const path = 'publicOffers';
+  try {
+    const q = query(
+      collection(db, path),
+      where('status', '==', 'active'),
+      where('businessId', '==', businessId),
+      limit(20),
+    );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({
       id: d.id,

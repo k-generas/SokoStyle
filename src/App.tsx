@@ -239,6 +239,9 @@ function parseRoute(pathname: string): {
   slug: string | null;
   businessId: string | null;
 } {
+  if (pathname.startsWith('/shops/')) {
+    return { mode: 'customer', slug: pathname.slice(7).split('/')[0] || null, businessId: null };
+  }
   if (pathname.startsWith('/b/')) {
     return { mode: 'customer', slug: pathname.slice(3).split('/')[0] || null, businessId: null };
   }
@@ -317,10 +320,15 @@ function SokoStyleWorkspace() {
     if (nextLoginMode) setLoginMode(nextLoginMode);
     const cleanPath = nextPath.split('?')[0] || '/';
     setPublicPath(cleanPath);
-    if (cleanPath === '/app' || cleanPath.startsWith('/b/')) {
+    if (cleanPath === '/app' || cleanPath.startsWith('/b/') || cleanPath.startsWith('/shops/')) {
       setGuestCustomerView(true);
       setAppMode('customer');
-      setRouteSlug(cleanPath.startsWith('/b/') ? cleanPath.slice(3).split('/')[0] || null : null);
+      const nextSlug = cleanPath.startsWith('/shops/')
+        ? cleanPath.slice(7).split('/')[0] || null
+        : cleanPath.startsWith('/b/')
+          ? cleanPath.slice(3).split('/')[0] || null
+          : null;
+      setRouteSlug(nextSlug);
     } else {
       setGuestCustomerView(false);
       setAppMode('hub');
@@ -552,7 +560,7 @@ function SokoStyleWorkspace() {
     setWorkspaceError(null);
     try {
       const slug = await syncPublicBusiness(biz, bundle.branches, bundle.services, bundle.members);
-      setPublishNotice(`Published to Discover directory at /b/${slug}`);
+      setPublishNotice(`Published storefront live at /shops/${slug}`);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : 'Unable to publish to directory.');
     } finally {

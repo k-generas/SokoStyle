@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Lock, RefreshCw, Save, Check, AlertTriangle } from 'lucide-react';
+import { Lock, RefreshCw, Save, Check, AlertTriangle, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { toBusinessSlug } from '../lib/platformService';
 import type { User } from 'firebase/auth';
 import {
   BUSINESS_CATEGORIES,
@@ -31,7 +32,19 @@ import type {
   QueueVisibility,
   SkipPolicy,
   StaffPreference,
+  StorefrontSettings,
 } from '../types/sokostyle';
+
+const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = {
+  published: true,
+  marketplaceVisible: true,
+  showPricesPublicly: true,
+  showStaffPublicly: true,
+  showGalleryPublicly: true,
+  showReviewsPublicly: true,
+  showOffersPublicly: true,
+  requireStaffSelection: false,
+};
 
 interface OperationsViewProps {
   user: User;
@@ -39,7 +52,7 @@ interface OperationsViewProps {
   onRefresh: () => Promise<void>;
 }
 
-type SectionTab = 'identity' | 'entry' | 'queue' | 'appointments' | 'operations' | 'templates';
+type SectionTab = 'identity' | 'storefront' | 'entry' | 'queue' | 'appointments' | 'operations' | 'templates';
 
 export function OperationsView({ user, business, onRefresh }: OperationsViewProps) {
   const [tab, setTab] = useState<SectionTab>('entry');
@@ -59,6 +72,22 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
   const [hostSalonName, setHostSalonName] = useState(business.hostSalonName ?? '');
   const [hostSalonSlug, setHostSalonSlug] = useState(business.hostSalonSlug ?? '');
   const [chairRentalNote, setChairRentalNote] = useState(business.chairRentalNote ?? '');
+
+  // Storefront profile & visibility state
+  const [whatsappPhone, setWhatsappPhone] = useState(business.whatsappPhone ?? '');
+  const [logoUrl, setLogoUrl] = useState(business.logoUrl ?? '');
+  const [coverImageUrl, setCoverImageUrl] = useState(business.coverImageUrl ?? '');
+  const [instagramUrl, setInstagramUrl] = useState(business.instagramUrl ?? '');
+  const [facebookUrl, setFacebookUrl] = useState(business.facebookUrl ?? '');
+  const [announcement, setAnnouncement] = useState(business.announcement ?? '');
+  const [bookingPolicy, setBookingPolicy] = useState(business.bookingPolicy ?? '');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(business.galleryUrls ?? []);
+  const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [sfSettings, setSfSettings] = useState<StorefrontSettings>({
+    ...DEFAULT_STOREFRONT_SETTINGS,
+    ...(business.storefrontSettings ?? {}),
+  });
+  const [copiedStoreUrl, setCopiedStoreUrl] = useState(false);
 
   // Operational config state
   const [draft, setDraft] = useState<OperationalConfig>(
@@ -82,6 +111,18 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
     setHostSalonName(business.hostSalonName ?? '');
     setHostSalonSlug(business.hostSalonSlug ?? '');
     setChairRentalNote(business.chairRentalNote ?? '');
+    setWhatsappPhone(business.whatsappPhone ?? '');
+    setLogoUrl(business.logoUrl ?? '');
+    setCoverImageUrl(business.coverImageUrl ?? '');
+    setInstagramUrl(business.instagramUrl ?? '');
+    setFacebookUrl(business.facebookUrl ?? '');
+    setAnnouncement(business.announcement ?? '');
+    setBookingPolicy(business.bookingPolicy ?? '');
+    setGalleryUrls(business.galleryUrls ?? []);
+    setSfSettings({
+      ...DEFAULT_STOREFRONT_SETTINGS,
+      ...(business.storefrontSettings ?? {}),
+    });
     setDraft(JSON.parse(JSON.stringify(business.config)) as OperationalConfig);
     setCandidateTplId(business.templateId);
   }, [business.id, business.configVersion, business.templateId, business.status]);
@@ -133,6 +174,41 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
       setSaving(false);
     }
   };
+
+  const handleSaveStorefront = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await updateBusinessIdentity(
+        user,
+        business,
+        {
+          whatsappPhone,
+          logoUrl,
+          coverImageUrl,
+          instagramUrl,
+          facebookUrl,
+          announcement,
+          bookingPolicy,
+          galleryUrls: galleryUrls.map((u) => u.trim()).filter(Boolean).slice(0, 12),
+          storefrontSettings: sfSettings,
+        },
+        'Updated storefront profile, media, and visibility settings.',
+      );
+      await onRefresh();
+      showToast('Storefront updated and synced live.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save storefront settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const storefrontSlug = toBusinessSlug(business.name, business.id);
+  const storefrontUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/shops/${storefrontSlug}`
+      : `https://sokostyle.vercel.app/shops/${storefrontSlug}`;
 
   const handleSaveConfig = async () => {
     if (draft.queue.enabled && draft.entryMethods.length === 0) {
@@ -277,6 +353,7 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
           {(
             [
               { id: 'identity', label: 'Identity' },
+              { id: 'storefront', label: 'Storefront' },
               { id: 'entry', label: 'Entry' },
               { id: 'queue', label: 'Queue' },
               { id: 'appointments', label: 'Appointments' },
@@ -479,6 +556,233 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
               >
                 <Save className="w-4 h-4" />
                 {saving ? 'Saving...' : 'Save identity'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'storefront' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-200">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-neutral-950">
+                  Public storefront &amp; customer experience
+                </h3>
+                <p className="text-xs text-neutral-500 mt-1 font-mono break-all">
+                  {storefrontUrl}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(storefrontUrl);
+                      setCopiedStoreUrl(true);
+                      window.setTimeout(() => setCopiedStoreUrl(false), 2000);
+                    } catch {
+                      setCopiedStoreUrl(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border border-neutral-300 rounded-lg bg-white hover:bg-neutral-50 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedStoreUrl ? 'Copied' : 'Copy link'}
+                </button>
+                <a
+                  href={`/shops/${storefrontSlug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#006e51] border border-[#a7f3d0] bg-[#ecfdf5] rounded-lg hover:bg-emerald-100"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Preview
+                </a>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">WhatsApp number</span>
+                <input
+                  type="tel"
+                  maxLength={40}
+                  value={whatsappPhone}
+                  onChange={(e) => setWhatsappPhone(e.target.value)}
+                  placeholder="+250 788 000 000"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm font-mono border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Instagram URL</span>
+                <input
+                  type="url"
+                  maxLength={200}
+                  value={instagramUrl}
+                  onChange={(e) => setInstagramUrl(e.target.value)}
+                  placeholder="https://instagram.com/yourstudio"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Facebook URL</span>
+                <input
+                  type="url"
+                  maxLength={200}
+                  value={facebookUrl}
+                  onChange={(e) => setFacebookUrl(e.target.value)}
+                  placeholder="https://facebook.com/yourstudio"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Logo image URL (optional)</span>
+                <input
+                  type="url"
+                  maxLength={400}
+                  value={logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block md:col-span-2">
+                <span className="text-xs font-medium text-neutral-700">Cover photo URL (optional)</span>
+                <input
+                  type="url"
+                  maxLength={400}
+                  value={coverImageUrl}
+                  onChange={(e) => setCoverImageUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block md:col-span-2">
+                <span className="text-xs font-medium text-neutral-700">Live announcement / closure notice</span>
+                <input
+                  type="text"
+                  maxLength={280}
+                  value={announcement}
+                  onChange={(e) => setAnnouncement(e.target.value)}
+                  placeholder="e.g. Closed Friday morning for Umuganda — reopening at 11:30 AM."
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block md:col-span-2">
+                <span className="text-xs font-medium text-neutral-700">Booking &amp; cancellation policy</span>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={bookingPolicy}
+                  onChange={(e) => setBookingPolicy(e.target.value)}
+                  placeholder="e.g. Please arrive 10 minutes before your slot. Cancel at least 2 hours in advance."
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+            </div>
+
+            {/* Gallery Photos */}
+            <div className="pt-4 border-t border-neutral-200 space-y-3">
+              <div>
+                <p className="text-xs font-semibold text-neutral-900">
+                  Portfolio gallery URLs ({galleryUrls.length}/12)
+                </p>
+                <p className="text-[11px] text-neutral-500">
+                  Paste public HTTPS links to photos of your work, interior, or team.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={newGalleryUrl}
+                  onChange={(e) => setNewGalleryUrl(e.target.value)}
+                  placeholder="https://example.com/haircut.jpg"
+                  className="flex-1 px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={!newGalleryUrl.trim() || galleryUrls.length >= 12}
+                  onClick={() => {
+                    const clean = newGalleryUrl.trim();
+                    if (!clean || galleryUrls.length >= 12) return;
+                    setGalleryUrls((prev) => [...prev, clean.slice(0, 400)]);
+                    setNewGalleryUrl('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0b1526] rounded-lg hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
+                </button>
+              </div>
+              {galleryUrls.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {galleryUrls.map((url, idx) => (
+                    <div key={`${url}-${idx}`} className="relative rounded-xl overflow-hidden border border-neutral-200 aspect-square bg-neutral-100">
+                      <img src={url} alt={`Gallery ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-black/70 text-white hover:bg-red-600 cursor-pointer"
+                        aria-label="Remove photo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Visibility & Experience Toggles */}
+            <div className="pt-4 border-t border-neutral-200 space-y-3">
+              <p className="text-xs font-semibold text-neutral-900">
+                Storefront visibility &amp; customer rules
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-neutral-800">
+                {(
+                  [
+                    ['published', 'Publish storefront publicly'],
+                    ['marketplaceVisible', 'Show in SokoStyle Discover directory'],
+                    ['showPricesPublicly', 'Display RWF service prices publicly'],
+                    ['showStaffPublicly', 'Show Team / professionals tab'],
+                    ['showGalleryPublicly', 'Show Gallery / portfolio tab'],
+                    ['showReviewsPublicly', 'Show verified customer reviews'],
+                    ['showOffersPublicly', 'Show active offers & promotions'],
+                    ['requireStaffSelection', 'Require customer to pick a professional'],
+                  ] as Array<[keyof StorefrontSettings, string]>
+                ).map(([key, label]) => (
+                  <label
+                    key={key}
+                    className="flex items-center gap-2.5 p-3 rounded-xl border border-neutral-200 bg-neutral-50/50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sfSettings[key]}
+                      onChange={(e) =>
+                        setSfSettings((prev) => ({ ...prev, [key]: e.target.checked }))
+                      }
+                    />
+                    <span className="text-xs font-medium">{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-neutral-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => void handleSaveStorefront()}
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#006e51] rounded-lg hover:bg-[#005841] disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                {saving ? 'Saving...' : 'Save & sync storefront'}
               </button>
             </div>
           </div>

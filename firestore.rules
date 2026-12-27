@@ -237,7 +237,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'name', 'category', 'status', 'description', 'phone',
-          'email', 'country', 'currency', 'timezone', 'website',
+          'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
+          'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+          'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
           'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
           'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
           'onboardingCompleted', 'config', 'createdAt', 'updatedAt'
@@ -248,11 +250,20 @@ service cloud.firestore {
         && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
         && isOptString(data, 'description', 600)
         && data.phone is string && data.phone.size() <= 40
+        && isOptString(data, 'whatsappPhone', 40)
         && isOptString(data, 'email', 160)
         && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
         && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
         && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60
         && isOptString(data, 'website', 200)
+        && isOptString(data, 'logoUrl', 400)
+        && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'instagramUrl', 200)
+        && isOptString(data, 'facebookUrl', 200)
+        && isOptString(data, 'announcement', 280)
+        && isOptString(data, 'bookingPolicy', 500)
+        && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
+        && (!('storefrontSettings' in data) || data.storefrontSettings is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
         && isOptString(data, 'chairRentalNote', 240)
@@ -275,7 +286,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
           'description', 'primaryDistrict', 'currency', 'acceptsWalkIns',
-          'acceptsAppointments', 'hostSalonName', 'hostSalonSlug',
+          'acceptsAppointments', 'phone', 'whatsappPhone', 'email', 'website',
+          'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+          'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
+          'hostSalonName', 'hostSalonSlug',
           'branches', 'services', 'staffNames', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -289,6 +303,18 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() <= 10
         && data.acceptsWalkIns is bool
         && data.acceptsAppointments is bool
+        && isOptString(data, 'phone', 40)
+        && isOptString(data, 'whatsappPhone', 40)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'website', 200)
+        && isOptString(data, 'logoUrl', 400)
+        && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'instagramUrl', 200)
+        && isOptString(data, 'facebookUrl', 200)
+        && isOptString(data, 'announcement', 280)
+        && isOptString(data, 'bookingPolicy', 500)
+        && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
+        && (!('storefrontSettings' in data) || data.storefrontSettings is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
         && isBoundedList(data.branches, 30)
@@ -1053,8 +1079,10 @@ service cloud.firestore {
           ) || (
             (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'category', 'status', 'description', 'phone', 'email',
+              'name', 'category', 'status', 'description', 'phone', 'whatsappPhone', 'email',
               'country', 'currency', 'timezone', 'website',
+              'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+              'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
               'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
               'onboardingStep', 'onboardingCompleted', 'updatedAt'
             ])

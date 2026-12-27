@@ -165,6 +165,17 @@ export interface BranchDisplayPrefs {
   language: 'en' | 'rw' | 'fr';
 }
 
+export interface StorefrontSettings {
+  published: boolean;
+  marketplaceVisible: boolean;
+  showPricesPublicly: boolean;
+  showStaffPublicly: boolean;
+  showGalleryPublicly: boolean;
+  showReviewsPublicly: boolean;
+  showOffersPublicly: boolean;
+  requireStaffSelection: boolean;
+}
+
 export interface BusinessRecord {
   id: string;
   ownerId: string;
@@ -173,11 +184,20 @@ export interface BusinessRecord {
   status: BusinessStatus;
   description?: string;
   phone: string;
+  whatsappPhone?: string;
   email?: string;
   country: string;
   currency: string;
   timezone: string;
   website?: string;
+  logoUrl?: string;
+  coverImageUrl?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  announcement?: string;
+  bookingPolicy?: string;
+  galleryUrls?: string[];
+  storefrontSettings?: StorefrontSettings;
   hostSalonName?: string;
   hostSalonSlug?: string;
   chairRentalNote?: string;
@@ -408,6 +428,7 @@ export interface PublicBusinessBranchSummary {
   code: string;
   district: string;
   address: string;
+  phone?: string;
   status: BranchStatus;
   acceptsWalkIns: boolean;
   acceptsAppointments: boolean;
@@ -431,6 +452,7 @@ export interface PublicBusinessServiceSummary {
   id: string;
   name: string;
   category: string;
+  description?: string;
   durationMinutes: number;
   priceRwf: number;
 }
@@ -447,6 +469,18 @@ export interface PublicBusinessRecord {
   currency: string;
   acceptsWalkIns: boolean;
   acceptsAppointments: boolean;
+  phone?: string;
+  whatsappPhone?: string;
+  email?: string;
+  website?: string;
+  logoUrl?: string;
+  coverImageUrl?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  announcement?: string;
+  bookingPolicy?: string;
+  galleryUrls?: string[];
+  storefrontSettings?: StorefrontSettings;
   hostSalonName?: string;
   hostSalonSlug?: string;
   branches: PublicBusinessBranchSummary[];
