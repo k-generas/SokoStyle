@@ -161,14 +161,31 @@ export async function assignNextAvailableAtomic(
   }
 }
 
-export async function loadBusinessPayments(businessId: string): Promise<PaymentRecord[]> {
+export async function loadBusinessPayments(
+  businessId: string,
+  scopedBranchIds?: string[] | null,
+): Promise<PaymentRecord[]> {
   const path = `businesses/${businessId}/payments`;
+  if (scopedBranchIds && scopedBranchIds.length === 0) {
+    return [];
+  }
   try {
-    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(120)));
-    return snap.docs.map((d) => ({
+    const q = scopedBranchIds
+      ? query(
+          collection(db, path),
+          where('branchId', 'in', scopedBranchIds.slice(0, 30)),
+          limit(120),
+        )
+      : query(collection(db, path), orderBy('createdAt', 'desc'), limit(120));
+    const snap = await getDocs(q);
+    const rows = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<PaymentRecord, 'id'>),
     }));
+    if (scopedBranchIds) {
+      rows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+    }
+    return rows;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }

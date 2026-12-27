@@ -15,8 +15,8 @@
 
 | Bucket | Summary |
 | :--- | :--- |
-| **Strong Today (`[x]`)** | Universal personal identity (Email/Password + Google), guest browsing, tenant RBAC & owner/invite acceptance (`getAfter` in rules), atomic `assignNextAvailableAtomic` queue claim, **atomic `publicSlotLocks` booking lock for ALL users with masked slot labels**, **live storefront time-slot picker**, **multi-service booking & queue cart**, **zero-PII `BK-...` guest booking lookup**, **signed-in booking self-cancel & live status sync**, **owner-published live `/offers` campaigns**, **EN / RW / FR language switcher**, **honest one-tap `wa.me` WhatsApp share links**, **inline Service Configurator editor**, **Quick-Block & Daily Staff Timeline**, **`left` / `no_show` outcomes**, **staff tips & commission tracking**, **custom date-range & multi-branch comparison analytics**, **CSV exports**, QR storefront link (`QRCodeSVG`), separate payment ledger & refund gating, verified ticket-linked reviews **with flagging & Admin moderation tab**, `Africa/Kigali` closing summaries, and honest Super Admin command center & immutable audit logs. |
-| **Remaining Client-Side Gaps (`[~]` / `[ ]`)** | Branch-level Firestore **read** isolation (writes are already scoped), independent-artist chair-rental sub-tenancy, anonymous guest self-cancel/reschedule (deliberately blocked until server-verified tokens exist). |
+| **Strong Today (`[x]`)** | Universal personal identity (Email/Password + Google), guest browsing, tenant RBAC & owner/invite acceptance (`getAfter` in rules), **branch-level read isolation** (`canReadBranch` in rules + scoped client queries), atomic `assignNextAvailableAtomic` queue claim, **atomic `publicSlotLocks` booking lock for ALL users with masked slot labels**, **live storefront time-slot picker**, **multi-service booking & queue cart**, **zero-PII `BK-...` guest booking lookup**, **signed-in booking self-cancel & live status sync**, **owner-published live `/offers` campaigns**, **EN / RW / FR language switcher**, **honest one-tap `wa.me` WhatsApp share links**, **inline Service Configurator editor**, **dedicated mobile `My Chair` stylist view**, **Quick-Block & Daily Staff Timeline**, **independent artist host-salon linking**, **`left` / `no_show` outcomes**, **staff tips & commission tracking**, **custom date-range & multi-branch comparison analytics**, **CSV exports**, QR storefront link (`QRCodeSVG`), separate payment ledger & refund gating, verified ticket-linked reviews **with flagging & Admin moderation tab**, `Africa/Kigali` closing summaries, and honest Super Admin command center & immutable audit logs. |
+| **Remaining Client-Side Gaps (`[~]` / `[ ]`)** | Anonymous guest self-cancel/reschedule (deliberately blocked until server-verified tokens exist) and manual browser end-to-end QA pass (Tests A–F). |
 | **Server / Provider Blocked (`[ ]`)** | Live MTN MoMo / Airtel Money payment verification & webhooks, automated deposit holds & refunds, automated WhatsApp/SMS reminders (2-hr trigger, delivery logs/retries), phone OTP/SMS MFA, automated subscription billing & chair-quota enforcement, Firebase Storage image/logo uploads, server-rendered per-slug OG/SEO tags, cron jobs, server rate limiting / App Check & automated backup restore tests. |
 
 ---
@@ -35,7 +35,7 @@
 - `[x]` Explicit staff invitation workflow (`/invitations/{id}`) with `email_verified == true` and atomic `getAfter` acceptance check in `firestore.rules:917-918`.
 - `[x]` Staff cannot refund payments (`canRefundPayments` excludes `receptionist` and `staff` in `firestore.rules:86-88`).
 - `[x]` Staff cannot directly list business customer PII (`canAccessCustomerPii` excludes `staff` in `firestore.rules:90-92`).
-- `[~]` Branch manager scoping — **Writes** are branch-scoped (`canEditBranch` checks `branchId in branchIds` at `firestore.rules:112`), but **reads** (`isBusinessReader` at `firestore.rules:72-74`) grant tenant-wide read across all branches in the business.
+- `[x]` Branch manager, receptionist & staff scoping — **Both writes and reads** on `queueTickets`, `appointments`, and `payments` are branch-scoped via `canReadBranch` in `firestore.rules` and `scopedBranchIds` queries in `firestoreService.ts` / `operationsService.ts`.
 - `[x]` Workspace switcher lets multi-role users switch safely between personal Customer Portal, businesses they own/work at, and Super Admin (strictly gated to verified `generaskagiraneza9@gmail.com`).
 
 ## 3. Business Configuration & Templates
@@ -48,7 +48,7 @@
 - `[x]` Multi-branch CRUD (`BranchesView.tsx`), hours, closures, overrides, and soft-archive (`status == 'archived'`, `allow delete: if false`).
 - `[x]` Branch resources (chairs/stations/rooms) under `/businesses/{id}/branches/{branchId}/resources/{resourceId}`.
 - `[x]` Branch open/close toggle in `ClosingReportsView.tsx` pauses new entries without auto-completing unfinished tickets.
-- `[ ]` Branch-level read isolation in `firestore.rules` (currently tenant-wide for active members).
+- `[x]` Branch-level read isolation in `firestore.rules` (`canReadBranch` enforced on `queueTickets`, `appointments`, and `payments`, synced with client `where('branchId', 'in', ...)` queries).
 
 ## 5. Public Storefront, Discovery & Marketplace
 - `[x]` Public directory of active salons (`/app`) and direct storefront route (`/b/:slug`) powered by zero-PII `publicBusinesses`.
@@ -67,8 +67,8 @@
 
 ## 7. Staff, Schedules & Independent Artists
 - `[x]` Staff profiles with role, assigned branches, qualified `serviceIds`, and live `availabilityStatus` (`available` / `serving` / break/offline updates allowed by linked staff member or manager).
-- `[~]` Stylist mobile portal — responsive workspace views work on mobile, **but there is no dedicated stylist daily calendar timeline or Quick-Block screen**.
-- `[ ]` Independent artist chair-rental sub-tenancy (linked sub-tenant inside a shared physical salon location — currently modeled as separate standalone businesses).
+- `[x]` **Stylist mobile portal (`My Chair` tab)** — `StylistChairView.tsx` provides live availability toggles, assigned queue ticket lifecycle controls, atomic ticket claiming, today's appointments, WhatsApp share links, and one-tap Quick-Block.
+- `[x]` **Independent artist host-salon linking** — independent artists remain cleanly isolated standalone tenants with optional `hostSalonName`, `hostSalonSlug`, and private `chairRentalNote` fields in `OperationsView.tsx`, synced publicly as a zero-PII `"Hosted at ..."` badge on `CustomerPortalView.tsx`.
 
 ## 8. Appointment Booking Engine
 - `[x]` Signed-in and guest appointment creation (`platformService.ts:324+`) writing to `/businesses/{id}/appointments/{id}`.
@@ -146,7 +146,7 @@
 ## 19. Security, Privacy & Reliability
 - `[x]` Firestore rules hardened (`allow delete: if false` on core business/ledger/audit records, strict key allow-lists, `request.time` server timestamps, verified email checks on invites/admin).
 - `[x]` Zero PII exposed on `publicBusinesses` and `publicTickets` (`publicTickets` has `allow list: if false`).
-- `[~]` Multi-tenant isolation — cross-business access is blocked; **intra-business branch read isolation is not yet enforced**.
+- `[x]` Multi-tenant & branch-level read isolation — cross-business access and unauthorized cross-branch operational reads (`queueTickets`, `appointments`, `payments`) are blocked in `firestore.rules`.
 - `[ ]` Server-side rate limiting, bot/spam protection (App Check / captcha) on anonymous public ticket & appointment creation.
 - `[ ]` Automated backup & point-in-time restore testing / uptime monitoring.
 
@@ -157,7 +157,7 @@
 - `[ ]` Visual Service Configurator.
 - `[x]` Commission & tips tracker (`TeamRolesView.tsx`, `PaymentsView.tsx`, receipts, CSV export, `ClosingReportsView.tsx`).
 - `[ ]` Automated WhatsApp/SMS reminders & live Mobile Money deposits.
-- `[ ]` Independent artist chair-rental multi-tenancy.
+- `[x]` Independent artist host-salon chair-rental linking (`hostSalonName`, `hostSalonSlug`, private `chairRentalNote`).
 
 ## 21. Configurable Business Workflows
 - `[x]` Template-driven config engine (`configEngine.ts`) with version history and audit logging (`AuditHistoryView.tsx`).
@@ -189,7 +189,7 @@
 | # | Release-Blocking Condition | Status | Notes |
 | :---: | :--- | :---: | :--- |
 | **1** | Transactional collision prevention for **all** bookings (including anonymous guests) | **ENFORCED** | Atomic `runTransaction` on `publicSlotLocks` deployed to Firestore. |
-| **2** | Strict multi-tenant & branch-level authorization enforced in rules | **PARTIAL** | Cross-tenant isolation + write branch-scoping enforced; **intra-business branch read isolation** pending client query scoping. |
+| **2** | Strict multi-tenant & branch-level authorization enforced in rules | **ENFORCED** | Cross-tenant isolation plus branch-level read & write scoping enforced via `canReadBranch` and `canEditBranch`. |
 | **3** | Real-time available time-slot picker on public storefront | **ENFORCED** | Live slot grid in `CustomerPortalView.tsx` synced with branch hours & `publicSlotLocks`. |
 | **4** | Automated Mobile Money (MTN/Airtel) deposit verification via webhooks | **BLOCKED** | Manual bookkeeping only; requires backend API + provider keys. |
 | **5** | Automated WhatsApp / SMS notifications & 2-hour reminders | **BLOCKED** | Config UI only; requires backend cron + messaging provider. |
@@ -224,7 +224,12 @@
 3. **Custom Date-Range Picker & Multi-Branch Comparison** (`ClosingReportsView.tsx` + `dateUtils.ts`): Added `Today | Last 7 days | Custom range | All recent` filters, `All branches` comparison table with proportional sales bars, and Branch CSV export.
 4. **Inline Service Configurator** (`ServicesAndResourcesView.tsx`): Added inline editing for name, category (with quick presets), description, duration, buffer, total calendar block time, RWF price, and resource requirement.
 
-### Phase 4 — Server Backend & External Providers (Requires Blaze / Node Server + API Keys)
+### Phase 4 — Completed Client-Side & Firestore-Rule Hardening
+1. **Branch-Level Read Isolation** (`firestore.rules` + `firestoreService.ts` + `operationsService.ts`): Added `canReadBranch` on `queueTickets`, `appointments`, and `payments` `get`/`list` rules, paired with index-free `where('branchId', 'in', scopedBranchIds)` client queries and descending `createdAt` sorting.
+2. **Stylist Mobile `My Chair` View** (`src/components/StylistChairView.tsx` + `App.tsx`): Dedicated mobile-first view with live availability status toggles, assigned queue ticket controls, atomic ticket claiming, today's appointments, WhatsApp share links, and inline Quick-Block.
+3. **Independent Artist Host-Salon Linking** (`OperationsView.tsx` + `CustomerPortalView.tsx` + `platformService.ts` + `firestore.rules`): Optional `hostSalonName`, `hostSalonSlug`, and private `chairRentalNote` fields with a zero-PII `"Hosted at ..."` badge on public storefront cards.
+
+### Phase 5 — Server Backend & External Providers (Requires Blaze / Node Server + API Keys)
 1. Live MTN MoMo / Airtel Money collection & webhook verification + automated deposit holds/refunds.
 2. Automated WhatsApp / SMS reminder scheduler (2-hour trigger, delivery logs & retries).
 3. Firebase App Check / API rate limiting on public booking & queue endpoints.

@@ -24,6 +24,7 @@ import {
   Scissors,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Tag,
   Ticket,
   UserCheck,
@@ -81,11 +82,13 @@ import { BillingView } from './components/BillingView';
 import { OffersManagerView } from './components/OffersManagerView';
 import { PublicPageView } from './components/SolutionPageView';
 import { LoginPageView, type LoginMode } from './components/LoginPageView';
+import { StylistChairView } from './components/StylistChairView';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
 
 type WorkspaceTab =
   | 'overview'
+  | 'my_chair'
   | 'queue'
   | 'bookings'
   | 'payments'
@@ -122,6 +125,13 @@ const NAV_ITEMS: Array<{
   roles?: BusinessRole[];
 }> = [
   { id: 'overview', label: 'Dashboard', group: 'WORKSPACE', icon: LayoutDashboard },
+  {
+    id: 'my_chair',
+    label: 'My Chair',
+    group: 'WORKSPACE',
+    icon: Sparkles,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
+  },
   {
     id: 'queue',
     label: 'Live Queue',
@@ -358,7 +368,16 @@ function SokoStyleWorkspace() {
 
         if (targetId) {
           setSelectedBusinessId(targetId);
-          const loaded = await loadBusinessBundle(targetId);
+          const targetBiz = bizList.find((b) => b.id === targetId);
+          const targetMem = memList.find((m) => m.businessId === targetId && m.status === 'active');
+          const scopedBranchIds =
+            targetBiz?.ownerId === activeUser.uid ||
+            isVerifiedPlatformAdmin(activeUser) ||
+            !targetMem ||
+            ['owner', 'business_manager', 'accountant'].includes(targetMem.role)
+              ? undefined
+              : targetMem.branchIds;
+          const loaded = await loadBusinessBundle(targetId, scopedBranchIds);
           setBundle(loaded);
           return { bizList, loaded, targetId, invites };
         }
@@ -450,7 +469,16 @@ function SokoStyleWorkspace() {
     navigate(`/business/${bizId}`, 'business');
     setLoadingData(true);
     try {
-      const loaded = await loadBusinessBundle(bizId);
+      const targetBiz = businesses.find((b) => b.id === bizId);
+      const targetMem = memberships.find((m) => m.businessId === bizId && m.status === 'active');
+      const scopedBranchIds =
+        (user && targetBiz?.ownerId === user.uid) ||
+        isAdmin ||
+        !targetMem ||
+        ['owner', 'business_manager', 'accountant'].includes(targetMem.role)
+          ? undefined
+          : targetMem.branchIds;
+      const loaded = await loadBusinessBundle(bizId, scopedBranchIds);
       setBundle(loaded);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : 'Unable to switch business.');
@@ -1674,6 +1702,16 @@ function SokoStyleWorkspace() {
                 </div>
               )}
             </div>
+          ) : activeBusiness && tab === 'my_chair' ? (
+            <StylistChairView
+              user={user}
+              business={activeBusiness}
+              branches={bundle.branches}
+              members={bundle.members}
+              queueTickets={bundle.queueTickets}
+              appointments={bundle.appointments}
+              onRefresh={() => refreshWorkspace(activeBusiness.id)}
+            />
           ) : activeBusiness && (tab === 'queue' || tab === 'bookings') ? (
             <QueueAndBookingsView
               mode={tab}

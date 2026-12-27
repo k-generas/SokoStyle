@@ -99,6 +99,8 @@ export async function syncPublicBusiness(
       currency: business.currency || 'RWF',
       acceptsWalkIns,
       acceptsAppointments,
+      ...(business.hostSalonName ? { hostSalonName: business.hostSalonName.slice(0, 120) } : {}),
+      ...(business.hostSalonSlug ? { hostSalonSlug: business.hostSalonSlug.slice(0, 100) } : {}),
       branches: activeBranches.slice(0, 30).map((b) => {
         const eff = resolveEffectiveConfig(business, b).effective;
         return {

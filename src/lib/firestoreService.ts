@@ -138,8 +138,13 @@ export async function loadOwnedBusinesses(uid: string): Promise<BusinessRecord[]
   }
 }
 
-export async function loadBusinessBundle(businessId: string): Promise<BusinessBundle> {
+export async function loadBusinessBundle(
+  businessId: string,
+  scopedBranchIds?: string[] | null,
+): Promise<BusinessBundle> {
   const basePath = `businesses/${businessId}`;
+  const hasEmptyScope = Boolean(scopedBranchIds && scopedBranchIds.length === 0);
+  const limitedScope = scopedBranchIds && scopedBranchIds.length > 0 ? scopedBranchIds.slice(0, 30) : null;
   try {
     const [branchSnap, serviceSnap, memberSnap, auditSnap, queueSnap, apptSnap] = await Promise.all([
       getDocs(query(collection(db, basePath, 'branches'), limit(40))),
@@ -152,20 +157,36 @@ export async function loadBusinessBundle(businessId: string): Promise<BusinessBu
           limit(60),
         ),
       ),
-      getDocs(
-        query(
-          collection(db, basePath, 'queueTickets'),
-          orderBy('createdAt', 'desc'),
-          limit(80),
-        ),
-      ),
-      getDocs(
-        query(
-          collection(db, basePath, 'appointments'),
-          orderBy('createdAt', 'desc'),
-          limit(80),
-        ),
-      ),
+      hasEmptyScope
+        ? Promise.resolve(null)
+        : getDocs(
+            limitedScope
+              ? query(
+                  collection(db, basePath, 'queueTickets'),
+                  where('branchId', 'in', limitedScope),
+                  limit(80),
+                )
+              : query(
+                  collection(db, basePath, 'queueTickets'),
+                  orderBy('createdAt', 'desc'),
+                  limit(80),
+                ),
+          ),
+      hasEmptyScope
+        ? Promise.resolve(null)
+        : getDocs(
+            limitedScope
+              ? query(
+                  collection(db, basePath, 'appointments'),
+                  where('branchId', 'in', limitedScope),
+                  limit(80),
+                )
+              : query(
+                  collection(db, basePath, 'appointments'),
+                  orderBy('createdAt', 'desc'),
+                  limit(80),
+                ),
+          ),
     ]);
 
     const branches: BranchRecord[] = branchSnap.docs.map((d) => ({
@@ -184,14 +205,22 @@ export async function loadBusinessBundle(businessId: string): Promise<BusinessBu
       id: d.id,
       ...(d.data() as Omit<AuditLogRecord, 'id'>),
     }));
-    const queueTickets: QueueTicketRecord[] = queueSnap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<QueueTicketRecord, 'id'>),
-    }));
-    const appointments: AppointmentRecord[] = apptSnap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<AppointmentRecord, 'id'>),
-    }));
+    const queueTickets: QueueTicketRecord[] = queueSnap
+      ? queueSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<QueueTicketRecord, 'id'>),
+        }))
+      : [];
+    const appointments: AppointmentRecord[] = apptSnap
+      ? apptSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<AppointmentRecord, 'id'>),
+        }))
+      : [];
+    if (limitedScope) {
+      queueTickets.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      appointments.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+    }
 
     const resourcesByBranch: Record<string, ResourceRecord[]> = {};
     const [, payments, customers, reviews] = await Promise.all([
@@ -206,7 +235,7 @@ export async function loadBusinessBundle(businessId: string): Promise<BusinessBu
           }));
         }),
       ),
-      loadBusinessPayments(businessId).catch(() => []),
+      loadBusinessPayments(businessId, scopedBranchIds).catch(() => []),
       loadBusinessCustomers(businessId).catch(() => []),
       loadBusinessReviews(businessId).catch(() => []),
     ]);
@@ -359,6 +388,9 @@ export async function updateBusinessIdentity(
     currency: string;
     timezone: string;
     website: string;
+    hostSalonName: string;
+    hostSalonSlug: string;
+    chairRentalNote: string;
     onboardingStep: number;
     onboardingCompleted: boolean;
   }>,

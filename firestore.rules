@@ -104,6 +104,15 @@ service cloud.firestore {
       );
     }
 
+    function canReadBranch(businessId, branchId) {
+      return isPlatformAdmin() || isBusinessOwner(businessId) || (
+        hasActiveAccess(businessId) && (
+          getAccessData(businessId).role in ['owner', 'business_manager', 'accountant'] ||
+          branchId in getAccessData(businessId).branchIds
+        )
+      );
+    }
+
     function canEditBranch(businessId, branchId) {
       return isBusinessOwner(businessId) || (
         hasActiveAccess(businessId) && (
@@ -229,6 +238,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'name', 'category', 'status', 'description', 'phone',
           'email', 'country', 'currency', 'timezone', 'website',
+          'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
           'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
           'onboardingCompleted', 'config', 'createdAt', 'updatedAt'
         ])
@@ -243,6 +253,9 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
         && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60
         && isOptString(data, 'website', 200)
+        && isOptString(data, 'hostSalonName', 120)
+        && isOptString(data, 'hostSalonSlug', 100)
+        && isOptString(data, 'chairRentalNote', 240)
         && data.templateId is string && data.templateId.size() <= 80 && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.templateVersion is int && data.templateVersion >= 1
         && data.configVersion is int && data.configVersion >= 1
@@ -262,7 +275,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
           'description', 'primaryDistrict', 'currency', 'acceptsWalkIns',
-          'acceptsAppointments', 'branches', 'services', 'staffNames', 'updatedAt'
+          'acceptsAppointments', 'hostSalonName', 'hostSalonSlug',
+          'branches', 'services', 'staffNames', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -275,6 +289,8 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() <= 10
         && data.acceptsWalkIns is bool
         && data.acceptsAppointments is bool
+        && isOptString(data, 'hostSalonName', 120)
+        && isOptString(data, 'hostSalonSlug', 100)
         && isBoundedList(data.branches, 30)
         && isBoundedList(data.services, 80)
         && isStringList(data.staffNames, 50)
@@ -1038,8 +1054,9 @@ service cloud.firestore {
             (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'category', 'status', 'description', 'phone', 'email',
-              'country', 'currency', 'timezone', 'website', 'onboardingStep',
-              'onboardingCompleted', 'updatedAt'
+              'country', 'currency', 'timezone', 'website',
+              'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
+              'onboardingStep', 'onboardingCompleted', 'updatedAt'
             ])
           ) || (
             (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'change_template'))
@@ -1191,9 +1208,9 @@ service cloud.firestore {
 
       match /queueTickets/{ticketId} {
         allow get: if isSignedIn() && isValidId(businessId) && isValidId(ticketId)
-          && (isBusinessReader(businessId) || existing().customerUid == request.auth.uid);
+          && (canReadBranch(businessId, existing().branchId) || existing().customerUid == request.auth.uid);
         allow list: if isSignedIn() && (
-          isBusinessReader(businessId) || resource.data.customerUid == request.auth.uid
+          canReadBranch(businessId, resource.data.branchId) || resource.data.customerUid == request.auth.uid
         );
         allow create: if isValidId(businessId) && isValidId(ticketId)
           && isValidQueueTicket(incoming(), businessId)
@@ -1225,9 +1242,9 @@ service cloud.firestore {
 
       match /appointments/{appointmentId} {
         allow get: if isSignedIn() && isValidId(businessId) && isValidId(appointmentId)
-          && (isBusinessReader(businessId) || existing().customerUid == request.auth.uid);
+          && (canReadBranch(businessId, existing().branchId) || existing().customerUid == request.auth.uid);
         allow list: if isSignedIn() && (
-          isBusinessReader(businessId) || resource.data.customerUid == request.auth.uid
+          canReadBranch(businessId, resource.data.branchId) || resource.data.customerUid == request.auth.uid
         );
         allow create: if isValidId(businessId) && isValidId(appointmentId)
           && isValidAppointment(incoming(), businessId)
@@ -1256,8 +1273,8 @@ service cloud.firestore {
 
       match /payments/{paymentId} {
         allow get: if isSignedIn() && isValidId(businessId) && isValidId(paymentId)
-          && canRecordPayments(businessId);
-        allow list: if isSignedIn() && canRecordPayments(businessId);
+          && canRecordPayments(businessId) && canReadBranch(businessId, existing().branchId);
+        allow list: if isSignedIn() && canRecordPayments(businessId) && canReadBranch(businessId, resource.data.branchId);
         allow create: if isSignedIn() && isValidId(businessId) && isValidId(paymentId)
           && isValidPayment(incoming(), businessId)
           && incoming().recordedByUid == request.auth.uid

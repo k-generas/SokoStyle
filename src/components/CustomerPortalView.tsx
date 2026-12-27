@@ -598,6 +598,11 @@ export function CustomerPortalView({
                             <h2 className="font-display text-lg font-bold text-neutral-950 mt-0.5">
                               {biz.name}
                             </h2>
+                            {biz.hostSalonName && (
+                              <p className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#006e51]">
+                                Hosted at {biz.hostSalonName}
+                              </p>
+                            )}
                           </div>
                           <button
                             type="button"

@@ -56,6 +56,9 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
   const [bizEmail, setBizEmail] = useState(business.email ?? '');
   const [bizDesc, setBizDesc] = useState(business.description ?? '');
   const [bizWebsite, setBizWebsite] = useState(business.website ?? '');
+  const [hostSalonName, setHostSalonName] = useState(business.hostSalonName ?? '');
+  const [hostSalonSlug, setHostSalonSlug] = useState(business.hostSalonSlug ?? '');
+  const [chairRentalNote, setChairRentalNote] = useState(business.chairRentalNote ?? '');
 
   // Operational config state
   const [draft, setDraft] = useState<OperationalConfig>(
@@ -76,6 +79,9 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
     setBizEmail(business.email ?? '');
     setBizDesc(business.description ?? '');
     setBizWebsite(business.website ?? '');
+    setHostSalonName(business.hostSalonName ?? '');
+    setHostSalonSlug(business.hostSalonSlug ?? '');
+    setChairRentalNote(business.chairRentalNote ?? '');
     setDraft(JSON.parse(JSON.stringify(business.config)) as OperationalConfig);
     setCandidateTplId(business.templateId);
   }, [business.id, business.configVersion, business.templateId, business.status]);
@@ -111,6 +117,9 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
           email: bizEmail,
           description: bizDesc,
           website: bizWebsite,
+          hostSalonName,
+          hostSalonSlug: hostSalonSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''),
+          chairRentalNote,
         },
         bizCategory !== business.category
           ? `Changed business category to ${bizCategory.replace('_', ' ')} (records preserved).`
@@ -410,6 +419,52 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
                   className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
                 />
               </label>
+
+              <div className="md:col-span-2 pt-3 border-t border-neutral-200 space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-neutral-900">
+                    Independent Artist / Shared Host Salon (optional)
+                  </p>
+                  <p className="text-[11px] text-neutral-500 mt-0.5">
+                    Renting a chair inside another salon? Link the host location below while keeping your own independent calendar, storefront, and payments.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-neutral-700">Host salon name</span>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={hostSalonName}
+                      onChange={(e) => setHostSalonName(e.target.value)}
+                      placeholder="e.g. Kigali Beauty Group"
+                      className="mt-1 w-full px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-neutral-700">Host salon slug</span>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={hostSalonSlug}
+                      onChange={(e) => setHostSalonSlug(e.target.value)}
+                      placeholder="e.g. kigali-beauty-group"
+                      className="mt-1 w-full px-3.5 py-2 text-sm font-mono border border-neutral-300 rounded-lg"
+                    />
+                  </label>
+                  <label className="block md:col-span-2">
+                    <span className="text-xs font-medium text-neutral-700">Private chair-rental note (internal only)</span>
+                    <input
+                      type="text"
+                      maxLength={240}
+                      value={chairRentalNote}
+                      onChange={(e) => setChairRentalNote(e.target.value)}
+                      placeholder="e.g. Chair #4 · 80,000 RWF/month due on the 1st"
+                      className="mt-1 w-full px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div className="pt-4 border-t border-neutral-200 flex items-center justify-between">

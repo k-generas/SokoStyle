@@ -178,6 +178,9 @@ export interface BusinessRecord {
   currency: string;
   timezone: string;
   website?: string;
+  hostSalonName?: string;
+  hostSalonSlug?: string;
+  chairRentalNote?: string;
   templateId: string;
   templateVersion: number;
   configVersion: number;
@@ -444,6 +447,8 @@ export interface PublicBusinessRecord {
   currency: string;
   acceptsWalkIns: boolean;
   acceptsAppointments: boolean;
+  hostSalonName?: string;
+  hostSalonSlug?: string;
   branches: PublicBusinessBranchSummary[];
   services: PublicBusinessServiceSummary[];
   staffNames: string[];
