@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Archive } from 'lucide-react';
+import { Plus, Archive, Pencil, Check, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
 import {
@@ -47,6 +47,17 @@ export function ServicesAndResourcesView({
   const [svcReqResource, setSvcReqResource] = useState(true);
   const [svcResType, setSvcResType] = useState<ResourceType>('chair');
 
+  // Inline service editor
+  const [editingService, setEditingService] = useState<ServiceRecord | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editDuration, setEditDuration] = useState(30);
+  const [editBuffer, setEditBuffer] = useState(5);
+  const [editPrice, setEditPrice] = useState(0);
+  const [editReqResource, setEditReqResource] = useState(true);
+  const [editResType, setEditResType] = useState<ResourceType>('chair');
+
   // Add resource form
   const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id ?? '');
   const [resName, setResName] = useState('');
@@ -81,6 +92,48 @@ export function ServicesAndResourcesView({
       showToast('Service added to shared business catalogue.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add service.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEditService = (svc: ServiceRecord) => {
+    setEditingService(svc);
+    setEditName(svc.name);
+    setEditCategory(svc.category);
+    setEditDescription(svc.description ?? '');
+    setEditDuration(svc.durationMinutes);
+    setEditBuffer(svc.bufferMinutes);
+    setEditPrice(svc.priceRwf);
+    setEditReqResource(svc.requiresResource);
+    setEditResType(svc.resourceType === 'none' ? 'chair' : svc.resourceType);
+    setError(null);
+  };
+
+  const handleSaveEditService = async () => {
+    if (!editingService) return;
+    if (editName.trim().length < 2) {
+      setError('Service name must be at least 2 characters.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await updateService(user, business.id, editingService, {
+        name: editName.trim().slice(0, 100),
+        category: (editCategory.trim() || 'Styling').slice(0, 60),
+        description: editDescription.trim().slice(0, 300),
+        durationMinutes: Math.max(5, Math.min(600, Math.round(editDuration))),
+        bufferMinutes: Math.max(0, Math.min(120, Math.round(editBuffer))),
+        priceRwf: Math.max(0, Math.round(editPrice)),
+        requiresResource: editReqResource,
+        resourceType: editReqResource ? editResType : 'none',
+      });
+      setEditingService(null);
+      await onRefresh();
+      showToast(`Saved changes to "${editName.trim()}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save service.');
     } finally {
       setSaving(false);
     }
@@ -260,8 +313,157 @@ export function ServicesAndResourcesView({
                   className="w-16 px-2 py-1 font-mono tabular-nums border border-neutral-300 rounded"
                 />
               </label>
+              <span className="text-[11px] text-neutral-500">
+                Calendar block: <strong className="font-mono text-neutral-800">{svcDuration + svcBuffer} min</strong>
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-neutral-400 mr-1">Quick categories:</span>
+              {['Haircut', 'Beard', 'Braids', 'Nails', 'Facial', 'Massage', 'Styling'].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSvcCategory(cat)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                    svcCategory === cat
+                      ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#006e51]'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
           </div>
+
+          {editingService && (
+            <div className="bg-[#ecfdf5]/60 border border-[#a7f3d0] rounded-xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[#0b1526]">
+                    Edit Service — {editingService.name}
+                  </h3>
+                  <p className="text-[11px] text-slate-600">
+                    Total slot block time: <strong className="font-mono">{editDuration + editBuffer} min</strong> ({editDuration}m service + {editBuffer}m cleanup buffer)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingService(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-white cursor-pointer"
+                  aria-label="Close editor"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                <label className="md:col-span-2 block">
+                  <span className="text-xs font-medium text-slate-700">Service name *</span>
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Category</span>
+                  <input
+                    type="text"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Duration (m)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={600}
+                    value={editDuration}
+                    onChange={(e) => setEditDuration(Number(e.target.value) || 30)}
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Price (RWF)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(Number(e.target.value) || 0)}
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                <label className="md:col-span-2 block">
+                  <span className="text-xs font-medium text-slate-700">Optional description</span>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder="What's included in this service?"
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-3 pt-4">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                    <span>Buffer:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={editBuffer}
+                      onChange={(e) => setEditBuffer(Number(e.target.value) || 0)}
+                      className="w-16 px-2 py-1 font-mono border border-slate-300 rounded bg-white"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editReqResource}
+                      onChange={(e) => setEditReqResource(e.target.checked)}
+                    />
+                    Resource
+                  </label>
+                  {editReqResource && (
+                    <select
+                      value={editResType}
+                      onChange={(e) => setEditResType(e.target.value as ResourceType)}
+                      className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                    >
+                      <option value="chair">Chair</option>
+                      <option value="station">Station</option>
+                      <option value="room">Room</option>
+                      <option value="equipment">Equipment</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingService(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveEditService()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#006e51] hover:bg-[#005941] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {saving ? 'Saving...' : 'Save changes'}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
             {services.length === 0 ? (
@@ -290,6 +492,9 @@ export function ServicesAndResourcesView({
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-700">
                           {svc.durationMinutes} min
+                          <span className="block text-[10px] text-neutral-400">
+                            {svc.durationMinutes + svc.bufferMinutes}m block
+                          </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-500">
                           {svc.bufferMinutes} min
@@ -297,7 +502,15 @@ export function ServicesAndResourcesView({
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
                           {formatRwf(svc.priceRwf)}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => startEditService(svc)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#006e51] hover:underline cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleArchiveService(svc)}

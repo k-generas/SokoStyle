@@ -20,6 +20,13 @@ export function getKigaliTodayKey(): string {
   return kigaliDateFormatter.format(new Date());
 }
 
+export function shiftKigaliDateKey(dateKey: string, deltaDays: number): string {
+  const parsed = new Date(`${dateKey}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return getKigaliTodayKey();
+  parsed.setUTCDate(parsed.getUTCDate() + deltaDays);
+  return kigaliDateFormatter.format(parsed);
+}
+
 export function toKigaliDateKey(value?: Timestamp | string | null): string {
   if (!value) return '';
   try {

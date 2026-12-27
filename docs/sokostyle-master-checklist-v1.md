@@ -15,8 +15,8 @@
 
 | Bucket | Summary |
 | :--- | :--- |
-| **Strong Today (`[x]`)** | Universal personal identity (Email/Password + Google), guest browsing, tenant RBAC & owner/invite acceptance (`getAfter` in rules), atomic `assignNextAvailableAtomic` queue claim, **atomic `publicSlotLocks` booking lock for ALL users including anonymous guests**, **live storefront time-slot picker**, **multi-service booking & queue cart**, **zero-PII `BK-...` guest booking lookup**, **owner-published live `/offers` campaigns**, **EN / RW / FR language switcher**, **honest one-tap `wa.me` WhatsApp share links**, **Quick-Block & Daily Staff Timeline**, **`left` / `no_show` outcomes**, **staff tips & commission tracking**, **CSV export**, QR storefront link (`QRCodeSVG`), separate payment ledger & refund gating, verified ticket-linked reviews **with flagging & Admin moderation tab**, `Africa/Kigali` closing summaries, and honest Super Admin command center & immutable audit logs. |
-| **Remaining Client-Side Gaps (`[~]` / `[ ]`)** | Branch-level Firestore **read** isolation (writes are already scoped), guest self-reschedule/cancel by booking code, Visual Service Configurator, independent-artist chair-rental sub-tenancy, custom date-range & multi-branch comparison charts. |
+| **Strong Today (`[x]`)** | Universal personal identity (Email/Password + Google), guest browsing, tenant RBAC & owner/invite acceptance (`getAfter` in rules), atomic `assignNextAvailableAtomic` queue claim, **atomic `publicSlotLocks` booking lock for ALL users with masked slot labels**, **live storefront time-slot picker**, **multi-service booking & queue cart**, **zero-PII `BK-...` guest booking lookup**, **signed-in booking self-cancel & live status sync**, **owner-published live `/offers` campaigns**, **EN / RW / FR language switcher**, **honest one-tap `wa.me` WhatsApp share links**, **inline Service Configurator editor**, **Quick-Block & Daily Staff Timeline**, **`left` / `no_show` outcomes**, **staff tips & commission tracking**, **custom date-range & multi-branch comparison analytics**, **CSV exports**, QR storefront link (`QRCodeSVG`), separate payment ledger & refund gating, verified ticket-linked reviews **with flagging & Admin moderation tab**, `Africa/Kigali` closing summaries, and honest Super Admin command center & immutable audit logs. |
+| **Remaining Client-Side Gaps (`[~]` / `[ ]`)** | Branch-level Firestore **read** isolation (writes are already scoped), independent-artist chair-rental sub-tenancy, anonymous guest self-cancel/reschedule (deliberately blocked until server-verified tokens exist). |
 | **Server / Provider Blocked (`[ ]`)** | Live MTN MoMo / Airtel Money payment verification & webhooks, automated deposit holds & refunds, automated WhatsApp/SMS reminders (2-hr trigger, delivery logs/retries), phone OTP/SMS MFA, automated subscription billing & chair-quota enforcement, Firebase Storage image/logo uploads, server-rendered per-slug OG/SEO tags, cron jobs, server rate limiting / App Check & automated backup restore tests. |
 
 ---
@@ -63,7 +63,7 @@
 - `[x]` Shared business service catalogue (`ServicesAndResourcesView.tsx`) with duration, buffer minutes, price (`RWF`), resource requirement, and active/inactive status.
 - `[x]` Branch-level service overrides supported in schema & rules (`serviceOverrides`).
 - `[x]` **Multi-service booking & queue cart** (`CustomerPortalView.tsx` supports selecting 1+ services per visit, auto-summing duration and RWF price, and locking combined 30-min buckets atomically via `publicSlotLocks`).
-- `[ ]` Visual Service Configurator (drag/visual add-on builder from original proposal — not yet built).
+- `[x]` **Inline Service Configurator** (`ServicesAndResourcesView.tsx` supports editing name, category with quick presets, description, duration, buffer, total calendar block time, RWF price, and resource requirement via `updateService`).
 
 ## 7. Staff, Schedules & Independent Artists
 - `[x]` Staff profiles with role, assigned branches, qualified `serviceIds`, and live `availabilityStatus` (`available` / `serving` / break/offline updates allowed by linked staff member or manager).
@@ -76,8 +76,8 @@
 - `[x]` **Double-booking / overlap prevention** — `createAppointment` (`platformService.ts`) uses a Firestore `runTransaction` with deterministic zero-PII `publicSlotLocks/{lockKey}` 30-minute buckets covering **both anonymous guests and signed-in users**. Cancelling or marking `no_show` deletes the lock docs so the slot immediately reopens.
 - `[x]` Real-time available time-slot picker on the public storefront (`CustomerPortalView.tsx`), computed from branch opening hours (`publicBusinesses.branches[].hours`), closures, `slotIntervalMinutes`, service duration, and live `publicSlotLocks`.
 - `[x]` Appointment `no_show` status added across types, `firestore.rules`, UI actions, and closing report tallies.
-- `[x]` **Guest appointment status lookup (`BK-...`)** via zero-PII `publicBookings/{bookingCode}` (`allow list: if false` prevents scraping; no customer name/phone stored).
-- `[ ]` Guest self-reschedule and self-cancel by booking code (status tracking is live; write-side self-cancel remains signed-in only).
+- `[x]` **Guest appointment status lookup (`BK-...`)** via zero-PII `publicBookings/{bookingCode}` (`allow list: if false` prevents scraping; no customer name/phone stored). `publicSlotLocks` now stores non-identifying `'booked_slot'` / `'blocked_slot'` labels so booking codes cannot be enumerated from calendar list queries.
+- `[x]` **Signed-in customer booking cancellation & live status sync** (`cancelOwnAppointment` inside `CustomerPortalView.tsx` → `My Activity`, enforcing `customerUid == request.auth.uid` in `firestore.rules`). Anonymous guest self-cancel remains deliberately disabled until server-verified tokens exist.
 - `[ ]` Automated temporary deposit-hold expiry during online MoMo checkout (requires server job + payment provider).
 
 ## 9. Dynamic Calendar & Collision Prevention
@@ -120,11 +120,11 @@
 - `[ ]` Automated delivery status logs, retries, and SMS credits ledger.
 
 ## 15. Reporting & Closing Operations
-- `[x]` Daily Summary & Closing checklist (`ClosingReportsView.tsx`) using real `Africa/Kigali` dates (`Today` vs `All recent`).
+- `[x]` Daily Summary & Closing checklist (`ClosingReportsView.tsx`) using real `Africa/Kigali` dates (`Today`, `Last 7 days`, `Custom range`, `All recent`).
 - `[x]` Service breakdown & **Staff workload, commissions & tips** tables.
 - `[x]` Unpaid completed services check and unfinished-ticket safety warning on branch close.
-- `[x]` **CSV export** (`src/lib/exportUtils.ts` with formula-injection protection) on both `PaymentsView.tsx` and `ClosingReportsView.tsx`.
-- `[ ]` Custom date-range picker & multi-branch comparison charts.
+- `[x]` **CSV exports** (`src/lib/exportUtils.ts` with formula-injection protection) for Staff, Branches, and Payments.
+- `[x]` **Custom date-range picker & Multi-Branch Comparison** (`All branches` view in `ClosingReportsView.tsx` with proportional sales bars, missed/open counts, and branch CSV export — honestly labeled as computed from recent loaded records).
 
 ## 16. Platform Super Admin Console
 - `[x]` Full-screen dedicated Command Center (`AdminConsoleView.tsx`) gated to verified `generaskagiraneza9@gmail.com`.
@@ -218,7 +218,13 @@
 4. **EN / RW / FR Language Switcher** (`src/lib/i18n.tsx`): persisted locale toggle wired into `PublicHeader`, `/offers`, and `CustomerPortalView`.
 5. **Honest One-Tap WhatsApp Share Links** (`src/lib/whatsappUtils.ts`): pre-filled `wa.me/250...` message links on queue tickets, appointments, and printed ticket cards (manual device send).
 
-### Phase 3 — Server Backend & External Providers (Requires Blaze / Node Server + API Keys)
+### Phase 3 — Completed Security, Analytics & Configurator Enhancements
+1. **Privacy Hardening on `publicSlotLocks`**: Replaced real `BK-...` booking codes on publicly-listable lock docs with non-identifying `'booked_slot'` / `'blocked_slot'` labels so booking codes cannot be enumerated.
+2. **Signed-In Booking Self-Cancel & Live Booking Sync** (`CustomerPortalView.tsx` + `platformService.ts`): Signed-in customers now see live booking status updates in `My Activity` and can safely cancel `pending`/`confirmed` appointments with inline confirmation.
+3. **Custom Date-Range Picker & Multi-Branch Comparison** (`ClosingReportsView.tsx` + `dateUtils.ts`): Added `Today | Last 7 days | Custom range | All recent` filters, `All branches` comparison table with proportional sales bars, and Branch CSV export.
+4. **Inline Service Configurator** (`ServicesAndResourcesView.tsx`): Added inline editing for name, category (with quick presets), description, duration, buffer, total calendar block time, RWF price, and resource requirement.
+
+### Phase 4 — Server Backend & External Providers (Requires Blaze / Node Server + API Keys)
 1. Live MTN MoMo / Airtel Money collection & webhook verification + automated deposit holds/refunds.
 2. Automated WhatsApp / SMS reminder scheduler (2-hour trigger, delivery logs & retries).
 3. Firebase App Check / API rate limiting on public booking & queue endpoints.

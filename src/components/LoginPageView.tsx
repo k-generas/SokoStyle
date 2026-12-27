@@ -143,7 +143,7 @@ export function LoginPageView({
           {/* Logo Header */}
           <div className="flex flex-col items-center text-center">
             <button type="button" onClick={onBackHome} className="cursor-pointer">
-              <SokoLogo />
+              <SokoLogo size="lg" layout="stacked" />
             </button>
           </div>
 

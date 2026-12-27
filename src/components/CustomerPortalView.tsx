@@ -22,6 +22,7 @@ import {
   normalizeStaffKey,
 } from '../lib/dateUtils';
 import {
+  cancelOwnAppointment,
   createAppointment,
   createQueueTicket,
   createSupportTicket,
@@ -109,6 +110,8 @@ export function CustomerPortalView({
   const [favorites, setFavorites] = useState<FavoriteBusinessRecord[]>([]);
   const [activity, setActivity] = useState<CustomerActivityRecord[]>([]);
   const [liveStatuses, setLiveStatuses] = useState<Record<string, string>>({});
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [activityNotice, setActivityNotice] = useState<string | null>(null);
   const [supSubject, setSupSubject] = useState('');
   const [supMessage, setSupMessage] = useState('');
   const [supSent, setSupSent] = useState(false);
@@ -121,11 +124,15 @@ export function CustomerPortalView({
   const [revSent, setRevSent] = useState(false);
 
   const hydrateLiveActivityStatuses = async (items: CustomerActivityRecord[]) => {
-    const queueItems = items.filter((i) => i.kind === 'queue').slice(0, 15);
-    if (queueItems.length === 0) return;
+    const recentItems = items.slice(0, 15);
+    if (recentItems.length === 0) return;
     const entries = await Promise.all(
-      queueItems.map(async (item) => {
+      recentItems.map(async (item) => {
         try {
+          if (item.kind === 'booking') {
+            const live = await lookupPublicBooking(item.code);
+            return live ? ([item.code, live.status] as const) : null;
+          }
           const live = await lookupPublicTicket(item.code);
           return live ? ([item.code, live.status] as const) : null;
         } catch {
@@ -138,6 +145,28 @@ export function CustomerPortalView({
       if (e) next[e[0]] = e[1];
     });
     setLiveStatuses(next);
+  };
+
+  const handleCancelOwnBooking = async (item: CustomerActivityRecord) => {
+    if (!user) return;
+    setSubmitting(true);
+    setError(null);
+    setActivityNotice(null);
+    try {
+      await cancelOwnAppointment(user, item);
+      setConfirmCancelId(null);
+      setLiveStatuses((prev) => ({ ...prev, [item.code]: 'cancelled' }));
+      setActivity((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, status: 'cancelled' } : a)),
+      );
+      setActivityNotice(
+        `Booking ${item.code} cancelled. The salon will see this update immediately and release the chair slot.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel booking.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const loadDirectory = async () => {
@@ -1013,7 +1042,7 @@ export function CustomerPortalView({
                   Scheduled: {trackedBooking.scheduledDate} at {trackedBooking.scheduledTime} ({trackedBooking.durationMinutes} min)
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Personal contact details are never stored on public lookup codes.
+                  Personal contact details are never stored on public lookup codes. To cancel or reschedule, sign in if you booked with an account or contact {trackedBooking.businessName} directly with code <span className="font-mono font-semibold">{trackedBooking.bookingCode}</span>.
                 </p>
               </div>
             )}
@@ -1130,14 +1159,23 @@ export function CustomerPortalView({
                   )}
                 </div>
 
+                {activityNotice && (
+                  <div className="p-3 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-semibold text-[#006e51]">
+                    {activityNotice}
+                  </div>
+                )}
+
                 {activity.length === 0 ? (
                   <p className="text-sm text-neutral-500 py-8 text-center">No queue tickets or bookings recorded yet.</p>
                 ) : (
                   <div className="divide-y divide-neutral-100">
                     {activity.map((item) => {
                       const currentStatus = liveStatuses[item.code] ?? item.status;
+                      const canCancel =
+                        item.kind === 'booking' &&
+                        (currentStatus === 'pending' || currentStatus === 'confirmed');
                       return (
-                        <div key={item.id} className="py-3.5 flex items-center justify-between gap-4 text-sm">
+                        <div key={item.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                           <div>
                             <p className="font-medium text-neutral-950">
                               {item.businessName} · {item.branchName}
@@ -1146,14 +1184,43 @@ export function CustomerPortalView({
                               <span className="font-mono">{item.code}</span> · {item.serviceName} · {item.scheduledLabel}
                             </p>
                           </div>
-                          <div className="text-right">
-                            <p className="text-xs font-medium capitalize text-[#0f766e]">
+                          <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1 shrink-0">
+                            <p className="text-xs font-semibold capitalize text-[#0f766e]">
                               {currentStatus.replace('_', ' ')}
                             </p>
                             {item.priceRwf > 0 && (
                               <p className="font-mono text-xs text-neutral-600 tabular-nums">
                                 {formatRwf(item.priceRwf)}
                               </p>
+                            )}
+                            {canCancel && (
+                              confirmCancelId === item.id ? (
+                                <div className="inline-flex items-center gap-1.5 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => void handleCancelOwnBooking(item)}
+                                    className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                  >
+                                    Confirm cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelId(null)}
+                                    className="px-2 py-1 rounded-md border border-slate-300 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                                  >
+                                    Keep
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmCancelId(item.id)}
+                                  className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                                >
+                                  Cancel booking
+                                </button>
+                              )
                             )}
                           </div>
                         </div>

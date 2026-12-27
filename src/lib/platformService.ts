@@ -418,7 +418,7 @@ export async function createAppointment(
             scheduledDate: input.scheduledDate,
             bucketTime: buckets[idx],
             status: 'booked',
-            bookingCode,
+            bookingCode: 'booked_slot',
             updatedAt: serverTimestamp(),
           });
         });
@@ -538,7 +538,7 @@ export async function createQuickBlock(
           scheduledDate: input.scheduledDate,
           bucketTime: buckets[idx],
           status: 'blocked',
-          bookingCode,
+          bookingCode: 'blocked_slot',
           updatedAt: serverTimestamp(),
         });
       });
@@ -839,6 +839,27 @@ export async function lookupPublicBooking(bookingCode: string): Promise<PublicBo
     return snap.exists() ? (snap.data() as PublicBookingLookup) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function cancelOwnAppointment(
+  user: User,
+  item: { id: string; businessId: string; code: string },
+): Promise<void> {
+  const path = `businesses/${item.businessId}/appointments/${item.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', item.businessId, 'appointments', item.id), {
+      status: 'cancelled' as AppointmentStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'users', user.uid, 'activity', item.id), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 

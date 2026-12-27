@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, DoorClosed, DoorOpen, Download, Flag, Star } from 'lucide-react';
+import { AlertTriangle, BarChart3, CheckCircle2, DoorClosed, DoorOpen, Download, Flag, Star } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
 import { downloadCsv } from '../lib/exportUtils';
-import { getKigaliTodayKey, toKigaliDateKey } from '../lib/dateUtils';
+import { getKigaliTodayKey, shiftKigaliDateKey, toKigaliDateKey } from '../lib/dateUtils';
 import { updateBranchTransactional } from '../lib/firestoreService';
 import { flagPublicReview, replyToReview } from '../lib/operationsService';
 import type {
@@ -39,23 +39,47 @@ export function ClosingReportsView({
   reviews,
   onRefresh,
 }: ClosingReportsViewProps) {
-  const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
-  const [dateScope, setDateScope] = useState<'today' | 'all'>('today');
+  const todayKey = getKigaliTodayKey();
+  const [branchId, setBranchId] = useState<string>(branches.length > 1 ? 'all' : branches[0]?.id ?? '');
+  const [dateScope, setDateScope] = useState<'today' | '7d' | 'range' | 'all'>('today');
+  const [rangeFrom, setRangeFrom] = useState<string>(() => shiftKigaliDateKey(todayKey, -6));
+  const [rangeTo, setRangeTo] = useState<string>(todayKey);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const todayKey = getKigaliTodayKey();
-  const inScopeDate = (ts?: { toDate: () => Date } | string | null) =>
-    dateScope === 'all' || !ts || toKigaliDateKey(ts as Parameters<typeof toKigaliDateKey>[0]) === todayKey;
+  const sevenDaysAgo = shiftKigaliDateKey(todayKey, -6);
+  const matchDateKey = (dateKey: string): boolean => {
+    if (dateScope === 'all') return true;
+    if (!dateKey) return false;
+    if (dateScope === 'today') return dateKey === todayKey;
+    if (dateScope === '7d') return dateKey >= sevenDaysAgo && dateKey <= todayKey;
+    const from = rangeFrom <= rangeTo ? rangeFrom : rangeTo;
+    const to = rangeFrom <= rangeTo ? rangeTo : rangeFrom;
+    return dateKey >= from && dateKey <= to;
+  };
+  const inScopeDate = (ts?: { toDate: () => Date } | string | null) => {
+    if (dateScope === 'all') return true;
+    if (!ts) return false;
+    return matchDateKey(toKigaliDateKey(ts as Parameters<typeof toKigaliDateKey>[0]));
+  };
 
-  const selectedBranch = branches.find((b) => b.id === branchId) ?? branches[0] ?? null;
-  const scopeQueue = (selectedBranch ? queueTickets.filter((q) => q.branchId === selectedBranch.id) : queueTickets)
-    .filter((q) => inScopeDate(q.createdAt));
-  const scopeAppts = (selectedBranch ? appointments.filter((a) => a.branchId === selectedBranch.id) : appointments)
-    .filter((a) => dateScope === 'all' || a.scheduledDate === todayKey);
-  const scopePay = (selectedBranch ? payments.filter((p) => p.branchId === selectedBranch.id && p.status !== 'refunded') : payments.filter((p) => p.status !== 'refunded'))
-    .filter((p) => inScopeDate(p.createdAt));
+  const isAllBranches = branchId === 'all' || !branches.some((b) => b.id === branchId);
+  const selectedBranch = isAllBranches ? null : branches.find((b) => b.id === branchId) ?? null;
+
+  const dateFilteredQueue = queueTickets.filter((q) => inScopeDate(q.createdAt));
+  const dateFilteredAppts = appointments.filter((a) => matchDateKey(a.scheduledDate));
+  const dateFilteredPay = payments.filter((p) => p.status !== 'refunded' && inScopeDate(p.createdAt));
+
+  const scopeQueue = selectedBranch
+    ? dateFilteredQueue.filter((q) => q.branchId === selectedBranch.id)
+    : dateFilteredQueue;
+  const scopeAppts = selectedBranch
+    ? dateFilteredAppts.filter((a) => a.branchId === selectedBranch.id)
+    : dateFilteredAppts;
+  const scopePay = selectedBranch
+    ? dateFilteredPay.filter((p) => p.branchId === selectedBranch.id)
+    : dateFilteredPay;
 
   const waiting = scopeQueue.filter((q) => q.status === 'waiting' || q.status === 'called');
   const inService = scopeQueue.filter((q) => q.status === 'in_service');
@@ -97,11 +121,47 @@ export function ClosingReportsView({
     staffMap.set(key, curr);
   });
 
+  const branchRows = branches
+    .filter((b) => b.status !== 'archived')
+    .map((b) => {
+      const bq = dateFilteredQueue.filter((q) => q.branchId === b.id);
+      const ba = dateFilteredAppts.filter((a) => a.branchId === b.id);
+      const bp = dateFilteredPay.filter((p) => p.branchId === b.id);
+      const done = bq.filter((q) => q.status === 'completed').length;
+      const missed = bq.filter((q) => q.status === 'cancelled' || q.status === 'skipped' || q.status === 'left' || q.status === 'no_show').length;
+      const open = bq.filter((q) => q.status === 'waiting' || q.status === 'called' || q.status === 'in_service').length
+        + ba.filter((a) => a.status === 'pending' || a.status === 'confirmed' || a.status === 'checked_in').length;
+      const sales = bp.reduce((s, p) => s + p.amountReceivedRwf, 0);
+      const tips = bp.reduce((s, p) => s + (p.tipRwf ?? 0), 0);
+      const commission = bp.reduce((s, p) => s + (p.commissionRwf ?? 0), 0);
+      return { branch: b, done, missed, open, sales, tips, commission };
+    })
+    .sort((a, b) => b.sales - a.sales || b.done - a.done);
+
+  const maxBranchSales = Math.max(1, ...branchRows.map((r) => r.sales));
+
+  const scopeLabel =
+    dateScope === 'today'
+      ? todayKey
+      : dateScope === '7d'
+        ? `${sevenDaysAgo}_to_${todayKey}`
+        : dateScope === 'range'
+          ? `${rangeFrom}_to_${rangeTo}`
+          : 'recent';
+
   const handleExportSummary = () => {
     downloadCsv(
-      `sokostyle-closing-${dateScope === 'today' ? todayKey : 'recent'}.csv`,
+      `sokostyle-closing-${scopeLabel}.csv`,
       ['Staff', 'Completed Tickets', 'Active Tickets', 'Service Sales RWF', 'Commission RWF', 'Tips RWF'],
       Array.from(staffMap.entries()).map(([name, s]) => [name, s.completed, s.active, s.sales, s.commission, s.tips]),
+    );
+  };
+
+  const handleExportBranches = () => {
+    downloadCsv(
+      `sokostyle-branches-${scopeLabel}.csv`,
+      ['Branch', 'Status', 'Completed Tickets', 'Open Items', 'Missed/No-Show', 'Service Sales RWF', 'Commission RWF', 'Tips RWF'],
+      branchRows.map((r) => [r.branch.name, r.branch.status, r.done, r.open, r.missed, r.sales, r.commission, r.tips]),
     );
   };
 
@@ -162,53 +222,93 @@ export function ClosingReportsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs text-neutral-500">End-of-day operational check &amp; insights</p>
-          <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
-            Daily Summary &amp; Closing
-          </h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setDateScope('today')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                dateScope === 'today' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
-              }`}
-            >
-              Today ({todayKey})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDateScope('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                dateScope === 'all' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
-              }`}
-            >
-              All recent
-            </button>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-neutral-500">
+              End-of-day closing &amp; multi-branch comparison · Africa/Kigali (computed from recent loaded records)
+            </p>
+            <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
+              Daily Summary &amp; Closing
+            </h2>
           </div>
-          <select
-            value={selectedBranch?.id ?? ''}
-            onChange={(e) => setBranchId(e.target.value)}
-            className="px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name} ({b.status.replace('_', ' ')})
-              </option>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={isAllBranches ? 'all' : selectedBranch?.id ?? ''}
+              onChange={(e) => setBranchId(e.target.value)}
+              className="px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
+            >
+              {branches.length > 1 && (
+                <option value="all">All branches ({branches.filter((b) => b.status !== 'archived').length})</option>
+              )}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.status.replace('_', ' ')})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleExportSummary}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Staff CSV
+            </button>
+            {branches.length > 1 && (
+              <button
+                type="button"
+                onClick={handleExportBranches}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Branch CSV
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
+            {(
+              [
+                { id: 'today', label: `Today (${todayKey})` },
+                { id: '7d', label: 'Last 7 days' },
+                { id: 'range', label: 'Custom range' },
+                { id: 'all', label: 'All recent' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDateScope(opt.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
+                  dateScope === opt.id ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
+                }`}
+              >
+                {opt.label}
+              </button>
             ))}
-          </select>
-          <button
-            type="button"
-            onClick={handleExportSummary}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          </div>
+          {dateScope === 'range' && (
+            <div className="flex items-center gap-2 text-xs">
+              <input
+                type="date"
+                value={rangeFrom}
+                onChange={(e) => setRangeFrom(e.target.value)}
+                aria-label="Start date"
+                className="px-2.5 py-1.5 border border-neutral-300 rounded-lg bg-white font-mono"
+              />
+              <span className="text-neutral-500">to</span>
+              <input
+                type="date"
+                value={rangeTo}
+                onChange={(e) => setRangeTo(e.target.value)}
+                aria-label="End date"
+                className="px-2.5 py-1.5 border border-neutral-300 rounded-lg bg-white font-mono"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -243,6 +343,75 @@ export function ClosingReportsView({
           <p className="text-[11px] text-neutral-500 mt-1">{reviews.length} review(s)</p>
         </div>
       </div>
+
+      {/* Multi-Branch Comparison (when All branches selected) */}
+      {isAllBranches && branchRows.length > 0 && (
+        <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-neutral-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[#006e51]" />
+              <h3 className="font-display text-sm font-semibold text-neutral-950">
+                Multi-Branch Comparison
+              </h3>
+            </div>
+            <span className="text-[11px] text-neutral-500">
+              Select a branch to open its closing checklist
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-[#f6f7f8] border-b border-neutral-200 text-xs text-neutral-500">
+                <tr>
+                  <th className="py-2.5 px-4 font-medium">Branch</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Done</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Open</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Missed</th>
+                  <th className="py-2.5 px-4 font-medium w-48">Sales share</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Sales / Comm / Tips</th>
+                </tr>
+              </thead>
+              <tbody>
+                {branchRows.map((row) => {
+                  const pct = row.sales > 0 ? Math.max(4, Math.round((row.sales / maxBranchSales) * 100)) : 0;
+                  return (
+                    <tr key={row.branch.id} className="border-b border-neutral-100 hover:bg-neutral-50/70">
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => setBranchId(row.branch.id)}
+                          className="font-semibold text-[#0b1526] hover:text-[#006e51] hover:underline cursor-pointer text-left"
+                        >
+                          {row.branch.name}
+                        </button>
+                        <p className="text-[11px] text-neutral-500 capitalize">
+                          {row.branch.district} · {row.branch.status.replace('_', ' ')}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">{row.done}</td>
+                      <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">{row.open}</td>
+                      <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">{row.missed}</td>
+                      <td className="py-3 px-4">
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#19c35b]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[11px] tabular-nums">
+                        <span className="font-semibold text-neutral-950">{formatRwf(row.sales)}</span>
+                        <span className="block text-neutral-500">
+                          {formatRwf(row.commission)} · {formatRwf(row.tips)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Branch Closing Checklist */}
       {selectedBranch && (
