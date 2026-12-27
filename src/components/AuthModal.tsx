@@ -14,7 +14,7 @@ export type AuthModalTab = 'signin' | 'signup' | 'reset';
 interface AuthModalProps {
   initialTab?: AuthModalTab;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (mode?: 'signin' | 'signup') => void;
 }
 
 export function AuthModal({ initialTab = 'signin', onClose, onSuccess }: AuthModalProps) {
@@ -38,7 +38,7 @@ export function AuthModal({ initialTab = 'signin', onClose, onSuccess }: AuthMod
     setNeedsSetup(false);
     try {
       await signInWithGoogleAuth();
-      onSuccess();
+      onSuccess(tab === 'signup' ? 'signup' : 'signin');
     } catch (err) {
       const mapped = mapAuthError(err);
       setError(mapped.message);
@@ -56,7 +56,7 @@ export function AuthModal({ initialTab = 'signin', onClose, onSuccess }: AuthMod
     setNotice(null);
     try {
       await signInWithCredentials({ identifier, password });
-      onSuccess();
+      onSuccess('signin');
     } catch (err) {
       const mapped = mapAuthError(err);
       setError(mapped.message);
@@ -86,7 +86,7 @@ export function AuthModal({ initialTab = 'signin', onClose, onSuccess }: AuthMod
       if (res.verificationSent) {
         setNotice('Account created. We sent a verification link to your email.');
       }
-      onSuccess();
+      onSuccess('signup');
     } catch (err) {
       const mapped = mapAuthError(err);
       setError(mapped.message);

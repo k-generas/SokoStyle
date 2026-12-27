@@ -32,12 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { auth } from './lib/firebase';
-import {
-  isPhoneAliasEmail,
-  mapAuthError,
-  refreshAuthUser,
-  resendVerificationEmail,
-} from './lib/authService';
+import { isPhoneAliasEmail } from './lib/authService';
 import {
   ensureUserProfile,
   loadBusinessBundle,
@@ -250,8 +245,6 @@ function SokoStyleWorkspace() {
   const [authReady, setAuthReady] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('signin');
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
 
   const [guestCustomerView, setGuestCustomerView] = useState(
     initialRoute.mode === 'customer' || Boolean(initialRoute.slug),
@@ -367,11 +360,11 @@ function SokoStyleWorkspace() {
           setSelectedBusinessId(targetId);
           const loaded = await loadBusinessBundle(targetId);
           setBundle(loaded);
-          return { bizList, loaded, targetId };
+          return { bizList, loaded, targetId, invites };
         }
         setSelectedBusinessId(null);
         setBundle(EMPTY_BUNDLE);
-        return { bizList, loaded: EMPTY_BUNDLE, targetId: null };
+        return { bizList, loaded: EMPTY_BUNDLE, targetId: null, invites };
       } catch (err) {
         setWorkspaceError(err instanceof Error ? err.message : 'Unable to load workspace.');
         return null;
@@ -390,9 +383,25 @@ function SokoStyleWorkspace() {
         setGuestCustomerView(false);
         await ensureUserProfile(nextUser);
         const route = parseRoute(window.location.pathname);
-        await loadIdentityData(nextUser, route.businessId);
+        const result = await loadIdentityData(nextUser, route.businessId);
         if (route.mode === 'admin' && !isVerifiedPlatformAdmin(nextUser)) {
           navigate('/', 'hub');
+        } else if (route.mode === 'hub' && result) {
+          // Send new users straight into Business Setup and single-business users straight to their dashboard
+          if (result.bizList.length === 1 && result.invites.length === 0) {
+            const biz = result.bizList[0];
+            setNewBusinessMode(false);
+            setTab(biz.onboardingCompleted ? 'overview' : 'onboarding');
+            navigate(`/business/${biz.id}`, 'business');
+          } else if (
+            result.bizList.length === 0 &&
+            result.invites.length === 0 &&
+            !isVerifiedPlatformAdmin(nextUser)
+          ) {
+            setNewBusinessMode(true);
+            setTab('onboarding');
+            navigate('/business/new', 'business');
+          }
         }
       } else {
         setBusinesses([]);
@@ -455,74 +464,6 @@ function SokoStyleWorkspace() {
     setAuthModalOpen(true);
   };
 
-  const handleResendVerification = async () => {
-    if (!user) return;
-    setVerifyBusy(true);
-    setVerifyNotice(null);
-    try {
-      await resendVerificationEmail(user);
-      setVerifyNotice('Verification link sent. Open your inbox, then click Refresh status.');
-    } catch (err) {
-      setVerifyNotice(mapAuthError(err).message);
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
-
-  const handleRefreshVerification = async () => {
-    if (!user) return;
-    setVerifyBusy(true);
-    setVerifyNotice(null);
-    try {
-      const updated = await refreshAuthUser(user);
-      setUser(updated);
-      setVerifyNotice(
-        updated.emailVerified
-          ? 'Email verified! You now have full verified-account access.'
-          : 'Not verified yet. Open the link in your email inbox first, then try again.',
-      );
-    } catch (err) {
-      setVerifyNotice(mapAuthError(err).message);
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
-
-  const needsEmailVerification = Boolean(
-    user && !user.emailVerified && !isPhoneAliasEmail(user.email),
-  );
-
-  const renderVerificationBanner = () => {
-    if (!needsEmailVerification || !user) return null;
-    return (
-      <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5">
-        <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
-          <span>
-            Please verify <strong>{user.email}</strong> to accept staff invitations and protect your account.
-            {verifyNotice && <span className="ml-2 text-amber-800">{verifyNotice}</span>}
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleResendVerification()}
-              className="px-2.5 py-1 font-medium bg-white border border-amber-300 rounded-md hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
-            >
-              Resend link
-            </button>
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleRefreshVerification()}
-              className="px-2.5 py-1 font-semibold bg-amber-900 text-white rounded-md hover:bg-amber-800 disabled:opacity-50 cursor-pointer"
-            >
-              Refresh status
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   const handleSeedDemo = async () => {
     if (!user) return;
@@ -628,7 +569,14 @@ function SokoStyleWorkspace() {
           <AuthModal
             initialTab={authModalTab}
             onClose={() => setAuthModalOpen(false)}
-            onSuccess={() => setAuthModalOpen(false)}
+            onSuccess={(mode) => {
+              setAuthModalOpen(false);
+              if (mode === 'signup' && !routeSlug) {
+                setNewBusinessMode(true);
+                setTab('onboarding');
+                navigate('/business/new', 'business');
+              }
+            }}
           />
         )}
       </>
@@ -642,7 +590,9 @@ function SokoStyleWorkspace() {
         initialMode={loginMode}
         onExploreSalons={() => navigatePublic('/app')}
         onBackHome={() => navigatePublic('/')}
-        onSuccess={() => navigatePublic('/')}
+        onSuccess={() => {
+          // Handled by onAuthStateChanged: routes directly to Business Setup or Business Dashboard
+        }}
       />
     );
   }
@@ -713,7 +663,6 @@ function SokoStyleWorkspace() {
             </button>
           </div>
         </header>
-        {renderVerificationBanner()}
         {workspaceError && (
           <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
             <div className="flex items-start gap-2.5 p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900">
@@ -766,7 +715,6 @@ function SokoStyleWorkspace() {
             Sign out
           </button>
         </header>
-        {renderVerificationBanner()}
         <AccountSecurityView
           user={user}
           onBack={() => navigate('/', 'hub')}
@@ -799,13 +747,25 @@ function SokoStyleWorkspace() {
             >
               Account
             </button>
-            {businesses.length > 0 && (
+            {businesses.length > 0 ? (
               <button
                 type="button"
                 onClick={() => navigate(`/business/${selectedBusinessId || businesses[0].id}`, 'business')}
                 className="font-medium hover:underline cursor-pointer whitespace-nowrap"
               >
-                Business
+                Dashboard
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewBusinessMode(true);
+                  setTab('onboarding');
+                  navigate('/business/new', 'business');
+                }}
+                className="px-3 py-1 rounded-lg bg-[#19c35b] hover:bg-[#14a84d] text-[#0b1526] font-extrabold cursor-pointer whitespace-nowrap transition-colors"
+              >
+                + Register a business
               </button>
             )}
             {isAdmin && (
@@ -819,7 +779,6 @@ function SokoStyleWorkspace() {
             )}
           </div>
         </div>
-        {renderVerificationBanner()}
         <CustomerPortalView
           user={user}
           initialSlug={routeSlug}
@@ -1253,7 +1212,6 @@ function SokoStyleWorkspace() {
             )}
           </div>
         </header>
-        {renderVerificationBanner()}
 
         <main className="flex-1 p-4 sm:p-8 max-w-[1200px] w-full mx-auto">
           {workspaceError && (
