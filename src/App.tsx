@@ -9,22 +9,27 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  Compass,
   CreditCard,
   DoorClosed,
   GitBranch,
   Globe,
   History,
+  Home,
   LayoutDashboard,
   LayoutGrid,
   LifeBuoy,
+  LogIn,
   LogOut,
   Menu,
+  MoreHorizontal,
   Plus,
   QrCode,
   Scissors,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Store,
   Tag,
   Ticket,
   UserCheck,
@@ -83,6 +88,9 @@ import { OffersManagerView } from './components/OffersManagerView';
 import { PublicPageView } from './components/SolutionPageView';
 import { LoginPageView, type LoginMode } from './components/LoginPageView';
 import { StylistChairView } from './components/StylistChairView';
+import { MobileBottomNav, type MobileNavItem } from './components/MobileBottomNav';
+import { QuickActionsSheet, type QuickActionItem } from './components/QuickActionsSheet';
+import { SokoAssistant } from './components/SokoAssistant';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
 
@@ -583,15 +591,113 @@ function SokoStyleWorkspace() {
     );
   }
 
+  const publicBottomNavItems: MobileNavItem[] = [
+    {
+      id: 'top',
+      label: 'Top',
+      icon: Compass,
+      active: !guestCustomerView && publicPath === '/',
+      onClick: () => {
+        if (!guestCustomerView && publicPath === '/') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          navigatePublic('/');
+        }
+      },
+    },
+    {
+      id: 'salons',
+      label: 'Salons',
+      icon: Store,
+      active: guestCustomerView,
+      onClick: () => navigatePublic('/app'),
+    },
+    {
+      id: 'pricing',
+      label: 'Pricing',
+      icon: Tag,
+      active: !guestCustomerView && publicPath === '/pricing',
+      onClick: () => navigatePublic('/pricing'),
+    },
+    {
+      id: 'signin',
+      label: 'Sign In',
+      icon: LogIn,
+      active: false,
+      onClick: () => navigatePublic('/login', 'signin'),
+    },
+  ];
+
+  const publicQuickActions: QuickActionItem[] = [
+    {
+      id: 'find-salon',
+      label: 'Find a Salon',
+      description: 'Browse RWF prices & join queues',
+      icon: Store,
+      tone: 'brand',
+      onClick: () => navigatePublic('/app'),
+    },
+    {
+      id: 'register-biz',
+      label: 'Register Business',
+      description: 'Start free in minutes',
+      icon: Plus,
+      tone: 'dark',
+      onClick: () => navigatePublic('/login?mode=signup', 'signup'),
+    },
+    {
+      id: 'pricing',
+      label: 'Pricing Plans',
+      description: '0% haircut commission',
+      icon: Tag,
+      onClick: () => navigatePublic('/pricing'),
+    },
+    {
+      id: 'offers',
+      label: 'Offers & Promos',
+      description: 'Active Kigali deals',
+      icon: Sparkles,
+      onClick: () => navigatePublic('/offers'),
+    },
+    {
+      id: 'how-it-works',
+      label: 'How It Works',
+      description: 'Queues, QR & bookings',
+      icon: ClipboardList,
+      onClick: () => navigatePublic('/resources/how-it-works'),
+    },
+    {
+      id: 'contact',
+      label: 'Support',
+      description: 'Get setup help',
+      icon: LifeBuoy,
+      onClick: () => navigatePublic('/resources/contact-support'),
+    },
+  ];
+
   // Account-free Customer Portal entry (/app or /b/:slug)
   if (!user && guestCustomerView) {
     return (
-      <>
+      <div className="pb-28 md:pb-0">
         <CustomerPortalView
           user={null}
           initialSlug={routeSlug}
           onSignInPrompt={() => openAuthModal('signin')}
           onBackToLanding={() => navigatePublic('/')}
+        />
+        <MobileBottomNav items={publicBottomNavItems} />
+        <QuickActionsSheet
+          subtitle="Explore salons or launch your shop"
+          actions={publicQuickActions}
+        />
+        <SokoAssistant
+          contextLabel={routeSlug ? `Salon storefront /b/${routeSlug}` : 'Guest salon discovery'}
+          suggestions={[
+            'How do I join a walk-in queue?',
+            'Do I need an account to book?',
+            'Nshaka gufungura salon yanjye kuri SokoStyle',
+            'Compare SokoStyle plans in RWF',
+          ]}
         />
         {authModalOpen && (
           <AuthModal
@@ -607,7 +713,7 @@ function SokoStyleWorkspace() {
             }}
           />
         )}
-      </>
+      </div>
     );
   }
 
@@ -634,32 +740,119 @@ function SokoStyleWorkspace() {
       publicPath === '/pricing')
   ) {
     return (
-      <PublicPageView
-        path={publicPath}
-        onNavigate={(p) => navigatePublic(p)}
-        onSignIn={() => navigatePublic('/login', 'signin')}
-        onGetStarted={() => navigatePublic('/login?mode=signup', 'signup')}
-      />
+      <>
+        <PublicPageView
+          path={publicPath}
+          onNavigate={(p) => navigatePublic(p)}
+          onSignIn={() => navigatePublic('/login', 'signin')}
+          onGetStarted={() => navigatePublic('/login?mode=signup', 'signup')}
+        />
+        <MobileBottomNav items={publicBottomNavItems} />
+        <QuickActionsSheet
+          subtitle="Explore salons or launch your shop"
+          actions={publicQuickActions}
+        />
+        <SokoAssistant contextLabel={`Public page ${publicPath}`} />
+      </>
     );
   }
 
   if (!user) {
     return (
-      <LandingView
-        onSignIn={() => navigatePublic('/login', 'signin')}
-        onCreateAccount={() => navigatePublic('/login?mode=signup', 'signup')}
-        onOpenCustomerPortal={() => navigatePublic('/app')}
-        onNavigate={(p) => navigatePublic(p)}
-        signingIn={false}
-        authError={null}
-      />
+      <>
+        <LandingView
+          onSignIn={() => navigatePublic('/login', 'signin')}
+          onCreateAccount={() => navigatePublic('/login?mode=signup', 'signup')}
+          onOpenCustomerPortal={() => navigatePublic('/app')}
+          onNavigate={(p) => navigatePublic(p)}
+          signingIn={false}
+          authError={null}
+        />
+        <MobileBottomNav items={publicBottomNavItems} />
+        <QuickActionsSheet
+          subtitle="Explore salons or launch your shop"
+          actions={publicQuickActions}
+        />
+        <SokoAssistant contextLabel="SokoStyle home page" />
+      </>
     );
   }
 
   // Signed-in My SokoStyle Hub (workspace switcher across Owner, Staff, Customer, Admin)
   if (appMode === 'hub') {
+    const hubNavItems: MobileNavItem[] = [
+      {
+        id: 'hub',
+        label: 'Hub',
+        icon: LayoutGrid,
+        active: true,
+        onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      },
+      {
+        id: 'salons',
+        label: 'Salons',
+        icon: Store,
+        onClick: () => navigate('/app', 'customer'),
+      },
+      {
+        id: 'new',
+        label: 'New Shop',
+        icon: Plus,
+        onClick: () => {
+          setNewBusinessMode(true);
+          setTab('onboarding');
+          navigate('/business/new', 'business');
+        },
+      },
+      {
+        id: 'account',
+        label: 'Account',
+        icon: UserCog,
+        onClick: () => navigate('/account', 'account'),
+      },
+    ];
+    const hubQuickActions: QuickActionItem[] = [
+      {
+        id: 'new-biz',
+        label: 'Register Business',
+        description: 'Launch a salon or barbershop',
+        icon: Plus,
+        tone: 'brand',
+        onClick: () => {
+          setNewBusinessMode(true);
+          setTab('onboarding');
+          navigate('/business/new', 'business');
+        },
+      },
+      {
+        id: 'customer-app',
+        label: 'Discover Salons',
+        description: 'Browse RWF services',
+        icon: Store,
+        onClick: () => navigate('/app', 'customer'),
+      },
+      {
+        id: 'account-sec',
+        label: 'Account & Security',
+        description: 'Profile and sign-in',
+        icon: UserCog,
+        onClick: () => navigate('/account', 'account'),
+      },
+      ...(businesses.length > 0
+        ? [
+            {
+              id: 'open-first',
+              label: 'Open Dashboard',
+              description: businesses[0].name,
+              icon: LayoutDashboard,
+              tone: 'dark' as const,
+              onClick: () => void handleSelectBusiness(selectedBusinessId || businesses[0].id),
+            },
+          ]
+        : []),
+    ];
     return (
-      <div className="min-h-screen bg-[#f8fafc] text-[#0b1526]">
+      <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] pb-32 md:pb-8">
         <header className="h-[68px] bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
           <SokoLogo />
           <div className="flex items-center gap-3">
@@ -718,6 +911,12 @@ function SokoStyleWorkspace() {
           onAcceptInvite={(inv) => void handleAcceptInvite(inv)}
           onDeclineInvite={(inv) => void handleDeclineInvite(inv)}
         />
+        <MobileBottomNav items={hubNavItems} />
+        <QuickActionsSheet
+          subtitle="Manage your workspaces"
+          actions={hubQuickActions}
+        />
+        <SokoAssistant contextLabel="Workspace Hub" />
       </div>
     );
   }
@@ -754,8 +953,46 @@ function SokoStyleWorkspace() {
 
   // Signed-in Customer Portal full-width mode with workspace return bar
   if (appMode === 'customer') {
+    const customerNavItems: MobileNavItem[] = [
+      {
+        id: 'salons',
+        label: 'Salons',
+        icon: Store,
+        active: true,
+        onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      },
+      {
+        id: 'hub',
+        label: 'Workspaces',
+        icon: LayoutGrid,
+        onClick: () => navigate('/', 'hub'),
+      },
+      businesses.length > 0
+        ? {
+            id: 'dash',
+            label: 'Dashboard',
+            icon: LayoutDashboard,
+            onClick: () => navigate(`/business/${selectedBusinessId || businesses[0].id}`, 'business'),
+          }
+        : {
+            id: 'register',
+            label: 'Start Shop',
+            icon: Plus,
+            onClick: () => {
+              setNewBusinessMode(true);
+              setTab('onboarding');
+              navigate('/business/new', 'business');
+            },
+          },
+      {
+        id: 'account',
+        label: 'Account',
+        icon: UserCog,
+        onClick: () => navigate('/account', 'account'),
+      },
+    ];
     return (
-      <div className="min-h-screen bg-[#f6f7f8]">
+      <div className="min-h-screen bg-[#f6f7f8] pb-32 md:pb-8">
         <div className="bg-neutral-950 text-white px-4 sm:px-8 h-11 flex items-center justify-between text-xs">
           <span className="truncate">
             Customer App · {user.displayName || (isPhoneAliasEmail(user.email) ? `+${user.email?.split('@')[0] ?? ''}` : user.email)}
@@ -811,6 +1048,64 @@ function SokoStyleWorkspace() {
           user={user}
           initialSlug={routeSlug}
           onSignInPrompt={() => openAuthModal('signin')}
+        />
+        <MobileBottomNav items={customerNavItems} />
+        <QuickActionsSheet
+          subtitle="Customer shortcuts"
+          actions={[
+            {
+              id: 'switch-ws',
+              label: 'Switch Workspace',
+              description: 'Return to Workspace Hub',
+              icon: LayoutGrid,
+              onClick: () => navigate('/', 'hub'),
+            },
+            businesses.length > 0
+              ? {
+                  id: 'open-dash',
+                  label: 'Business Dashboard',
+                  description: businesses[0].name,
+                  icon: LayoutDashboard,
+                  tone: 'brand',
+                  onClick: () =>
+                    navigate(`/business/${selectedBusinessId || businesses[0].id}`, 'business'),
+                }
+              : {
+                  id: 'start-shop',
+                  label: 'Register Business',
+                  description: 'Open your salon storefront',
+                  icon: Plus,
+                  tone: 'brand',
+                  onClick: () => {
+                    setNewBusinessMode(true);
+                    setTab('onboarding');
+                    navigate('/business/new', 'business');
+                  },
+                },
+            {
+              id: 'acct',
+              label: 'Account',
+              description: 'Profile & security',
+              icon: UserCog,
+              onClick: () => navigate('/account', 'account'),
+            },
+            {
+              id: 'scroll-top',
+              label: 'Top of Directory',
+              description: 'Browse salons again',
+              icon: Compass,
+              onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+            },
+          ]}
+        />
+        <SokoAssistant
+          contextLabel="Signed-in Customer Portal"
+          suggestions={[
+            'How do I track my queue ticket?',
+            'How do verified reviews work?',
+            'How do I register my own salon?',
+            'Compare SokoStyle plans in RWF',
+          ]}
         />
       </div>
     );
@@ -1241,7 +1536,7 @@ function SokoStyleWorkspace() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-[1200px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 pb-36 md:pb-10 max-w-[1200px] w-full mx-auto">
           {workspaceError && (
             <div className="mb-6 flex items-start gap-2.5 p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -1805,6 +2100,202 @@ function SokoStyleWorkspace() {
           ) : null}
         </main>
       </div>
+
+      {/* Mobile-First Bottom Nav, Quick Actions Sheet & Soko AI Assistant */}
+      {(() => {
+        const isAccountant = activeRole === 'accountant';
+        const businessNavItems: MobileNavItem[] = activeBusiness
+          ? [
+              {
+                id: 'overview',
+                label: 'Home',
+                icon: Home,
+                active: tab === 'overview',
+                onClick: () => setTab('overview'),
+              },
+              {
+                id: isAccountant ? 'payments' : 'queue',
+                label: isAccountant ? 'Ledger' : 'Queue',
+                icon: isAccountant ? Banknote : Ticket,
+                badge: isAccountant ? undefined : waitingCount,
+                active: isAccountant ? tab === 'payments' : tab === 'queue',
+                onClick: () => setTab(isAccountant ? 'payments' : 'queue'),
+              },
+              {
+                id: isAccountant ? 'closing' : 'my_chair',
+                label: isAccountant ? 'Closing' : 'My Chair',
+                icon: isAccountant ? DoorClosed : Sparkles,
+                active: isAccountant ? tab === 'closing' : tab === 'my_chair',
+                onClick: () => setTab(isAccountant ? 'closing' : 'my_chair'),
+              },
+              {
+                id: isAccountant ? 'audit' : 'bookings',
+                label: isAccountant ? 'Audit' : 'Bookings',
+                icon: isAccountant ? History : CalendarClock,
+                active: isAccountant ? tab === 'audit' : tab === 'bookings',
+                onClick: () => setTab(isAccountant ? 'audit' : 'bookings'),
+              },
+              {
+                id: 'more',
+                label: 'More',
+                icon: MoreHorizontal,
+                active: mobileNavOpen,
+                onClick: () => setMobileNavOpen(true),
+              },
+            ]
+          : [
+              {
+                id: 'onboarding',
+                label: 'Setup',
+                icon: ClipboardList,
+                active: tab === 'onboarding',
+                onClick: () => setTab('onboarding'),
+              },
+              {
+                id: 'hub',
+                label: 'Hub',
+                icon: LayoutGrid,
+                onClick: () => navigate('/', 'hub'),
+              },
+              {
+                id: 'salons',
+                label: 'Salons',
+                icon: Store,
+                onClick: () => navigate('/app', 'customer'),
+              },
+              {
+                id: 'support',
+                label: 'Support',
+                icon: LifeBuoy,
+                active: tab === 'support',
+                onClick: () => setTab('support'),
+              },
+            ];
+
+        const businessQuickActions: QuickActionItem[] = activeBusiness
+          ? [
+              ...(!isAccountant
+                ? [
+                    {
+                      id: 'qa-queue',
+                      label: 'Live Queue',
+                      description: `${waitingCount} waiting right now`,
+                      icon: Ticket,
+                      tone: 'brand' as const,
+                      onClick: () => setTab('queue'),
+                    },
+                    {
+                      id: 'qa-chair',
+                      label: 'My Chair',
+                      description: 'Availability & Quick-Block',
+                      icon: Sparkles,
+                      tone: 'dark' as const,
+                      onClick: () => setTab('my_chair'),
+                    },
+                    {
+                      id: 'qa-bookings',
+                      label: 'Appointments',
+                      description: `${activeAppointmentsCount} upcoming`,
+                      icon: CalendarClock,
+                      onClick: () => setTab('bookings'),
+                    },
+                  ]
+                : []),
+              ...(activeRole !== 'staff'
+                ? [
+                    {
+                      id: 'qa-payments',
+                      label: 'Payments',
+                      description: 'Record MoMo, cash, card',
+                      icon: Banknote,
+                      onClick: () => setTab('payments'),
+                    },
+                  ]
+                : []),
+              ...(activeRole === 'owner' ||
+              activeRole === 'business_manager' ||
+              activeRole === 'branch_manager' ||
+              activeRole === 'receptionist'
+                ? [
+                    {
+                      id: 'qa-services',
+                      label: 'Services & Rooms',
+                      description: 'Prices in RWF',
+                      icon: Scissors,
+                      onClick: () => setTab('services'),
+                    },
+                  ]
+                : []),
+              ...(activeRole === 'owner' ||
+              activeRole === 'business_manager' ||
+              activeRole === 'branch_manager'
+                ? [
+                    {
+                      id: 'qa-team',
+                      label: 'Team & Roles',
+                      description: 'Staff & branch access',
+                      icon: Users,
+                      onClick: () => setTab('team'),
+                    },
+                  ]
+                : []),
+              {
+                id: 'qa-customer',
+                label: 'Customer App',
+                description: 'Preview public directory',
+                icon: Globe,
+                onClick: () => navigate('/app', 'customer'),
+              },
+              {
+                id: 'qa-support',
+                label: 'Support',
+                description: 'Message SokoStyle team',
+                icon: LifeBuoy,
+                onClick: () => setTab('support'),
+              },
+            ]
+          : [
+              {
+                id: 'qa-setup',
+                label: 'Guided Setup',
+                description: 'Launch your first branch',
+                icon: ClipboardList,
+                tone: 'brand',
+                onClick: () => setTab('onboarding'),
+              },
+              {
+                id: 'qa-hub',
+                label: 'All Workspaces',
+                description: 'Switch accounts',
+                icon: LayoutGrid,
+                onClick: () => navigate('/', 'hub'),
+              },
+            ];
+
+        return (
+          <>
+            <MobileBottomNav items={businessNavItems} />
+            <QuickActionsSheet
+              title={activeBusiness ? `${activeBusiness.name}` : 'Quick Actions'}
+              subtitle="One-tap workspace shortcuts"
+              actions={businessQuickActions}
+            />
+            <SokoAssistant
+              contextLabel={
+                activeBusiness
+                  ? `${activeBusiness.name} (${activeRole}) — ${activeTabLabel}`
+                  : 'Business setup wizard'
+              }
+              suggestions={[
+                'How do I claim or assign the next walk-in?',
+                'How do I block time with Quick-Block?',
+                'How do independent artists link a host salon?',
+                'Help me prepare my daily closing report',
+              ]}
+            />
+          </>
+        );
+      })()}
     </div>
   );
 }

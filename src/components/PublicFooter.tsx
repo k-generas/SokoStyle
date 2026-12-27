@@ -63,7 +63,7 @@ export function PublicFooter({
 
   return (
     <footer className="bg-[#0b1526] text-slate-300 border-t border-slate-800/80">
-      <div className="max-w-[1280px] mx-auto px-6 pt-14 pb-12 sm:pt-16">
+      <div className="max-w-[1280px] mx-auto px-6 pt-14 pb-36 md:pb-16 sm:pt-16">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
           {/* Brand */}
           <div className="space-y-4">
