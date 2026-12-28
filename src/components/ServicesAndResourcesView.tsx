@@ -36,6 +36,7 @@ interface ServicesAndResourcesViewProps {
   services: ServiceRecord[];
   resourcesByBranch: Record<string, ResourceRecord[]>;
   onRefresh: () => Promise<void>;
+  initialTab?: 'services' | 'products' | 'resources';
 }
 
 export function ServicesAndResourcesView({
@@ -45,8 +46,12 @@ export function ServicesAndResourcesView({
   services,
   resourcesByBranch,
   onRefresh,
+  initialTab,
 }: ServicesAndResourcesViewProps) {
-  const [tab, setTab] = useState<'services' | 'products' | 'resources'>('services');
+  const [tab, setTab] = useState<'services' | 'products' | 'resources'>(initialTab ?? 'services');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

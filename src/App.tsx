@@ -12,6 +12,7 @@ import {
   Compass,
   CreditCard,
   DoorClosed,
+  ExternalLink,
   GitBranch,
   Globe,
   History,
@@ -25,6 +26,7 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
+  Package,
   Plus,
   QrCode,
   Scissors,
@@ -59,6 +61,7 @@ import {
   isVerifiedPlatformAdmin,
   loadPublicBusinessByCustomDomain,
   syncPublicBusiness,
+  toBusinessSlug,
 } from './lib/platformService';
 import { resolveEffectiveConfig, validateConfiguration } from './lib/configEngine';
 import { getKigaliTodayKey, toKigaliDateKey } from './lib/dateUtils';
@@ -114,7 +117,9 @@ type WorkspaceTab =
   | 'onboarding'
   | 'branches'
   | 'operations'
+  | 'storefront_settings'
   | 'services'
+  | 'products'
   | 'gallery'
   | 'website'
   | 'team'
@@ -139,7 +144,7 @@ const EMPTY_BUNDLE: BusinessBundle = {
 const NAV_ITEMS: Array<{
   id: WorkspaceTab;
   label: string;
-  group: 'WORKSPACE' | 'OPERATIONS' | 'MANAGEMENT';
+  group: 'WORKSPACE' | 'STOREFRONT' | 'OPERATIONS' | 'MANAGEMENT';
   icon: typeof LayoutDashboard;
   roles?: BusinessRole[];
 }> = [
@@ -180,6 +185,41 @@ const NAV_ITEMS: Array<{
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
   },
   {
+    id: 'website',
+    label: 'Website Editor',
+    group: 'STOREFRONT',
+    icon: LayoutTemplate,
+    roles: ['owner', 'business_manager'],
+  },
+  {
+    id: 'gallery',
+    label: 'Gallery',
+    group: 'STOREFRONT',
+    icon: ImageIcon,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
+  },
+  {
+    id: 'products',
+    label: 'Products',
+    group: 'STOREFRONT',
+    icon: ShoppingBag,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
+  },
+  {
+    id: 'orders',
+    label: 'Product Orders',
+    group: 'STOREFRONT',
+    icon: Package,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
+  },
+  {
+    id: 'storefront_settings',
+    label: 'Storefront Settings',
+    group: 'STOREFRONT',
+    icon: Store,
+    roles: ['owner', 'business_manager'],
+  },
+  {
     id: 'closing',
     label: 'Closing & Reviews',
     group: 'OPERATIONS',
@@ -192,27 +232,6 @@ const NAV_ITEMS: Array<{
     group: 'OPERATIONS',
     icon: Scissors,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
-  },
-  {
-    id: 'orders',
-    label: 'Product Orders',
-    group: 'OPERATIONS',
-    icon: ShoppingBag,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
-  },
-  {
-    id: 'gallery',
-    label: 'Gallery',
-    group: 'OPERATIONS',
-    icon: ImageIcon,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
-  },
-  {
-    id: 'website',
-    label: 'Website Editor',
-    group: 'OPERATIONS',
-    icon: LayoutTemplate,
-    roles: ['owner', 'business_manager'],
   },
   {
     id: 'branches',
@@ -1385,8 +1404,9 @@ function SokoStyleWorkspace() {
     .map((s) => s[0]?.toUpperCase() ?? '')
     .join('') || 'SS';
 
-  const navGroups: Array<'WORKSPACE' | 'OPERATIONS' | 'MANAGEMENT'> = [
+  const navGroups: Array<'WORKSPACE' | 'STOREFRONT' | 'OPERATIONS' | 'MANAGEMENT'> = [
     'WORKSPACE',
+    'STOREFRONT',
     'OPERATIONS',
     'MANAGEMENT',
   ];
@@ -1866,6 +1886,35 @@ function SokoStyleWorkspace() {
                     <LifeBuoy className="w-3.5 h-3.5" />
                     Support
                   </button>
+                  {(activeRole === 'owner' || activeRole === 'business_manager') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setTab('storefront_settings')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#0b1526] cursor-pointer whitespace-nowrap"
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        Storefront Settings
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab('website')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#0b1526] cursor-pointer whitespace-nowrap"
+                      >
+                        <LayoutTemplate className="w-3.5 h-3.5" />
+                        Website Editor
+                      </button>
+                    </>
+                  )}
+                  <a
+                    href={`/shops/${toBusinessSlug(activeBusiness.name, activeBusiness.id)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#006e51] hover:text-[#006e51] whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    View Live Site
+                  </a>
                   {activeRole === 'owner' && (
                     <button
                       type="button"
@@ -2256,10 +2305,11 @@ function SokoStyleWorkspace() {
               services={bundle.services}
               onRefresh={() => refreshWorkspace(activeBusiness.id)}
             />
-          ) : activeBusiness && tab === 'operations' ? (
+          ) : activeBusiness && (tab === 'operations' || tab === 'storefront_settings') ? (
             <OperationsView
               user={user}
               business={activeBusiness}
+              initialTab={tab === 'storefront_settings' ? 'storefront' : 'entry'}
               onRefresh={() => refreshWorkspace(activeBusiness.id)}
             />
           ) : activeBusiness && tab === 'orders' ? (
@@ -2283,13 +2333,14 @@ function SokoStyleWorkspace() {
               members={bundle.members}
               onRefresh={() => refreshWorkspace(activeBusiness.id)}
             />
-          ) : activeBusiness && tab === 'services' ? (
+          ) : activeBusiness && (tab === 'services' || tab === 'products') ? (
             <ServicesAndResourcesView
               user={user}
               business={activeBusiness}
               branches={bundle.branches}
               services={bundle.services}
               resourcesByBranch={bundle.resourcesByBranch}
+              initialTab={tab === 'products' ? 'products' : 'services'}
               onRefresh={() => refreshWorkspace(activeBusiness.id)}
             />
           ) : activeBusiness && tab === 'team' ? (
@@ -2343,7 +2394,12 @@ function SokoStyleWorkspace() {
                 icon: isAccountant ? DoorClosed : canEditWebsite ? LayoutTemplate : ImageIcon,
                 active: isAccountant
                   ? tab === 'closing'
-                  : tab === 'website' || tab === 'gallery' || tab === 'services' || tab === 'orders',
+                  : tab === 'website' ||
+                    tab === 'gallery' ||
+                    tab === 'products' ||
+                    tab === 'services' ||
+                    tab === 'orders' ||
+                    tab === 'storefront_settings',
                 onClick: () => setTab(isAccountant ? 'closing' : storefrontTarget),
               },
               {
@@ -2451,10 +2507,17 @@ function SokoStyleWorkspace() {
               ...(activeRole !== 'staff'
                 ? [
                     {
+                      id: 'qa-products',
+                      label: 'Products',
+                      description: 'Retail catalog & prices',
+                      icon: ShoppingBag,
+                      onClick: () => setTab('products'),
+                    },
+                    {
                       id: 'qa-orders',
                       label: 'Product Orders',
                       description: 'Retail checkout queue',
-                      icon: ShoppingBag,
+                      icon: Package,
                       onClick: () => setTab('orders'),
                     },
                   ]
@@ -2467,6 +2530,13 @@ function SokoStyleWorkspace() {
                       description: 'Templates, brand & sections',
                       icon: LayoutTemplate,
                       onClick: () => setTab('website'),
+                    },
+                    {
+                      id: 'qa-storefront-settings',
+                      label: 'Storefront Settings',
+                      description: 'Domain, link & booking rules',
+                      icon: Store,
+                      onClick: () => setTab('storefront_settings'),
                     },
                   ]
                 : []),

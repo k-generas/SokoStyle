@@ -51,12 +51,16 @@ interface OperationsViewProps {
   user: User;
   business: BusinessRecord;
   onRefresh: () => Promise<void>;
+  initialTab?: SectionTab;
 }
 
 type SectionTab = 'identity' | 'storefront' | 'entry' | 'queue' | 'appointments' | 'operations' | 'templates';
 
-export function OperationsView({ user, business, onRefresh }: OperationsViewProps) {
-  const [tab, setTab] = useState<SectionTab>('entry');
+export function OperationsView({ user, business, onRefresh, initialTab }: OperationsViewProps) {
+  const [tab, setTab] = useState<SectionTab>(initialTab ?? 'entry');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -620,7 +624,7 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
             {/* Direct Website Page Links */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-neutral-500 font-semibold">Direct pages:</span>
-              {(['services', 'products', 'gallery', 'contact'] as const).map((sub) => (
+              {(['services', 'products', 'gallery', 'team', 'offers', 'reviews', 'contact'] as const).map((sub) => (
                 <a
                   key={sub}
                   href={`/shops/${storefrontSlug}/${sub}`}

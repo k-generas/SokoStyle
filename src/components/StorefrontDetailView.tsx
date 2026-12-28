@@ -678,9 +678,9 @@ export function StorefrontDetailView({
     return (
       <article
         key={prod.id}
-        className="rounded-2xl bg-white border border-slate-200/90 overflow-hidden flex flex-col hover:shadow-md transition-all"
+        className={`overflow-hidden flex flex-col hover:shadow-md transition-all ${cardCls}`}
       >
-        <div className="relative aspect-square bg-[#f8fafc] overflow-hidden">
+        <div className="relative aspect-square overflow-hidden" style={{ backgroundColor: secondaryBg }}>
           {prod.imageUrl ? (
             <img
               src={prod.imageUrl}
@@ -689,18 +689,21 @@ export function StorefrontDetailView({
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center bg-[#f8fafc] text-slate-300">
+            <div className="w-full h-full flex items-center justify-center text-slate-300">
               <ShoppingBag className="w-10 h-10" />
             </div>
           )}
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0b1526]/85 text-white text-[10px] font-bold">
+          <span
+            className={`absolute top-3 left-3 px-2.5 py-1 text-white text-[10px] font-bold ${btnRadius}`}
+            style={{ backgroundColor: `${primaryColor}d9` }}
+          >
             {prod.category || 'Product'}
           </span>
         </div>
 
         <div className="p-4 flex-1 flex flex-col justify-between gap-3">
           <div>
-            <h3 className="font-display text-[15px] font-extrabold text-[#0b1526] leading-snug line-clamp-2">
+            <h3 className={`${fontCls} text-[15px] font-extrabold leading-snug line-clamp-2`} style={{ color: primaryColor }}>
               {prod.name}
             </h3>
             {prod.description && (
@@ -712,7 +715,7 @@ export function StorefrontDetailView({
 
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-display text-base font-extrabold tabular-nums" style={{ color: accent }}>
+              <p className={`${fontCls} text-base font-extrabold tabular-nums`} style={{ color: accent }}>
                 {formatRwf(prod.priceRwf)}
               </p>
               {outOfStock ? (
@@ -723,11 +726,12 @@ export function StorefrontDetailView({
             </div>
 
             {qtyInCart > 0 ? (
-              <div className="h-10 rounded-full border border-slate-300 bg-slate-50 px-2 flex items-center justify-between">
+              <div className={`h-10 border border-slate-300 bg-slate-50 px-2 flex items-center justify-between ${btnRadius}`}>
                 <button
                   type="button"
                   onClick={() => setCartQty(prod.id, qtyInCart - 1)}
-                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#0b1526] cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                  style={{ color: primaryColor }}
                   aria-label="Decrease quantity"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -737,7 +741,8 @@ export function StorefrontDetailView({
                   type="button"
                   onClick={() => addToCart(prod.id, prod.stockQty)}
                   disabled={qtyInCart >= prod.stockQty}
-                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#0b1526] disabled:opacity-40 cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                  style={{ color: primaryColor }}
                   aria-label="Increase quantity"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -748,7 +753,8 @@ export function StorefrontDetailView({
                 type="button"
                 disabled={outOfStock}
                 onClick={() => addToCart(prod.id, prod.stockQty)}
-                className="w-full h-10 rounded-full bg-[#0b1526] hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className={`w-full h-10 hover:opacity-90 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity ${btnRadius}`}
+                style={{ backgroundColor: primaryColor }}
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add to cart</span>
@@ -791,7 +797,7 @@ export function StorefrontDetailView({
                 )}
               </div>
               <span
-                className={`${fontCls} font-extrabold text-base truncate max-w-[180px] sm:max-w-[220px]`}
+                className={`${fontCls} font-extrabold text-base truncate max-w-[220px] sm:max-w-[320px]`}
                 style={{ color: primaryColor }}
               >
                 {siteTitle}
@@ -1601,137 +1607,274 @@ export function StorefrontDetailView({
 
       {/* PAGE: TEAM */}
       {storeTab === 'team' && (
-        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-6">
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0b1526]">
-            Our <span style={{ color: accent }}>team</span>
-          </h1>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {business.staffNames.map((name) => (
-              <div
-                key={name}
-                className="p-5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className="w-12 h-12 rounded-full text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: accent }}
-                  >
-                    {name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-display font-bold text-[#0b1526] truncate">{name}</p>
-                    <p className="text-xs text-slate-500 flex items-center gap-1">
-                      <Users className="w-3 h-3" /> Specialist
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChangeStaff(name);
-                    openBookingWithService(undefined, branchAppointments ? 'book' : 'queue');
-                  }}
-                  className="px-3.5 py-2 rounded-full text-white text-xs font-bold cursor-pointer shrink-0"
-                  style={{ backgroundColor: '#0b1526' }}
-                >
-                  Choose
-                </button>
+        <div>
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
+              <p className="text-xs text-slate-500 font-medium">
+                <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
+                  Home
+                </button>{' '}
+                / <span className="font-semibold" style={{ color: primaryColor }}>Team</span>
+              </p>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.team?.title?.trim() || (
+                  <>Meet our <span style={{ color: accent }}>team</span></>
+                )}
+              </h1>
+              <p className="text-base text-slate-600 max-w-2xl">
+                {websiteConfig.pageHeaders?.team?.subtitle?.trim() ||
+                  `Skilled professionals at ${siteTitle}. Pick your preferred stylist or barber and book directly.`}
+              </p>
+            </div>
+          </section>
+
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+            {business.staffNames.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-sm text-slate-500">
+                <Users className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                No team members published yet.
               </div>
-            ))}
-          </div>
-        </section>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {business.staffNames.map((name) => {
+                  const profile = business.staffProfiles?.find((p) => p.name === name);
+                  const roleLabel = profile?.role
+                    ? profile.role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+                    : 'Specialist';
+                  const branchLabels = profile?.branchIds?.length
+                    ? business.branches
+                        .filter((b) => profile.branchIds.includes(b.id))
+                        .map((b) => b.name)
+                        .join(' · ')
+                    : selectedBranch?.name || business.primaryDistrict;
+                  const workSamples = galleryEntries.filter(
+                    (g) => g.staffName && g.staffName.toLowerCase() === name.toLowerCase(),
+                  );
+                  return (
+                    <article
+                      key={name}
+                      className={`overflow-hidden flex flex-col justify-between transition-shadow hover:shadow-md ${cardCls}`}
+                    >
+                      <div
+                        className="relative h-28 flex items-end px-6 pb-0"
+                        style={{ backgroundColor: secondaryBg }}
+                      >
+                        {workSamples[0]?.imageUrl && (
+                          <img
+                            src={workSamples[0].imageUrl}
+                            alt={`${name}'s work`}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover opacity-35"
+                          />
+                        )}
+                        <div
+                          className="relative z-10 translate-y-6 w-16 h-16 rounded-2xl text-white font-display font-extrabold text-xl flex items-center justify-center shadow-lg border-4 border-white"
+                          style={{ backgroundColor: accent }}
+                        >
+                          {name
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() ?? '')
+                            .join('') || 'ST'}
+                        </div>
+                      </div>
+
+                      <div className="pt-9 px-6 pb-6 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <h3 className={`${fontCls} text-lg font-extrabold truncate`} style={{ color: primaryColor }}>
+                            {name}
+                          </h3>
+                          <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                            {roleLabel}
+                          </p>
+                          <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{branchLabels}</span>
+                          </p>
+                          {(profile?.serviceIds?.length || workSamples.length > 0) && (
+                            <p className="text-[11px] text-slate-400 pt-1">
+                              {[
+                                profile?.serviceIds?.length
+                                  ? `${profile.serviceIds.length} service${profile.serviceIds.length > 1 ? 's' : ''}`
+                                  : '',
+                                workSamples.length > 0
+                                  ? `${workSamples.length} gallery photo${workSamples.length > 1 ? 's' : ''}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onChangeStaff(name);
+                              openBookingWithService(undefined, branchAppointments ? 'book' : 'queue');
+                            }}
+                            className={`flex-1 py-2.5 text-white text-xs font-extrabold cursor-pointer hover:opacity-90 ${btnRadius}`}
+                            style={{ backgroundColor: primaryColor }}
+                          >
+                            Book with {name.split(/\s+/)[0]}
+                          </button>
+                          {workSamples.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => switchTab('gallery')}
+                              className={`px-3.5 py-2.5 border border-slate-200 bg-white text-xs font-bold cursor-pointer hover:border-slate-400 ${btnRadius}`}
+                              style={{ color: primaryColor }}
+                            >
+                              Work
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* PAGE: OFFERS */}
       {storeTab === 'offers' && (
-        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-6">
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0b1526]">
-            Active <span style={{ color: accent }}>offers</span>
-          </h1>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {offers.map((offer) => (
-              <div key={offer.id} className="p-6 rounded-2xl bg-white border border-slate-200 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
-                      {offer.discountLabel}
-                    </p>
-                    <h3 className="font-display text-lg font-extrabold text-[#0b1526] mt-1">
-                      {offer.title}
-                    </h3>
+        <div>
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
+              <p className="text-xs text-slate-500 font-medium">
+                <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
+                  Home
+                </button>{' '}
+                / <span className="font-semibold" style={{ color: primaryColor }}>Offers</span>
+              </p>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.offers?.title?.trim() || (
+                  <>Active <span style={{ color: accent }}>offers</span></>
+                )}
+              </h1>
+              <p className="text-base text-slate-600 max-w-2xl">
+                {websiteConfig.pageHeaders?.offers?.subtitle?.trim() ||
+                  `Exclusive promotions and seasonal packages from ${siteTitle}.`}
+              </p>
+            </div>
+          </section>
+
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {offers.map((offer) => (
+                <div key={offer.id} className={`p-6 space-y-3 ${cardCls}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
+                        {offer.discountLabel}
+                      </p>
+                      <h3 className={`${fontCls} text-xl font-extrabold mt-1`} style={{ color: primaryColor }}>
+                        {offer.title}
+                      </h3>
+                    </div>
+                    <Tag className="w-5 h-5 text-slate-300 shrink-0" />
                   </div>
-                  <Tag className="w-5 h-5 text-slate-300 shrink-0" />
+                  {offer.description && <p className="text-sm text-slate-600">{offer.description}</p>}
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                    <span className="text-xs text-slate-500">Valid until {offer.validUntil}</span>
+                    {offer.promoCode && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyPromo(offer.promoCode)}
+                        className={`px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 font-mono text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${btnRadius}`}
+                        style={{ color: primaryColor }}
+                      >
+                        {copiedPromo === offer.promoCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {offer.promoCode}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {offer.description && <p className="text-sm text-slate-600">{offer.description}</p>}
-                <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                  <span className="text-xs text-slate-500">Valid until {offer.validUntil}</span>
-                  {offer.promoCode && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyPromo(offer.promoCode)}
-                      className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 font-mono text-xs font-bold text-[#0b1526] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedPromo === offer.promoCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {offer.promoCode}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
 
       {/* PAGE: REVIEWS */}
       {storeTab === 'reviews' && (
-        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-6">
-          <div className="flex items-end justify-between gap-4">
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0b1526]">
-              Customer <span style={{ color: accent }}>reviews</span>
-            </h1>
-            {avgRating && (
-              <p className="inline-flex items-center gap-1.5 font-display text-xl font-extrabold tabular-nums">
-                <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
-                {avgRating} <span className="text-sm font-medium text-slate-500">({storeReviews.length})</span>
-              </p>
-            )}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {storeReviews.map((rev) => (
-              <article key={rev.id} className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm text-[#0b1526]">{rev.authorName}</p>
-                    <p className="text-[11px] text-slate-500">{rev.serviceName} · {rev.branchName}</p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                    {rev.rating}.0
+        <div>
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-3">
+                <p className="text-xs text-slate-500 font-medium">
+                  <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
+                    Home
+                  </button>{' '}
+                  / <span className="font-semibold" style={{ color: primaryColor }}>Reviews</span>
+                </p>
+                <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                  {websiteConfig.pageHeaders?.reviews?.title?.trim() || (
+                    <>Customer <span style={{ color: accent }}>reviews</span></>
+                  )}
+                </h1>
+                <p className="text-base text-slate-600 max-w-2xl">
+                  {websiteConfig.pageHeaders?.reviews?.subtitle?.trim() ||
+                    'Verified feedback linked to real completed visits.'}
+                </p>
+              </div>
+              {avgRating && (
+                <div className={`px-5 py-3 bg-white border border-slate-200/80 inline-flex items-center gap-2.5 self-start ${btnRadius}`}>
+                  <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+                  <span className={`${fontCls} text-2xl font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                    {avgRating}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    ({storeReviews.length} review{storeReviews.length === 1 ? '' : 's'})
                   </span>
                 </div>
-                <p className="text-sm text-slate-700 leading-relaxed">{rev.comment}</p>
-                {rev.businessReply && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
-                    <p className="font-bold text-[#0b1526] mb-0.5">{business.name} replied:</p>
-                    <p>{rev.businessReply}</p>
+              )}
+            </div>
+          </section>
+
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {storeReviews.map((rev) => (
+                <article key={rev.id} className={`p-6 space-y-3 ${cardCls}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-sm" style={{ color: primaryColor }}>{rev.authorName}</p>
+                      <p className="text-[11px] text-slate-500">{rev.serviceName} · {rev.branchName}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                      {rev.rating}.0
+                    </span>
                   </div>
-                )}
-                {user && !rev.flagged && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await flagPublicReview(rev.id, 'Reported by customer from storefront');
-                      onReviewFlagged(rev.id);
-                    }}
-                    className="text-[11px] font-semibold text-slate-400 hover:text-red-600 cursor-pointer"
-                  >
-                    Report review
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
+                  <p className="text-sm text-slate-700 leading-relaxed">{rev.comment}</p>
+                  {rev.businessReply && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
+                      <p className="font-bold mb-0.5" style={{ color: primaryColor }}>{siteTitle} replied:</p>
+                      <p>{rev.businessReply}</p>
+                    </div>
+                  )}
+                  {user && !rev.flagged && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await flagPublicReview(rev.id, 'Reported by customer from storefront');
+                        onReviewFlagged(rev.id);
+                      }}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-red-600 cursor-pointer"
+                    >
+                      Report review
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
 
       {/* PAGE: CONTACT US */}
@@ -1935,17 +2078,112 @@ export function StorefrontDetailView({
         </div>
       )}
 
-      {/* Minimal Storefront Footer */}
-      <footer className="mt-12 border-t border-slate-200 bg-white px-4 sm:px-6 py-8">
-        <div className="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>
-            © {new Date().getFullYear()} <strong className="text-[#0b1526]">{business.name}</strong>
-            {selectedBranch?.district ? ` · ${selectedBranch.district}` : ''}
-          </p>
-          <p className="inline-flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5" />
-            Powered by <strong className="text-[#0b1526]">SokoStyle</strong>
-          </p>
+      {/* Multi-Column Salon Footer */}
+      <footer className="mt-16 border-t border-slate-200 bg-white">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
+          <div className="md:col-span-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center text-white font-display font-extrabold text-xs shrink-0"
+                style={{ backgroundColor: accent }}
+              >
+                {effectiveLogo && !logoFailed ? (
+                  <img
+                    src={effectiveLogo}
+                    alt={`${siteTitle} logo`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover bg-white"
+                  />
+                ) : (
+                  siteTitle.slice(0, 2).toUpperCase()
+                )}
+              </div>
+              <span className={`${fontCls} font-extrabold text-base`} style={{ color: primaryColor }}>
+                {siteTitle}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
+              {business.description ||
+                `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent RWF pricing.`}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {business.instagramUrl && (
+                <a href={business.instagramUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                  Instagram
+                </a>
+              )}
+              {business.facebookUrl && (
+                <a href={business.facebookUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                  Facebook
+                </a>
+              )}
+              {business.tiktokUrl && (
+                <a href={business.tiktokUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                  TikTok
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="md:col-span-3 space-y-2.5">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Explore</p>
+            <div className="flex flex-col items-start gap-2">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => switchTab(item.id)}
+                  className="text-xs font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="md:col-span-5 space-y-2.5">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Visit &amp; Book</p>
+            <div className="space-y-1.5 text-xs text-slate-600">
+              <p className="inline-flex items-start gap-2">
+                <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: accent }} />
+                <span>
+                  {[selectedBranch?.name, selectedBranch?.address, selectedBranch?.district || business.primaryDistrict]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </p>
+              <p className="flex items-center gap-2">
+                <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                <span>{openStatusLabel}</span>
+              </p>
+              {contactPhone && (
+                <p className="flex items-center gap-2 font-mono">
+                  <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                  <a href={`tel:${contactPhone}`} className="hover:underline">{contactPhone}</a>
+                </p>
+              )}
+            </div>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
+                className={`px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer hover:opacity-90 ${btnRadius}`}
+                style={{ backgroundColor: accent }}
+              >
+                {branchAppointments ? 'Book an appointment' : 'Join walk-in queue'}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-slate-100 bg-slate-50/60 px-4 sm:px-6 py-4">
+          <div className="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+            <p>
+              © {new Date().getFullYear()} <strong style={{ color: primaryColor }}>{siteTitle}</strong>. All rights reserved.
+            </p>
+            <p>
+              Powered by <strong style={{ color: primaryColor }}>SokoStyle</strong>
+            </p>
+          </div>
         </div>
       </footer>
 
