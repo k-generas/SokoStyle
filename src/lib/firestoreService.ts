@@ -1081,6 +1081,8 @@ export async function updateGalleryItem(
     imageUrl: string;
     title: string;
     caption: string;
+    altText: string;
+    suggestedFilename: string;
     category: string;
     serviceId: string;
     serviceName: string;

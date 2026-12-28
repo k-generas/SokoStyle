@@ -411,6 +411,22 @@
     "/platformAuditLogs/{logId}": {
       "schema": { "$ref": "#/entities/PlatformAuditLog" },
       "description": "Append-only log of all platform administrator actions."
+    },
+    "/businesses/{businessId}/seo/{docId}": {
+      "schema": "SeoSettings",
+      "description": "Per-business Search Intelligence configuration, canonical domain, Rwanda local hierarchy, multilingual meta, and redirects."
+    },
+    "/businesses/{businessId}/seoAudits/{auditId}": {
+      "schema": "SeoAuditRun",
+      "description": "History of automated and manual SEO readiness audits per business."
+    },
+    "/businesses/{businessId}/seoChanges/{changeId}": {
+      "schema": "SeoChangeLog",
+      "description": "Versioned SEO change history supporting owner approval and rollback snapshots."
+    },
+    "/businesses/{businessId}/seoEvents/{eventId}": {
+      "schema": "SeoEvent",
+      "description": "Non-PII session-attributed organic landing and conversion events for search-to-revenue analytics."
     }
   }
 }

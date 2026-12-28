@@ -136,6 +136,8 @@ export async function syncPublicBusiness(
         imageUrl: g.imageUrl.slice(0, 180000),
         ...(g.title ? { title: g.title.slice(0, 100) } : {}),
         ...(g.caption ? { caption: g.caption.slice(0, 300) } : {}),
+        ...(g.altText ? { altText: g.altText.slice(0, 220) } : {}),
+        ...(g.suggestedFilename ? { suggestedFilename: g.suggestedFilename.slice(0, 120) } : {}),
         category: g.category.slice(0, 60),
         ...(g.serviceId ? { serviceId: g.serviceId.slice(0, 128) } : {}),
         ...(g.serviceName ? { serviceName: g.serviceName.slice(0, 100) } : {}),
@@ -242,6 +244,16 @@ export async function syncPublicBusiness(
       .map((u) => takeImage(u, 150000))
       .filter((u): u is string => Boolean(u));
 
+    let preservedSeoMeta: PublicBusinessRecord['seoMeta'] | undefined;
+    try {
+      const existingPub = await getDoc(doc(db, 'publicBusinesses', slug));
+      if (existingPub.exists()) {
+        preservedSeoMeta = (existingPub.data() as PublicBusinessRecord).seoMeta;
+      }
+    } catch {
+      preservedSeoMeta = undefined;
+    }
+
     await setDoc(doc(db, 'publicBusinesses', slug), {
       businessId: business.id,
       ownerId: business.ownerId,
@@ -277,6 +289,7 @@ export async function syncPublicBusiness(
         : {}),
       ...(business.storefrontSettings ? { storefrontSettings: business.storefrontSettings } : {}),
       ...(business.websiteConfig ? { websiteConfig: business.websiteConfig } : {}),
+      ...(preservedSeoMeta ? { seoMeta: preservedSeoMeta } : {}),
       ...(business.hostSalonName ? { hostSalonName: business.hostSalonName.slice(0, 120) } : {}),
       ...(business.hostSalonSlug ? { hostSalonSlug: business.hostSalonSlug.slice(0, 100) } : {}),
       branches: activeBranches.slice(0, 30).map((b) => {
@@ -328,6 +341,8 @@ export async function syncPublicBusiness(
           imageUrl: g.imageUrl,
           ...(g.title ? { title: g.title } : {}),
           ...(g.caption ? { caption: g.caption } : {}),
+          ...(g.altText ? { altText: g.altText } : {}),
+          ...(g.suggestedFilename ? { suggestedFilename: g.suggestedFilename } : {}),
           category: g.category,
           ...(g.serviceId ? { serviceId: g.serviceId } : {}),
           ...(g.serviceName ? { serviceName: g.serviceName } : {}),
@@ -361,6 +376,8 @@ export async function loadPublicGalleryForSlug(slug: string): Promise<PublicGall
         imageUrl: data.imageUrl,
         ...(data.title ? { title: data.title } : {}),
         ...(data.caption ? { caption: data.caption } : {}),
+        ...(data.altText ? { altText: data.altText } : {}),
+        ...(data.suggestedFilename ? { suggestedFilename: data.suggestedFilename } : {}),
         category: data.category || 'Portfolio',
         ...(data.serviceId ? { serviceId: data.serviceId } : {}),
         ...(data.serviceName ? { serviceName: data.serviceName } : {}),

@@ -300,7 +300,7 @@ service cloud.firestore {
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'galleryItems',
           'galleryCategories', 'serviceCategories', 'storefrontSettings', 'websiteConfig',
-          'hostSalonName', 'hostSalonSlug',
+          'seoMeta', 'hostSalonName', 'hostSalonSlug',
           'branches', 'services', 'products', 'staffNames', 'staffProfiles', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -333,6 +333,7 @@ service cloud.firestore {
         && (!('serviceCategories' in data) || isStringList(data.serviceCategories, 30))
         && (!('storefrontSettings' in data) || data.storefrontSettings is map)
         && (!('websiteConfig' in data) || data.websiteConfig is map)
+        && (!('seoMeta' in data) || data.seoMeta is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
         && isBoundedList(data.branches, 30)
@@ -441,7 +442,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'imageUrl', 'title', 'caption', 'category',
+          'businessId', 'imageUrl', 'title', 'caption', 'altText', 'suggestedFilename', 'category',
           'serviceId', 'serviceName', 'staffId', 'staffName',
           'branchId', 'branchName', 'status', 'featured',
           'customerConsentConfirmed', 'sortOrder', 'uploadedByUid',
@@ -451,6 +452,8 @@ service cloud.firestore {
         && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
         && isOptString(data, 'title', 100)
         && isOptString(data, 'caption', 300)
+        && isOptString(data, 'altText', 220)
+        && isOptString(data, 'suggestedFilename', 120)
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && isOptString(data, 'serviceId', 128)
         && isOptString(data, 'serviceName', 100)
@@ -471,7 +474,7 @@ service cloud.firestore {
     function isValidPublicGalleryItem(data, itemId) {
       return data.keys().hasAll(['id', 'businessId', 'ownerId', 'imageUrl', 'category', 'featured', 'sortOrder', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'businessId', 'ownerId', 'imageUrl', 'title', 'caption', 'category',
+          'id', 'businessId', 'ownerId', 'imageUrl', 'title', 'caption', 'altText', 'suggestedFilename', 'category',
           'serviceId', 'serviceName', 'staffName', 'branchId', 'branchName',
           'featured', 'sortOrder', 'publishedAt', 'updatedAt'
         ])
@@ -481,6 +484,8 @@ service cloud.firestore {
         && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
         && isOptString(data, 'title', 100)
         && isOptString(data, 'caption', 300)
+        && isOptString(data, 'altText', 220)
+        && isOptString(data, 'suggestedFilename', 120)
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && isOptString(data, 'serviceId', 128)
         && isOptString(data, 'serviceName', 100)
@@ -939,6 +944,114 @@ service cloud.firestore {
         && data.createdByUid is string && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSeoSettings(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'indexingEnabled', 'robotsAllowAll', 'defaultLang',
+          'enabledLangs', 'focusKeywords', 'redirects', 'autoSyncEnabled',
+          'searchConsoleConnected', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'canonicalDomain', 'indexingEnabled', 'robotsAllowAll',
+          'defaultLang', 'enabledLangs', 'metaTitle', 'metaDescription', 'ogImageAlt',
+          'focusKeywords', 'location', 'multilingual', 'faqItems', 'redirects',
+          'autoSyncEnabled', 'searchConsoleProperty', 'searchConsoleConnected',
+          'opportunityDecisions', 'updatedByUid', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && isOptString(data, 'canonicalDomain', 160)
+        && data.indexingEnabled is bool
+        && data.robotsAllowAll is bool
+        && data.defaultLang in ['en', 'rw', 'fr']
+        && isStringList(data.enabledLangs, 5)
+        && isOptString(data, 'metaTitle', 120)
+        && isOptString(data, 'metaDescription', 320)
+        && isOptString(data, 'ogImageAlt', 200)
+        && isStringList(data.focusKeywords, 20)
+        && (!('location' in data) || data.location is map)
+        && (!('multilingual' in data) || data.multilingual is map)
+        && (!('faqItems' in data) || isBoundedList(data.faqItems, 20))
+        && isBoundedList(data.redirects, 30)
+        && data.autoSyncEnabled is bool
+        && isOptString(data, 'searchConsoleProperty', 200)
+        && data.searchConsoleConnected is bool
+        && (!('opportunityDecisions' in data) || data.opportunityDecisions is map)
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeoAuditRun(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'runByUid', 'runByName', 'status', 'readinessPercent',
+          'criticalCount', 'warningCount', 'passedCount', 'sitemapUrlCount',
+          'brokenLinkCount', 'orphanPageCount', 'imageAltMissingCount',
+          'schemaValid', 'issues', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'runByUid', 'runByName', 'status', 'readinessPercent',
+          'criticalCount', 'warningCount', 'passedCount', 'sitemapUrlCount',
+          'brokenLinkCount', 'orphanPageCount', 'imageAltMissingCount',
+          'schemaValid', 'issues', 'errorMessage', 'createdAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.runByUid is string && data.runByUid == request.auth.uid
+        && data.runByName is string && data.runByName.size() <= 120
+        && data.status in ['completed', 'failed']
+        && data.readinessPercent is int && data.readinessPercent >= 0 && data.readinessPercent <= 100
+        && data.criticalCount is int && data.criticalCount >= 0 && data.criticalCount <= 500
+        && data.warningCount is int && data.warningCount >= 0 && data.warningCount <= 500
+        && data.passedCount is int && data.passedCount >= 0 && data.passedCount <= 500
+        && data.sitemapUrlCount is int && data.sitemapUrlCount >= 0 && data.sitemapUrlCount <= 5000
+        && data.brokenLinkCount is int && data.brokenLinkCount >= 0 && data.brokenLinkCount <= 500
+        && data.orphanPageCount is int && data.orphanPageCount >= 0 && data.orphanPageCount <= 500
+        && data.imageAltMissingCount is int && data.imageAltMissingCount >= 0 && data.imageAltMissingCount <= 500
+        && data.schemaValid is bool
+        && isBoundedList(data.issues, 40)
+        && isOptString(data, 'errorMessage', 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSeoChangeLog(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'scope', 'summary', 'affectedPage', 'previousSnapshot',
+          'newSnapshot', 'status', 'actorUid', 'actorName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'scope', 'summary', 'affectedPage', 'previousSnapshot',
+          'newSnapshot', 'status', 'actorUid', 'actorName', 'createdAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.scope in ['metadata', 'redirect', 'robots', 'image_alt', 'content_draft', 'local_seo', 'multilingual', 'rollback', 'approval', 'auto_setup']
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240
+        && data.affectedPage is string && data.affectedPage.size() <= 200
+        && data.previousSnapshot is map
+        && data.newSnapshot is map
+        && data.status in ['applied', 'pending_approval', 'rejected', 'rolled_back']
+        && data.actorUid is string && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSeoEvent(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'eventType', 'pagePath', 'referrerType', 'sessionId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'eventType', 'pagePath', 'referrerType', 'referrerHost',
+          'branchId', 'itemId', 'itemName', 'revenueRwf', 'sessionId', 'createdAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.eventType in ['landing_view', 'service_view', 'product_view', 'booking_start', 'booking_complete', 'order_complete', 'enquiry_click']
+        && data.pagePath is string && data.pagePath.size() >= 1 && data.pagePath.size() <= 200
+        && data.referrerType in ['organic_search', 'direct', 'social', 'marketplace', 'other']
+        && isOptString(data, 'referrerHost', 120)
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'itemId', 128)
+        && isOptString(data, 'itemName', 120)
+        && (!('revenueRwf' in data) || (data.revenueRwf is int && data.revenueRwf >= 0 && data.revenueRwf <= 500000000))
+        && data.sessionId is string && data.sessionId.size() >= 4 && data.sessionId.size() <= 64
+        && data.createdAt is timestamp;
     }
 
     function isValidBusinessCustomer(data, businessId) {
@@ -1839,6 +1952,60 @@ service cloud.firestore {
           && hasRoleIn(businessId, ['owner', 'business_manager']);
         allow delete: if isSignedIn() && isValidId(businessId) && isValidId(campaignId)
           && hasRoleIn(businessId, ['owner', 'business_manager']);
+      }
+
+      match /seo/{docId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(docId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create, update: if isSignedIn() && isValidId(businessId) && isValidId(docId)
+          && docId == 'settings'
+          && isValidSeoSettings(incoming(), businessId)
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
+        allow delete: if false;
+      }
+
+      match /seoAudits/{auditId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(auditId)
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(auditId)
+          && isValidSeoAuditRun(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager']);
+        allow update, delete: if false;
+      }
+
+      match /seoChanges/{changeId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(changeId)
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(changeId)
+          && isValidSeoChangeLog(incoming(), businessId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager']);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(changeId)
+          && isValidSeoChangeLog(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
+        allow delete: if false;
+      }
+
+      match /seoEvents/{eventId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(eventId)
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow create: if isValidId(businessId) && isValidId(eventId)
+          && isValidSeoEvent(incoming(), businessId)
+          && exists(businessPath(businessId))
+          && get(businessPath(businessId)).data.status == 'active'
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
       }
     }
   }

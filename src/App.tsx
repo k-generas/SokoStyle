@@ -31,6 +31,7 @@ import {
   Plus,
   Receipt,
   Scissors,
+  Search,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
@@ -107,6 +108,8 @@ import { PosSalesView } from './components/PosSalesView';
 import { InventorySuppliersView } from './components/InventorySuppliersView';
 import { FinanceReportsView } from './components/FinanceReportsView';
 import { GrowthAnalyticsView } from './components/GrowthAnalyticsView';
+import { SeoIntelligenceView } from './components/SeoIntelligenceView';
+import { applyHeadSeo } from './lib/seoHead';
 import type { StoreTab } from './components/StorefrontDetailView';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
@@ -135,6 +138,7 @@ type WorkspaceTab =
   | 'audit'
   | 'offers'
   | 'analytics'
+  | 'seo'
   | 'billing'
   | 'support';
 
@@ -293,6 +297,13 @@ const NAV_ITEMS: Array<{
     label: 'Growth & Analytics',
     group: 'FINANCE & GROWTH',
     icon: BarChart3,
+    roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
+  },
+  {
+    id: 'seo',
+    label: 'SEO Intelligence',
+    group: 'FINANCE & GROWTH',
+    icon: Search,
     roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
   },
   {
@@ -527,6 +538,70 @@ function SokoStyleWorkspace() {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  useEffect(() => {
+    const origin = typeof window !== 'undefined' && window.location.origin.startsWith('https://')
+      ? window.location.origin
+      : 'https://sokostyle.vercel.app';
+    if (!user && !guestCustomerView) {
+      if (publicPath === '/login') {
+        applyHeadSeo({
+          title: 'Sign in — SokoStyle',
+          description: 'Sign in to manage your Rwanda salon, barbershop, beauty studio, or spa on SokoStyle.',
+          canonicalUrl: `${origin}/login`,
+          robots: 'noindex, nofollow',
+          jsonLd: null,
+        });
+      } else if (publicPath === '/pricing') {
+        applyHeadSeo({
+          title: 'Pricing in RWF — SokoStyle for Rwanda Salons & Barbershops',
+          description: 'Transparent monthly pricing in RWF for barbershops, hair salons, beauty studios, nail studios, and spas in Rwanda.',
+          canonicalUrl: `${origin}/pricing`,
+          robots: 'index, follow',
+        });
+      } else if (publicPath === '/offers') {
+        applyHeadSeo({
+          title: 'Promotions & Offers — SokoStyle Rwanda',
+          description: 'Discover salon, barbershop, and beauty studio promotions across Kigali and Rwanda.',
+          canonicalUrl: `${origin}/offers`,
+          robots: 'index, follow',
+        });
+      } else if (publicPath.startsWith('/solutions/')) {
+        const label = publicPath.replace('/solutions/', '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        applyHeadSeo({
+          title: `${label} — SokoStyle`,
+          description: `How SokoStyle helps Rwanda salons, barbershops, and spas run ${label.toLowerCase()} from one workspace.`,
+          canonicalUrl: `${origin}${publicPath}`,
+          robots: 'index, follow',
+        });
+      } else if (publicPath.startsWith('/resources/')) {
+        const label = publicPath.replace('/resources/', '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        applyHeadSeo({
+          title: `${label} — SokoStyle Resources`,
+          description: `Practical guides and templates for growing beauty and grooming businesses in Rwanda.`,
+          canonicalUrl: `${origin}${publicPath}`,
+          robots: 'index, follow',
+        });
+      } else {
+        applyHeadSeo({
+          title: 'SokoStyle — Salon, Barbershop & Beauty Studio Operating System for Rwanda',
+          description: 'Run your Rwanda salon, barbershop, beauty studio, or spa in one place: live walk-in queues, bookings, RWF payments, staff roles, online shop, and SEO-ready websites.',
+          canonicalUrl: `${origin}/`,
+          robots: 'index, follow',
+        });
+      }
+      return;
+    }
+
+    if (user && (appMode === 'business' || appMode === 'admin' || appMode === 'account' || appMode === 'hub')) {
+      applyHeadSeo({
+        title: appMode === 'admin' ? 'Admin Console — SokoStyle' : 'Business Workspace — SokoStyle',
+        description: 'Private SokoStyle workspace.',
+        robots: 'noindex, nofollow',
+        jsonLd: null,
+      });
+    }
+  }, [user, guestCustomerView, publicPath, appMode]);
 
   const loadIdentityData = useCallback(
     async (activeUser: User, preferredBizId?: string | null) => {
@@ -2072,6 +2147,14 @@ function SokoStyleWorkspace() {
               bundle={bundle}
               activeRole={activeRole}
             />
+          ) : activeBusiness && tab === 'seo' ? (
+            <SeoIntelligenceView
+              user={user}
+              business={activeBusiness}
+              bundle={bundle}
+              activeRole={activeRole}
+              onRefresh={() => refreshWorkspace(activeBusiness.id)}
+            />
           ) : activeBusiness && tab === 'orders' ? (
             <OrdersView user={user} business={activeBusiness} />
           ) : activeBusiness && tab === 'gallery' ? (
@@ -2153,7 +2236,7 @@ function SokoStyleWorkspace() {
                 label: isAccountant ? 'Closing' : 'Storefront',
                 icon: isAccountant ? DoorClosed : canEditWebsite ? LayoutTemplate : ImageIcon,
                 active: isAccountant
-                  ? tab === 'closing' || tab === 'finance' || tab === 'analytics'
+                  ? tab === 'closing' || tab === 'finance' || tab === 'analytics' || tab === 'seo'
                   : tab === 'website' ||
                     tab === 'gallery' ||
                     tab === 'products' ||
@@ -2161,6 +2244,7 @@ function SokoStyleWorkspace() {
                     tab === 'orders' ||
                     tab === 'pos' ||
                     tab === 'inventory' ||
+                    tab === 'seo' ||
                     tab === 'storefront_settings',
                 onClick: () => setTab(isAccountant ? 'closing' : storefrontTarget),
               },
@@ -2267,6 +2351,13 @@ function SokoStyleWorkspace() {
                       description: 'Retention, VIPs & campaigns',
                       icon: BarChart3,
                       onClick: () => setTab('analytics'),
+                    },
+                    {
+                      id: 'qa-seo',
+                      label: 'SEO Intelligence',
+                      description: 'Google visibility & audit',
+                      icon: Search,
+                      onClick: () => setTab('seo'),
                     },
                   ]
                 : []),

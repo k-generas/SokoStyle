@@ -56,6 +56,7 @@ export type OverviewTargetTab =
   | 'branches'
   | 'offers'
   | 'analytics'
+  | 'seo'
   | 'team'
   | 'operations'
   | 'onboarding'

@@ -58,6 +58,12 @@ import {
 } from '../data/websiteDefaults';
 import { flagPublicReview } from '../lib/operationsService';
 import { useLanguage } from '../lib/i18n';
+import { applyHeadSeo, trackSeoEvent } from '../lib/seoHead';
+import {
+  buildAutoMetadata,
+  buildStructuredData,
+  getStoreCanonicalUrl,
+} from '../lib/seoEngine';
 import type {
   PaymentMethod,
   PublicBusinessProductSummary,
@@ -206,6 +212,92 @@ export function StorefrontDetailView({
     () => resolveWebsiteConfig(business.websiteConfig, business.category, business.brandColor),
     [business.websiteConfig, business.category, business.brandColor],
   );
+
+  // Apply configured redirect rules for legacy subpage paths
+  useEffect(() => {
+    const redirects = business.seoMeta?.redirects ?? [];
+    if (!redirects.length) return;
+    const currentPath = storeTab === 'home' ? '/' : `/${storeTab}`;
+    const match = redirects.find(
+      (r) => r.active && r.fromPath.replace(/\/+$/, '') === currentPath,
+    );
+    if (!match) return;
+    const target = match.toPath.replace(/^\/+/, '').replace(/\/+$/, '') || 'home';
+    const validTabs: StoreTab[] = ['home', 'services', 'products', 'gallery', 'team', 'offers', 'reviews', 'contact'];
+    if (validTabs.includes(target as StoreTab) && target !== storeTab) {
+      setStoreTab(target as StoreTab);
+      onSubpageChange?.(target as StoreTab);
+    }
+  }, [business.seoMeta?.redirects, storeTab, onSubpageChange]);
+
+  // Dynamic metadata, canonical URL, hreflang alternates & validated Schema.org JSON-LD
+  useEffect(() => {
+    const seo = business.seoMeta;
+    const isPublished = business.storefrontSettings?.published !== false;
+    const indexingAllowed = isPublished && seo?.indexingEnabled !== false;
+    const lang = seo?.defaultLang || 'en';
+    const auto = buildAutoMetadata(
+      {
+        name: business.name,
+        category: business.category,
+        description: business.description,
+        primaryDistrict: business.primaryDistrict,
+        services: business.services,
+      },
+      seo,
+      lang,
+    );
+
+    const subpageLabelMap: Record<StoreTab, string> = {
+      home: '',
+      services: 'Services & Pricing',
+      products: 'Shop Products',
+      gallery: 'Gallery',
+      team: 'Our Team',
+      offers: 'Offers',
+      reviews: 'Reviews',
+      contact: 'Contact & Hours',
+    };
+    const subLabel = subpageLabelMap[storeTab];
+    const baseTitle = seo?.title?.trim() || auto.title;
+    const finalTitle = subLabel ? `${subLabel} — ${business.name}` : baseTitle;
+    const finalDesc = seo?.description?.trim() || auto.description;
+
+    const canonicalUrl = getStoreCanonicalUrl(business.slug, storeTab, business, seo);
+    const enabledLangs = seo?.enabledLangs?.length ? seo.enabledLangs : [lang];
+    const hreflangs = enabledLangs.length > 1
+      ? [
+          ...enabledLangs.map((l) => ({
+            lang: l,
+            href: getStoreCanonicalUrl(business.slug, storeTab, business, seo, l),
+          })),
+          { lang: 'x-default', href: canonicalUrl },
+        ]
+      : [];
+
+    const jsonLd = indexingAllowed
+      ? buildStructuredData(business, { subpage: storeTab, reviews: storeReviews, seoMeta: seo })
+      : null;
+
+    applyHeadSeo({
+      title: finalTitle.slice(0, 75),
+      description: finalDesc.slice(0, 165),
+      canonicalUrl,
+      robots: indexingAllowed ? 'index, follow' : 'noindex, nofollow',
+      lang,
+      ogImage: business.coverImageUrl || business.logoUrl,
+      ogImageAlt: seo?.ogImageAlt || `${business.name} in ${business.primaryDistrict}`,
+      hreflangs,
+      jsonLd,
+    });
+  }, [business, storeTab, storeReviews]);
+
+  // Privacy-safe, non-blocking landing view attribution (zero PII)
+  useEffect(() => {
+    trackSeoEvent(business.businessId, 'landing_view', {
+      pagePath: storeTab === 'home' ? `/shops/${business.slug}` : `/shops/${business.slug}/${storeTab}`,
+    });
+  }, [business.businessId, business.slug, storeTab]);
   const accent =
     websiteConfig.accentColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.accentColor)
       ? websiteConfig.accentColor
@@ -541,6 +633,11 @@ export function StorefrontDetailView({
         subtotalRwf: res.subtotalRwf,
         summaryLines,
       });
+      trackSeoEvent(business.businessId, 'order_complete', {
+        pagePath: `/shops/${business.slug}/products`,
+        itemName: `Product order (${cartItems.length} item${cartItems.length === 1 ? '' : 's'})`,
+        revenueRwf: res.subtotalRwf,
+      });
       setCart({});
     } catch (err) {
       setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
@@ -577,6 +674,10 @@ export function StorefrontDetailView({
     ]
       .filter(Boolean)
       .join('\n');
+    trackSeoEvent(business.businessId, 'enquiry_click', {
+      pagePath: `/shops/${business.slug}/contact`,
+      itemName: 'WhatsApp enquiry',
+    });
     window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
   };
 
@@ -1282,7 +1383,8 @@ export function StorefrontDetailView({
                         >
                           <img
                             src={item.imageUrl}
-                            alt={item.title || item.category || `${siteTitle} work`}
+                            alt={item.altText || item.title || item.category || `${siteTitle} work`}
+                            loading="lazy"
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
@@ -1649,7 +1751,8 @@ export function StorefrontDetailView({
                     >
                       <img
                         src={item.imageUrl}
-                        alt={item.title || item.caption || `${siteTitle} portfolio`}
+                        alt={item.altText || item.title || item.caption || `${siteTitle} portfolio`}
+                        loading="lazy"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                       />
@@ -2744,7 +2847,7 @@ export function StorefrontDetailView({
           >
             <img
               src={filteredGallery[lightboxIdx].imageUrl}
-              alt={filteredGallery[lightboxIdx].title || `Gallery ${lightboxIdx + 1}`}
+              alt={filteredGallery[lightboxIdx].altText || filteredGallery[lightboxIdx].title || `Gallery ${lightboxIdx + 1}`}
               referrerPolicy="no-referrer"
               className="max-w-full max-h-[68vh] rounded-2xl object-contain bg-black/20"
             />

@@ -377,6 +377,8 @@ export interface GalleryItemRecord {
   imageUrl: string;
   title?: string;
   caption?: string;
+  altText?: string;
+  suggestedFilename?: string;
   category: string;
   serviceId?: string;
   serviceName?: string;
@@ -398,6 +400,8 @@ export interface PublicGalleryItemSummary {
   imageUrl: string;
   title?: string;
   caption?: string;
+  altText?: string;
+  suggestedFilename?: string;
   category: string;
   serviceId?: string;
   serviceName?: string;
@@ -704,6 +708,7 @@ export interface PublicBusinessRecord {
   serviceCategories?: string[];
   storefrontSettings?: StorefrontSettings;
   websiteConfig?: WebsiteConfig;
+  seoMeta?: PublicSeoMeta;
   hostSalonName?: string;
   hostSalonSlug?: string;
   branches: PublicBusinessBranchSummary[];
@@ -1009,4 +1014,191 @@ export interface MarketingCampaignRecord {
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
+
+// =========================================================
+// SokoStyle Search Intelligence (SEO) Types
+// =========================================================
+
+export type SeoLang = 'en' | 'rw' | 'fr';
+
+export interface RwandaLocationProfile {
+  country: 'Rwanda';
+  province?: string;
+  district: string;
+  sector?: string;
+  cell?: string;
+  village?: string;
+  neighborhood?: string;
+  landmark?: string;
+}
+
+export interface SeoFaqItem {
+  q: string;
+  a: string;
+}
+
+export interface SeoLocalizedMeta {
+  title?: string;
+  description?: string;
+}
+
+export interface SeoRedirectRule {
+  id: string;
+  fromPath: string;
+  toPath: string;
+  statusCode: 301 | 302;
+  reason?: string;
+  active: boolean;
+}
+
+export interface PublicSeoMeta {
+  title?: string;
+  description?: string;
+  canonicalDomain?: string;
+  indexingEnabled?: boolean;
+  defaultLang?: SeoLang;
+  enabledLangs?: SeoLang[];
+  location?: RwandaLocationProfile;
+  multilingual?: Partial<Record<SeoLang, SeoLocalizedMeta>>;
+  redirects?: SeoRedirectRule[];
+  faqItems?: SeoFaqItem[];
+  ogImageAlt?: string;
+}
+
+export interface SeoOpportunityDecision {
+  key: string;
+  status: 'approved' | 'rejected';
+  editedTitle?: string;
+  updatedAt: string;
+}
+
+export interface SeoSettingsRecord {
+  businessId: string;
+  canonicalDomain?: string;
+  indexingEnabled: boolean;
+  robotsAllowAll: boolean;
+  defaultLang: SeoLang;
+  enabledLangs: SeoLang[];
+  metaTitle?: string;
+  metaDescription?: string;
+  ogImageAlt?: string;
+  focusKeywords: string[];
+  location?: RwandaLocationProfile;
+  multilingual?: Partial<Record<SeoLang, SeoLocalizedMeta>>;
+  faqItems?: SeoFaqItem[];
+  redirects: SeoRedirectRule[];
+  autoSyncEnabled: boolean;
+  searchConsoleProperty?: string;
+  searchConsoleConnected: boolean;
+  opportunityDecisions?: Record<string, SeoOpportunityDecision>;
+  updatedByUid: string;
+  updatedAt?: Timestamp | null;
+}
+
+export type SeoIssueSeverity = 'critical' | 'warning' | 'info';
+export type SeoIssueCategory =
+  | 'technical'
+  | 'content'
+  | 'metadata'
+  | 'image'
+  | 'local'
+  | 'schema'
+  | 'links'
+  | 'multilingual';
+
+export interface SeoAuditIssue {
+  id: string;
+  severity: SeoIssueSeverity;
+  category: SeoIssueCategory;
+  detected: string;
+  affectedPage: string;
+  whyItMatters: string;
+  recommendation: string;
+  canAutomate: boolean;
+  requiresApproval: boolean;
+  autoFixAction?:
+    | 'generate_metadata'
+    | 'sync_location'
+    | 'suggest_gallery_alt'
+    | 'enable_indexing'
+    | 'sync_public_storefront';
+  verified: boolean;
+}
+
+export interface SeoAuditRunRecord {
+  id: string;
+  businessId: string;
+  runByUid: string;
+  runByName: string;
+  status: 'completed' | 'failed';
+  readinessPercent: number;
+  criticalCount: number;
+  warningCount: number;
+  passedCount: number;
+  sitemapUrlCount: number;
+  brokenLinkCount: number;
+  orphanPageCount: number;
+  imageAltMissingCount: number;
+  schemaValid: boolean;
+  issues: SeoAuditIssue[];
+  errorMessage?: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface SeoChangeLogRecord {
+  id: string;
+  businessId: string;
+  scope:
+    | 'metadata'
+    | 'redirect'
+    | 'robots'
+    | 'image_alt'
+    | 'content_draft'
+    | 'local_seo'
+    | 'multilingual'
+    | 'rollback'
+    | 'approval'
+    | 'auto_setup';
+  summary: string;
+  affectedPage: string;
+  previousSnapshot: Record<string, unknown>;
+  newSnapshot: Record<string, unknown>;
+  status: 'applied' | 'pending_approval' | 'rejected' | 'rolled_back';
+  actorUid: string;
+  actorName: string;
+  createdAt?: Timestamp | null;
+}
+
+export type SeoEventType =
+  | 'landing_view'
+  | 'service_view'
+  | 'product_view'
+  | 'booking_start'
+  | 'booking_complete'
+  | 'order_complete'
+  | 'enquiry_click';
+
+export type SeoReferrerType =
+  | 'organic_search'
+  | 'direct'
+  | 'social'
+  | 'marketplace'
+  | 'other';
+
+export interface SeoEventRecord {
+  id: string;
+  businessId: string;
+  eventType: SeoEventType;
+  pagePath: string;
+  referrerType: SeoReferrerType;
+  referrerHost?: string;
+  branchId?: string;
+  itemId?: string;
+  itemName?: string;
+  revenueRwf?: number;
+  sessionId: string;
+  createdAt?: Timestamp | null;
+}
+
+
 

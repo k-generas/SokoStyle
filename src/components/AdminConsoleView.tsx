@@ -47,7 +47,7 @@ interface AdminConsoleViewProps {
   onSignOut: () => void;
 }
 
-type AdminTab = 'overview' | 'businesses' | 'support' | 'reviews' | 'templates' | 'calculator' | 'audit';
+type AdminTab = 'overview' | 'businesses' | 'support' | 'reviews' | 'templates' | 'calculator' | 'seo' | 'audit';
 
 export function AdminConsoleView({
   adminUser,
@@ -73,6 +73,15 @@ export function AdminConsoleView({
   const [noteDraft, setNoteDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [seoHealth, setSeoHealth] = useState<{
+    status: string;
+    geminiConfigured: boolean;
+    gscConfigured: boolean;
+    sitemapRoute: string;
+    robotsRoute: string;
+    note?: string;
+  } | null>(null);
+  const [seoHealthError, setSeoHealthError] = useState<string | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -97,6 +106,15 @@ export function AdminConsoleView({
 
   useEffect(() => {
     void loadAll();
+    fetch('/api/seo/health')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
+        setSeoHealth(data);
+        setSeoHealthError(null);
+      })
+      .catch(() => {
+        setSeoHealthError('Live SEO server health endpoint is unreachable in this deployment (static hosting mode).');
+      });
   }, []);
 
   const filteredBiz = businesses.filter(
@@ -159,6 +177,7 @@ export function AdminConsoleView({
     reviews: 'Review Moderation',
     templates: 'Category Templates',
     calculator: 'Revenue Model',
+    seo: 'SEO Health',
     audit: 'Audit Logs',
   };
 
@@ -180,6 +199,7 @@ export function AdminConsoleView({
       items: [
         { id: 'templates', label: 'Category Templates', icon: Layers },
         { id: 'calculator', label: 'Revenue Calculator', icon: Calculator },
+        { id: 'seo', label: 'SEO Health', icon: Globe },
         { id: 'audit', label: 'Audit Logs', icon: History },
       ],
     },
@@ -870,6 +890,114 @@ export function AdminConsoleView({
                 <p className="font-display text-3xl font-extrabold text-[#19c35b] tabular-nums shrink-0">
                   {(calcStarter * 5000 + calcGrowth * 15000 + calcMulti * 35000).toLocaleString()} RWF
                 </p>
+              </div>
+            </div>
+          ) : tab === 'seo' ? (
+            <div className="space-y-6">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-extrabold text-[#0b1526]">
+                      Platform SEO Service Health
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Honest runtime checks for SokoStyle Search Intelligence. Shows no private customer data.
+                    </p>
+                  </div>
+                  <a
+                    href="/sitemap.xml"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-bold text-[#006e51] hover:underline inline-flex items-center gap-1"
+                  >
+                    Open /sitemap.xml
+                  </a>
+                </div>
+
+                {seoHealthError ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    {seoHealthError}
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Content AI Drafts
+                    </p>
+                    <p className="text-sm font-extrabold text-[#0b1526] mt-1">
+                      {seoHealth ? (seoHealth.geminiConfigured ? 'Configured' : 'Missing GEMINI_API_KEY') : 'Checking...'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Google Search Console
+                    </p>
+                    <p className="text-sm font-extrabold text-amber-700 mt-1">
+                      {seoHealth?.gscConfigured ? 'Connected' : 'Blocked — OAuth pending'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Sitemap Endpoint
+                    </p>
+                    <p className="text-sm font-extrabold text-[#006e51] mt-1">
+                      {seoHealth?.sitemapRoute || '/sitemap.xml'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Robots Endpoint
+                    </p>
+                    <p className="text-sm font-extrabold text-[#006e51] mt-1">
+                      {seoHealth?.robotsRoute || '/robots.txt'}
+                    </p>
+                  </div>
+                </div>
+                {seoHealth?.note && (
+                  <p className="text-xs text-slate-500">{seoHealth.note}</p>
+                )}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-5 border-b border-slate-200">
+                  <h3 className="font-display text-base font-extrabold text-[#0b1526]">
+                    Business Domain & Visibility Directory ({businesses.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Public status and custom domain setup across registered salons. Private customer records are never shown here.
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold">
+                      <tr>
+                        <th className="px-5 py-3">Business</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Custom Domain</th>
+                        <th className="px-5 py-3">Storefront Published</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {businesses.map((biz) => (
+                        <tr key={biz.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-3 font-bold text-[#0b1526]">{biz.name}</td>
+                          <td className="px-5 py-3 capitalize text-slate-600">{biz.status.replace('_', ' ')}</td>
+                          <td className="px-5 py-3 font-mono text-slate-700">
+                            {biz.customDomain ? biz.customDomain : 'sokostyle.vercel.app'}
+                          </td>
+                          <td className="px-5 py-3">
+                            {biz.storefrontSettings?.published === false ? (
+                              <span className="font-semibold text-amber-700">Hidden (noindex)</span>
+                            ) : (
+                              <span className="font-semibold text-[#006e51]">Public</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           ) : (

@@ -152,6 +152,150 @@ async function createApp() {
     }
   });
 
+  // ---------------------------------------------------------
+  // SokoStyle Search Intelligence Server Routes
+  // ---------------------------------------------------------
+  const resolveOrigin = (req: Request): string => {
+    if (process.env.APP_URL?.trim()) return process.env.APP_URL.trim().replace(/\/$/, '');
+    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+    const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'sokostyle.vercel.app';
+    return `${proto}://${host}`.replace(/\/$/, '');
+  };
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const origin = resolveOrigin(req);
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Allow: /shops/',
+      'Allow: /app',
+      'Allow: /pricing',
+      'Allow: /offers',
+      'Allow: /solutions/',
+      'Allow: /resources',
+      'Disallow: /admin',
+      'Disallow: /dashboard',
+      'Disallow: /business',
+      'Disallow: /account',
+      'Disallow: /login',
+      'Disallow: /api/',
+      `Sitemap: ${origin}/sitemap.xml`,
+    ].join('\n');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(body);
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const origin = resolveOrigin(req);
+    const today = new Date().toISOString().slice(0, 10);
+    const platformPaths = [
+      { path: '/', priority: '1.0' },
+      { path: '/app', priority: '0.9' },
+      { path: '/pricing', priority: '0.8' },
+      { path: '/offers', priority: '0.8' },
+      { path: '/resources', priority: '0.7' },
+      { path: '/contact', priority: '0.6' },
+      { path: '/solutions/walk-in-queue', priority: '0.8' },
+      { path: '/solutions/appointments', priority: '0.8' },
+      { path: '/solutions/staff-management', priority: '0.7' },
+      { path: '/solutions/pos-and-payments', priority: '0.7' },
+    ];
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...platformPaths.map(
+        (p) =>
+          `  <url>\n    <loc>${origin}${p.path}</loc>\n    <lastmod>${today}</lastmod>\n    <priority>${p.priority}</priority>\n  </url>`,
+      ),
+      '</urlset>',
+    ].join('\n');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(xml);
+  });
+
+  app.get('/api/seo/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      robotsRouteActive: true,
+      sitemapRouteActive: true,
+      searchConsoleOAuthConfigured: Boolean(process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_ID?.trim()),
+      notes: {
+        ssrStatus: 'SPA with dynamic runtime head tags + server robots/sitemap routes',
+        searchConsoleNote:
+          'Google Search Console API metrics require verified domain property ownership and OAuth webmasters.readonly credentials.',
+      },
+    });
+  });
+
+  app.post('/api/seo/content-draft', async (req: Request, res: Response) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'SEO Content Assistant requires GEMINI_API_KEY in server secrets.',
+      });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const contentType = typeof body?.contentType === 'string' ? body.contentType.slice(0, 40) : 'meta_tags';
+    const lang = body?.lang === 'rw' || body?.lang === 'fr' ? body.lang : 'en';
+    const businessName = typeof body?.businessName === 'string' ? body.businessName.trim().slice(0, 120) : '';
+    const category = typeof body?.category === 'string' ? body.category.trim().slice(0, 60) : 'salon';
+    const locationText = typeof body?.locationText === 'string' ? body.locationText.trim().slice(0, 160) : 'Rwanda';
+    const itemName = typeof body?.itemName === 'string' ? body.itemName.trim().slice(0, 120) : '';
+    const realFacts = typeof body?.realFacts === 'string' ? body.realFacts.trim().slice(0, 1200) : '';
+
+    if (!businessName) {
+      res.status(400).json({ error: 'Business name is required to draft grounded SEO content.' });
+      return;
+    }
+
+    const langLabel = lang === 'rw' ? 'Kinyarwanda' : lang === 'fr' ? 'French' : 'English';
+    const seoSystemPrompt = `You are a careful, factual SEO copywriter for Rwandan beauty businesses on SokoStyle.
+Strict integrity rules:
+1. Write ONLY in ${langLabel}.
+2. Use ONLY the real business facts provided. NEVER invent years of experience, certifications, awards, customer reviews, fake prices, discounts, locations, or outcomes.
+3. For gallery captions or alt text, NEVER claim to visually see a hairstyle you were not shown — rely strictly on the provided title, service name, or category.
+4. Keep text natural, helpful, concise, and free of keyword stuffing or exaggerated claims.
+5. Output ONLY the clean draft text (no preamble or markdown code fences). For meta_tags, return two lines: "Title: ..." (max 60 chars) and "Description: ..." (max 155 chars). For faqs, return 3 short Q&A pairs using "Q: ..." and "A: ...".`;
+
+    const prompt = [
+      `Content type: ${contentType}`,
+      `Language: ${langLabel}`,
+      `Business name: ${businessName}`,
+      `Category: ${category}`,
+      `Real location: ${locationText}`,
+      itemName ? `Item / subject: ${itemName}` : '',
+      realFacts ? `Verified business facts:\n${realFacts}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction: seoSystemPrompt,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const draft = interaction.output_text?.trim();
+      if (!draft) {
+        res.status(502).json({ error: 'Content assistant returned an empty draft.' });
+        return;
+      }
+      res.json({ draft, lang, contentType, requiresOwnerReview: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to draft content right now.';
+      console.error('[SEO content-draft error]', msg);
+      res.status(500).json({ error: 'Could not generate a content draft right now. Please try again.' });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

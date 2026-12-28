@@ -39,6 +39,7 @@ import {
 import { claimGuestQueueTicket } from '../lib/identityService';
 import { flagPublicReview, loadBusinessReviews, submitVerifiedReview } from '../lib/operationsService';
 import { useLanguage } from '../lib/i18n';
+import { applyHeadSeo, trackSeoEvent } from '../lib/seoHead';
 import type {
   CustomerActivityRecord,
   FavoriteBusinessRecord,
@@ -245,6 +246,19 @@ export function CustomerPortalView({
     };
   }, [selectedBiz?.businessId, selectedBranchId, bookingDate, flowMode]);
 
+  useEffect(() => {
+    if (selectedBiz) return;
+    const origin = typeof window !== 'undefined' && window.location.origin.startsWith('https://')
+      ? window.location.origin
+      : 'https://sokostyle.vercel.app';
+    applyHeadSeo({
+      title: 'Discover Salons & Barbershops in Rwanda — SokoStyle',
+      description: 'Browse verified barbershops, hair salons, beauty studios, nail studios, and spas across Kigali and Rwanda. Book online or join live queues.',
+      canonicalUrl: `${origin}/app`,
+      robots: 'index, follow',
+    });
+  }, [selectedBiz]);
+
   const openStorefront = (biz: PublicBusinessRecord) => {
     setSelectedBiz(biz);
     const activeBranch = biz.branches.find((b) => b.status === 'active') ?? biz.branches[0];
@@ -323,6 +337,13 @@ export function CustomerPortalView({
           },
           user,
         );
+        trackSeoEvent(selectedBiz.businessId, 'booking_complete', {
+          pagePath: `/shops/${selectedBiz.slug}`,
+          branchId: branch.id,
+          itemId: summary.primaryId,
+          itemName: summary.combinedName,
+          revenueRwf: summary.totalPriceRwf,
+        });
         setCreatedCode({ kind: 'queue', code: res.ticketCode, bizName: selectedBiz.name });
         setTrackCode(res.ticketCode);
       } else {
@@ -344,6 +365,13 @@ export function CustomerPortalView({
           },
           user,
         );
+        trackSeoEvent(selectedBiz.businessId, 'booking_complete', {
+          pagePath: `/shops/${selectedBiz.slug}`,
+          branchId: branch.id,
+          itemId: summary.primaryId,
+          itemName: summary.combinedName,
+          revenueRwf: summary.totalPriceRwf,
+        });
         setCreatedCode({ kind: 'book', code: res.bookingCode, bizName: selectedBiz.name });
         setTrackCode(res.bookingCode);
       }

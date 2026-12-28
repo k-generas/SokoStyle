@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /shops/
+Allow: /app
+Allow: /pricing
+Allow: /offers
+Allow: /solutions/
+Allow: /resources
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /business
+Disallow: /account
+Disallow: /login
+Disallow: /api/
+Sitemap: https://sokostyle.vercel.app/sitemap.xml
