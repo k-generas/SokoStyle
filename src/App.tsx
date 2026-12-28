@@ -12,7 +12,6 @@ import {
   Compass,
   CreditCard,
   DoorClosed,
-  ExternalLink,
   GitBranch,
   Globe,
   History,
@@ -28,7 +27,6 @@ import {
   MoreHorizontal,
   Package,
   Plus,
-  QrCode,
   Scissors,
   ShieldCheck,
   ShoppingBag,
@@ -61,11 +59,10 @@ import {
   isVerifiedPlatformAdmin,
   loadPublicBusinessByCustomDomain,
   syncPublicBusiness,
-  toBusinessSlug,
 } from './lib/platformService';
 import { resolveEffectiveConfig, validateConfiguration } from './lib/configEngine';
 import { getKigaliTodayKey, toKigaliDateKey } from './lib/dateUtils';
-import { formatRwf, getTemplateById, ROLE_META } from './data/templates';
+import { ROLE_META } from './data/templates';
 import type {
   BusinessRecord,
   BusinessRole,
@@ -101,6 +98,7 @@ import { StylistChairView } from './components/StylistChairView';
 import { MobileBottomNav, type MobileNavItem } from './components/MobileBottomNav';
 import { QuickActionsSheet, type QuickActionItem } from './components/QuickActionsSheet';
 import { SokoAssistant } from './components/SokoAssistant';
+import { OwnerOverviewView } from './components/OwnerOverviewView';
 import type { StoreTab } from './components/StorefrontDetailView';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
@@ -141,48 +139,65 @@ const EMPTY_BUNDLE: BusinessBundle = {
   reviews: [],
 };
 
+type NavGroupId =
+  | 'OVERVIEW'
+  | 'OPERATIONS'
+  | 'PEOPLE'
+  | 'SERVICES'
+  | 'STOREFRONT'
+  | 'COMMERCE'
+  | 'FINANCE & GROWTH'
+  | 'MANAGEMENT';
+
 const NAV_ITEMS: Array<{
   id: WorkspaceTab;
   label: string;
-  group: 'WORKSPACE' | 'STOREFRONT' | 'OPERATIONS' | 'MANAGEMENT';
+  group: NavGroupId;
   icon: typeof LayoutDashboard;
   roles?: BusinessRole[];
 }> = [
-  { id: 'overview', label: 'Dashboard', group: 'WORKSPACE', icon: LayoutDashboard },
+  { id: 'overview', label: 'Overview', group: 'OVERVIEW', icon: LayoutDashboard },
   {
     id: 'my_chair',
     label: 'My Chair',
-    group: 'WORKSPACE',
+    group: 'OPERATIONS',
     icon: Sparkles,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
   },
   {
     id: 'queue',
-    label: 'Live Queue',
-    group: 'WORKSPACE',
+    label: 'Walk-in Queue',
+    group: 'OPERATIONS',
     icon: Ticket,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
   },
   {
     id: 'bookings',
     label: 'Appointments',
-    group: 'WORKSPACE',
+    group: 'OPERATIONS',
     icon: CalendarClock,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
   },
   {
-    id: 'payments',
-    label: 'Payments & Ledger',
-    group: 'WORKSPACE',
-    icon: Banknote,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
-  },
-  {
     id: 'customers',
     label: 'Customers',
-    group: 'WORKSPACE',
+    group: 'PEOPLE',
     icon: UserCheck,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
+  },
+  {
+    id: 'team',
+    label: 'Staff & Team',
+    group: 'PEOPLE',
+    icon: Users,
+    roles: ['owner', 'business_manager', 'branch_manager'],
+  },
+  {
+    id: 'services',
+    label: 'Service Catalogue',
+    group: 'SERVICES',
+    icon: Scissors,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
   },
   {
     id: 'website',
@@ -199,64 +214,57 @@ const NAV_ITEMS: Array<{
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'staff'],
   },
   {
-    id: 'products',
-    label: 'Products',
-    group: 'STOREFRONT',
-    icon: ShoppingBag,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
-  },
-  {
-    id: 'orders',
-    label: 'Product Orders',
-    group: 'STOREFRONT',
-    icon: Package,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
-  },
-  {
     id: 'storefront_settings',
-    label: 'Storefront Settings',
+    label: 'Domain & Sharing',
     group: 'STOREFRONT',
     icon: Store,
     roles: ['owner', 'business_manager'],
   },
   {
+    id: 'products',
+    label: 'Products & Stock',
+    group: 'COMMERCE',
+    icon: ShoppingBag,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
+  },
+  {
+    id: 'orders',
+    label: 'Orders',
+    group: 'COMMERCE',
+    icon: Package,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
+  },
+  {
+    id: 'payments',
+    label: 'Payments & Ledger',
+    group: 'FINANCE & GROWTH',
+    icon: Banknote,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
+  },
+  {
     id: 'closing',
     label: 'Closing & Reviews',
-    group: 'OPERATIONS',
+    group: 'FINANCE & GROWTH',
     icon: DoorClosed,
     roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
   },
   {
-    id: 'services',
-    label: 'Services & Rooms',
-    group: 'OPERATIONS',
-    icon: Scissors,
-    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
-  },
-  {
-    id: 'branches',
-    label: 'Branches',
-    group: 'OPERATIONS',
-    icon: GitBranch,
-    roles: ['owner', 'business_manager', 'branch_manager'],
-  },
-  {
     id: 'offers',
-    label: 'Offers & Promos',
-    group: 'OPERATIONS',
+    label: 'Promotions',
+    group: 'FINANCE & GROWTH',
     icon: Tag,
     roles: ['owner'],
   },
   {
-    id: 'team',
-    label: 'Team & Roles',
+    id: 'branches',
+    label: 'Branches',
     group: 'MANAGEMENT',
-    icon: Users,
+    icon: GitBranch,
     roles: ['owner', 'business_manager', 'branch_manager'],
   },
   {
     id: 'operations',
-    label: 'Operations Rules',
+    label: 'Business Settings',
     group: 'MANAGEMENT',
     icon: SlidersHorizontal,
     roles: ['owner', 'business_manager'],
@@ -282,7 +290,7 @@ const NAV_ITEMS: Array<{
     icon: CreditCard,
     roles: ['owner', 'business_manager'],
   },
-  { id: 'support', label: 'Support', group: 'MANAGEMENT', icon: LifeBuoy },
+  { id: 'support', label: 'Help & Support', group: 'MANAGEMENT', icon: LifeBuoy },
 ];
 
 const VALID_STORE_SUBPAGES = new Set<StoreTab>([
@@ -1404,10 +1412,14 @@ function SokoStyleWorkspace() {
     .map((s) => s[0]?.toUpperCase() ?? '')
     .join('') || 'SS';
 
-  const navGroups: Array<'WORKSPACE' | 'STOREFRONT' | 'OPERATIONS' | 'MANAGEMENT'> = [
-    'WORKSPACE',
-    'STOREFRONT',
+  const navGroups: NavGroupId[] = [
+    'OVERVIEW',
     'OPERATIONS',
+    'PEOPLE',
+    'SERVICES',
+    'STOREFRONT',
+    'COMMERCE',
+    'FINANCE & GROWTH',
     'MANAGEMENT',
   ];
 
@@ -1858,337 +1870,15 @@ function SokoStyleWorkspace() {
             />
           ) : activeBusiness && tab === 'overview' ? (
             <div className="space-y-6">
-              {/* Studio Overview Header */}
-              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-                <div>
-                  <h1 className="font-display text-3xl sm:text-[38px] font-extrabold tracking-[-0.03em] text-[#0b1526] leading-tight">
-                    Studio Overview
-                  </h1>
-                  <div className="flex flex-wrap items-center gap-2.5 mt-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-bold text-[#006e51]">
-                      Free Plan
-                    </span>
-                    <span className="text-xs font-medium text-slate-500 capitalize">
-                      {activeBusiness.category.replace('_', ' ')} · {activeBusiness.currency} · {activeBusiness.timezone}
-                    </span>
-                  </div>
-                  <p className="text-sm text-slate-600 mt-2">
-                    Hello <strong className="text-[#0b1526]">{displayName}</strong>, live operations for <strong className="text-[#0b1526]">{activeBusiness.name}</strong>.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setTab('support')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold hover:bg-indigo-100 cursor-pointer whitespace-nowrap"
-                  >
-                    <LifeBuoy className="w-3.5 h-3.5" />
-                    Support
-                  </button>
-                  {(activeRole === 'owner' || activeRole === 'business_manager') && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setTab('storefront_settings')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#0b1526] cursor-pointer whitespace-nowrap"
-                      >
-                        <Store className="w-3.5 h-3.5" />
-                        Storefront Settings
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTab('website')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#0b1526] cursor-pointer whitespace-nowrap"
-                      >
-                        <LayoutTemplate className="w-3.5 h-3.5" />
-                        Website Editor
-                      </button>
-                    </>
-                  )}
-                  <a
-                    href={`/shops/${toBusinessSlug(activeBusiness.name, activeBusiness.id)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:border-[#006e51] hover:text-[#006e51] whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    View Live Site
-                  </a>
-                  {activeRole === 'owner' && (
-                    <button
-                      type="button"
-                      onClick={() => void handlePublishToDirectory(activeBusiness)}
-                      disabled={publishing}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#006e51] text-xs font-bold hover:bg-emerald-100 disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      {publishing ? 'Syncing...' : 'Sync Discover'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setTab('queue')}
-                    className="inline-flex items-center justify-center p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-[#0b1526] cursor-pointer"
-                    title="Live Queue & Entrance QR"
-                    aria-label="Open Live Queue & Entrance QR"
-                  >
-                    <QrCode className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('queue')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b1526] hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                    Walk-In Queue
-                  </button>
-                </div>
-              </div>
-
-              {/* Full-Width Mint Onboarding Status Strip */}
-              <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start sm:items-center gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#006e51] text-white flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-extrabold text-[#0b1526]">
-                      {activeBusiness.onboardingCompleted
-                        ? 'Studio Onboarding Complete (8/8)'
-                        : `Setup in Progress — Step ${activeBusiness.onboardingStep}/8`}
-                    </p>
-                    <p className="text-xs font-medium text-[#006e51] mt-0.5">
-                      {activeBusiness.onboardingCompleted
-                        ? `${bundle.branches.filter((b) => b.status === 'active').length} active branch(es) · ${bundle.services.filter((s) => s.status === 'active').length} active services · Config v${activeBusiness.configVersion}`
-                        : 'Finish configuring your branch rules, services, and team to activate full operations.'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {activeRole === 'owner' || activeRole === 'business_manager' ? (
-                    <button
-                      type="button"
-                      onClick={() => setTab(activeBusiness.onboardingCompleted ? 'closing' : 'onboarding')}
-                      className="px-3.5 py-2 rounded-xl bg-white border border-[#a7f3d0] text-xs font-bold text-[#0b1526] hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
-                    >
-                      {activeBusiness.onboardingCompleted ? 'Daily Closing Report' : 'Resume Onboarding'}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* 4 High-Contrast Real KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {canViewSales ? (
-                  <button
-                    type="button"
-                    onClick={() => setTab('payments')}
-                    className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#006e51]">
-                        Sales Momentum
-                      </span>
-                      <span className="text-[11px] font-bold text-[#006e51]">Ledger →</span>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex items-baseline justify-between text-xs text-slate-500">
-                        <span>Today (Kigali)</span>
-                        <span className="font-display text-lg font-extrabold text-[#0b1526] tabular-nums">
-                          {formatRwf(todaySalesRwf)}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-                        <span>Total Recorded</span>
-                        <span className="font-display text-lg font-extrabold text-[#006e51] tabular-nums">
-                          {formatRwf(totalSalesRwf)}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setTab('queue')}
-                    className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-5 text-left transition-colors cursor-pointer"
-                  >
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      My Queue Completed
-                    </span>
-                    <p className="font-display text-3xl font-extrabold text-[#0b1526] mt-3 tabular-nums">
-                      {completedQueueCount}
-                    </p>
-                    <p className="text-xs font-medium text-slate-500 mt-1">
-                      Completed service tickets
-                    </p>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setTab('queue')}
-                  className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Queue &amp; Bookings
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-[#ecfdf5] flex items-center justify-center">
-                      <Ticket className="w-4 h-4 text-[#006e51]" />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-3xl font-extrabold text-[#0b1526] tabular-nums">
-                        {waitingCount + inServiceCount}
-                      </span>
-                      <span className="text-xs font-bold text-slate-500 uppercase">Active</span>
-                    </div>
-                    <p className="text-xs font-bold text-[#006e51] mt-1 tabular-nums">
-                      {waitingCount} waiting · {inServiceCount} in chair
-                    </p>
-                    {appointmentsEnabled && (
-                      <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
-                        {activeAppointmentsCount} upcoming appointment(s)
-                      </p>
-                    )}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab('customers')}
-                  className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Customer Retention
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center">
-                      <UserCheck className="w-4 h-4 text-[#0b1526]" />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <span className="font-display text-3xl font-extrabold text-[#0b1526] tabular-nums">
-                        {bundle.customers.length}
-                      </span>
-                      {bundle.customers.length > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[11px] font-bold text-[#006e51]">
-                          {returningPct}% Returning
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1.5 tabular-nums">
-                      {repeatingCustomersCount} repeat customer account(s)
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTab(activeRole === 'owner' || activeRole === 'business_manager' ? 'team' : 'queue')}
-                  className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      Staff &amp; Setup
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center">
-                      <Users className="w-4 h-4 text-amber-700" />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-3xl font-extrabold text-[#0b1526] tabular-nums">
-                        {availableStaffCount}
-                      </span>
-                      <span className="text-xs font-bold text-slate-500">
-                        / {activeMembersList.length} available
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1.5 truncate">
-                      {getTemplateById(activeBusiness.templateId).name} · v{activeBusiness.configVersion}
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {/* Branch Operational Matrix */}
-              <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-                <div className="p-5 border-b border-neutral-200 flex items-center justify-between">
-                  <div>
-                    <h2 className="font-display text-base font-semibold text-neutral-950">
-                      Branch Operational Matrix
-                    </h2>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Effective settings resolved across platform defaults, template, business, and local branch overrides.
-                    </p>
-                  </div>
-                  {(activeRole === 'owner' || activeRole === 'business_manager') && (
-                    <button
-                      type="button"
-                      onClick={() => setTab('branches')}
-                      className="text-xs font-medium text-[#0f766e] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Manage branches
-                    </button>
-                  )}
-                </div>
-
-                {bundle.branches.length === 0 ? (
-                  <p className="p-6 text-sm text-neutral-500">No branches configured yet.</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-[#f6f7f8] border-b border-neutral-200 text-xs text-neutral-500">
-                        <tr>
-                          <th className="py-3 px-4 font-medium">Branch</th>
-                          <th className="py-3 px-4 font-medium">District</th>
-                          <th className="py-3 px-4 font-medium">Booking Mode</th>
-                          <th className="py-3 px-4 font-medium">Queue Policy</th>
-                          <th className="py-3 px-4 font-medium">Assignment</th>
-                          <th className="py-3 px-4 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {bundle.branches.map((br) => {
-                          const eff = resolveEffectiveConfig(activeBusiness, br);
-                          return (
-                            <tr key={br.id} className="border-b border-neutral-100">
-                              <td className="py-3 px-4">
-                                <p className="font-medium text-neutral-950">{br.name}</p>
-                                <p className="font-mono text-[11px] text-neutral-400">{br.code}</p>
-                              </td>
-                              <td className="py-3 px-4 text-neutral-600">{br.district}</td>
-                              <td className="py-3 px-4 text-neutral-800">
-                                {eff.effective.appointments.mode === 'disabled'
-                                  ? 'Walk-ins only'
-                                  : eff.effective.appointments.mode === 'appointments_only'
-                                    ? 'Appointments only'
-                                    : 'Walk-ins + Appointments'}
-                                <span className="block text-[11px] text-neutral-400">
-                                  via {eff.origins['appointments.mode']}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-neutral-800 capitalize">
-                                {eff.effective.queue.organization.replace('_', ' ')} · {eff.effective.queue.allocation.replace('_', ' ')}
-                              </td>
-                              <td className="py-3 px-4 text-neutral-700 capitalize">
-                                {eff.effective.queue.assignmentControl.replace('_', ' ')}
-                              </td>
-                              <td className="py-3 px-4 text-xs capitalize text-neutral-700">
-                                {br.status.replace('_', ' ')}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+              <OwnerOverviewView
+                business={activeBusiness}
+                bundle={bundle}
+                activeRole={activeRole}
+                displayName={displayName}
+                publishing={publishing}
+                onNavigate={(nextTab) => setTab(nextTab)}
+                onPublishToDirectory={(biz) => void handlePublishToDirectory(biz)}
+              />
 
               {/* Validation & Safeguards Panel */}
               {(activeRole === 'owner' || activeRole === 'business_manager') && (
@@ -2366,14 +2056,14 @@ function SokoStyleWorkspace() {
           ? [
               {
                 id: 'overview',
-                label: 'Overview',
+                label: 'Home',
                 icon: Home,
                 active: tab === 'overview',
                 onClick: () => setTab('overview'),
               },
               {
                 id: isAccountant ? 'payments' : 'queue',
-                label: isAccountant ? 'Ledger' : 'Operations',
+                label: isAccountant ? 'Ledger' : 'Activity',
                 icon: isAccountant ? Banknote : Ticket,
                 badge: isAccountant ? undefined : waitingCount,
                 active: isAccountant
