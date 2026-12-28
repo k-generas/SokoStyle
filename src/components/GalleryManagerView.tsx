@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,11 +7,14 @@ import {
   Eye,
   EyeOff,
   ImagePlus,
+  Link2,
+  Loader2,
   Lock,
   Plus,
   ShieldCheck,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -24,6 +27,7 @@ import {
   updateGalleryItem,
 } from '../lib/firestoreService';
 import { toBusinessSlug } from '../lib/platformService';
+import { compressImageFiles } from '../lib/imageUpload';
 import type {
   BranchRecord,
   BusinessRecord,
@@ -76,6 +80,10 @@ export function GalleryManagerView({
   const [newCategory, setNewCategory] = useState('');
 
   const [showAdd, setShowAdd] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [showUrlPaste, setShowUrlPaste] = useState(false);
   const [imageUrlsText, setImageUrlsText] = useState('');
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
@@ -162,14 +170,38 @@ export function GalleryManagerView({
     }
   };
 
+  const handleFilesSelected = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = Math.max(0, 12 - uploadedImages.length);
+    if (remaining === 0) {
+      setError('You can upload up to 12 photos in one batch.');
+      return;
+    }
+    setUploadingFiles(true);
+    setError(null);
+    try {
+      const { images, errors } = await compressImageFiles(files, 'gallery', remaining);
+      if (images.length > 0) {
+        setUploadedImages((prev) => [...prev, ...images].slice(0, 12));
+      }
+      if (errors.length > 0) {
+        setError(errors[0]);
+      }
+    } finally {
+      setUploadingFiles(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const urls = imageUrlsText
+    const pastedUrls = imageUrlsText
       .split(/[\n,]+/)
       .map((u) => u.trim())
       .filter((u) => u.startsWith('https://') || u.startsWith('http://'));
-    if (urls.length === 0) {
-      setError('Paste at least one valid HTTPS photo URL (one per line for batch uploads).');
+    const allImages = [...uploadedImages, ...pastedUrls].slice(0, 12);
+    if (allImages.length === 0) {
+      setError('Upload at least one photo from your phone or computer (or paste a link).');
       return;
     }
     setSaving(true);
@@ -186,10 +218,10 @@ export function GalleryManagerView({
           : desiredStatus;
 
       await Promise.all(
-        urls.slice(0, 12).map((url, idx) =>
+        allImages.map((url, idx) =>
           createGalleryItem(user, business.id, {
             imageUrl: url,
-            title: urls.length === 1 ? title : undefined,
+            title: allImages.length === 1 ? title : undefined,
             caption,
             category: category || categories[0] || 'Featured Work',
             serviceId: svc?.id,
@@ -205,7 +237,9 @@ export function GalleryManagerView({
           }),
         ),
       );
+      setUploadedImages([]);
       setImageUrlsText('');
+      setShowUrlPaste(false);
       setTitle('');
       setCaption('');
       setServiceId('');
@@ -216,7 +250,7 @@ export function GalleryManagerView({
       setDesiredStatus('private');
       setShowAdd(false);
       setNotice(
-        `Added ${Math.min(urls.length, 12)} photo(s) as "${STATUS_BADGE[resolvedStatus].label}".`,
+        `Added ${allImages.length} photo(s) as "${STATUS_BADGE[resolvedStatus].label}".`,
       );
       await refreshItems();
       await onRefresh();
@@ -376,19 +410,89 @@ export function GalleryManagerView({
             </button>
           </div>
 
-          <label className="block">
-            <span className="text-xs font-bold text-slate-700">
-              Photo URL(s) * — paste one HTTPS URL per line to add multiple photos at once
-            </span>
-            <textarea
-              rows={3}
-              required
-              value={imageUrlsText}
-              onChange={(e) => setImageUrlsText(e.target.value)}
-              placeholder={'https://example.com/braids-1.jpg\nhttps://example.com/braids-2.jpg'}
-              className="mt-1 w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl"
-            />
-          </label>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700">
+                Upload photos from your phone or computer ({uploadedImages.length}/12)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowUrlPaste((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#006e51] cursor-pointer"
+              >
+                <Link2 className="w-3 h-3" />
+                {showUrlPaste ? 'Hide link paste' : 'Or paste link'}
+              </button>
+            </div>
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                void handleFilesSelected(e.dataTransfer.files);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              className="border-2 border-dashed border-slate-300 hover:border-[#006e51] rounded-2xl p-6 text-center bg-slate-50/70 hover:bg-[#ecfdf5]/30 transition-colors cursor-pointer"
+            >
+              {uploadingFiles ? (
+                <div className="flex flex-col items-center gap-2">
+                  <Loader2 className="w-7 h-7 text-[#006e51] animate-spin" />
+                  <p className="text-xs font-bold text-[#0b1526]">Optimizing photos for fast loading…</p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2">
+                  <div className="w-11 h-11 rounded-2xl bg-[#ecfdf5] text-[#006e51] flex items-center justify-center">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-extrabold text-[#0b1526]">
+                    Tap to choose photos from gallery or computer
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Select up to 12 JPG, PNG, or WebP photos — automatically resized &amp; optimized.
+                  </p>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => void handleFilesSelected(e.target.files)}
+              />
+            </div>
+
+            {uploadedImages.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                {uploadedImages.map((src, idx) => (
+                  <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                    <img src={src} alt={`Upload ${idx + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUploadedImages((prev) => prev.filter((_, i) => i !== idx));
+                      }}
+                      aria-label="Remove photo"
+                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {showUrlPaste && (
+              <textarea
+                rows={2}
+                value={imageUrlsText}
+                onChange={(e) => setImageUrlsText(e.target.value)}
+                placeholder={'Optional: paste https:// photo links, one per line'}
+                className="w-full px-3.5 py-2.5 text-xs font-mono border border-slate-300 rounded-xl"
+              />
+            )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             <label className="block">

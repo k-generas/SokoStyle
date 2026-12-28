@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Lock, RefreshCw, Save, Check, AlertTriangle, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Lock, RefreshCw, Save, Check, AlertTriangle, Copy, ExternalLink, Plus, Trash2, Upload, Loader2, Link2 } from 'lucide-react';
 import { toBusinessSlug } from '../lib/platformService';
+import { compressImageFiles } from '../lib/imageUpload';
+import { ImagePickerField } from './ImagePickerField';
 import type { User } from 'firebase/auth';
 import {
   BUSINESS_CATEGORIES,
@@ -91,6 +93,9 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
   const [bookingPolicy, setBookingPolicy] = useState(business.bookingPolicy ?? '');
   const [galleryUrls, setGalleryUrls] = useState<string[]>(business.galleryUrls ?? []);
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [showGalleryLink, setShowGalleryLink] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const galleryFileRef = useRef<HTMLInputElement | null>(null);
   const [sfSettings, setSfSettings] = useState<StorefrontSettings>({
     ...DEFAULT_STOREFRONT_SETTINGS,
     ...(business.storefrontSettings ?? {}),
@@ -754,29 +759,24 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
                 />
               </label>
 
-              <label className="block">
-                <span className="text-xs font-medium text-neutral-700">Logo image URL (optional)</span>
-                <input
-                  type="url"
-                  maxLength={400}
+              <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                <ImagePickerField
+                  label="Salon logo"
                   value={logoUrl}
-                  onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                  onChange={setLogoUrl}
+                  preset="logo"
+                  aspect="logo"
+                  hint="Pick your logo straight from your phone or computer."
                 />
-              </label>
-
-              <label className="block md:col-span-2">
-                <span className="text-xs font-medium text-neutral-700">Cover photo URL (optional)</span>
-                <input
-                  type="url"
-                  maxLength={400}
+                <ImagePickerField
+                  label="Cover photo"
                   value={coverImageUrl}
-                  onChange={(e) => setCoverImageUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                  onChange={setCoverImageUrl}
+                  preset="cover"
+                  aspect="wide"
+                  hint="Wide banner photo shown on your salon website."
                 />
-              </label>
+              </div>
 
               <label className="block md:col-span-2">
                 <span className="text-xs font-medium text-neutral-700">Live announcement / closure notice</span>
@@ -805,37 +805,85 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
 
             {/* Gallery Photos */}
             <div className="pt-4 border-t border-neutral-200 space-y-3">
-              <div>
-                <p className="text-xs font-semibold text-neutral-900">
-                  Portfolio gallery URLs ({galleryUrls.length}/12)
-                </p>
-                <p className="text-[11px] text-neutral-500">
-                  Paste public HTTPS links to photos of your work, interior, or team.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={newGalleryUrl}
-                  onChange={(e) => setNewGalleryUrl(e.target.value)}
-                  placeholder="https://example.com/haircut.jpg"
-                  className="flex-1 px-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-neutral-900">
+                    Quick portfolio photos ({galleryUrls.length}/12)
+                  </p>
+                  <p className="text-[11px] text-neutral-500">
+                    Upload photos of your work, interior, or team straight from your phone or computer. (For categories &amp; consent tracking, use the Gallery tab.)
+                  </p>
+                </div>
                 <button
                   type="button"
-                  disabled={!newGalleryUrl.trim() || galleryUrls.length >= 12}
-                  onClick={() => {
-                    const clean = newGalleryUrl.trim();
-                    if (!clean || galleryUrls.length >= 12) return;
-                    setGalleryUrls((prev) => [...prev, clean.slice(0, 400)]);
-                    setNewGalleryUrl('');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0b1526] rounded-lg hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  onClick={() => setShowGalleryLink((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#006e51] cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
+                  <Link2 className="w-3 h-3" />
+                  {showGalleryLink ? 'Hide link' : 'Use link'}
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingGallery || galleryUrls.length >= 12}
+                  onClick={() => galleryFileRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0b1526] rounded-xl hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                >
+                  {uploadingGallery ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  {uploadingGallery ? 'Optimizing…' : 'Upload photos from device'}
+                </button>
+                <input
+                  ref={galleryFileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    const files = e.target.files;
+                    if (!files || files.length === 0) return;
+                    const remaining = Math.max(0, 12 - galleryUrls.length);
+                    if (remaining === 0) return;
+                    setUploadingGallery(true);
+                    void compressImageFiles(files, 'service', remaining)
+                      .then(({ images, errors }) => {
+                        if (images.length > 0) {
+                          setGalleryUrls((prev) => [...prev, ...images].slice(0, 12));
+                        }
+                        if (errors.length > 0) setError(errors[0]);
+                      })
+                      .finally(() => {
+                        setUploadingGallery(false);
+                        if (galleryFileRef.current) galleryFileRef.current.value = '';
+                      });
+                  }}
+                />
+              </div>
+              {showGalleryLink && (
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={newGalleryUrl}
+                    onChange={(e) => setNewGalleryUrl(e.target.value)}
+                    placeholder="Optional: paste https:// image link"
+                    className="flex-1 px-3.5 py-2 text-xs font-mono border border-neutral-300 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    disabled={!newGalleryUrl.trim() || galleryUrls.length >= 12}
+                    onClick={() => {
+                      const clean = newGalleryUrl.trim();
+                      if (!clean || galleryUrls.length >= 12) return;
+                      setGalleryUrls((prev) => [...prev, clean.slice(0, 400)]);
+                      setNewGalleryUrl('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0b1526] rounded-lg hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
+              )}
               {galleryUrls.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {galleryUrls.map((url, idx) => (

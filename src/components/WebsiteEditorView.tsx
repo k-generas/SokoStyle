@@ -31,6 +31,7 @@ import {
 } from '../data/websiteDefaults';
 import { updateBusinessIdentity } from '../lib/firestoreService';
 import { syncPublicBusiness, toBusinessSlug } from '../lib/platformService';
+import { ImagePickerField } from './ImagePickerField';
 import type {
   BranchRecord,
   BusinessRecord,
@@ -386,38 +387,33 @@ export function WebsiteEditorView({
                   className="mt-1 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl"
                 />
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="text-xs font-bold text-slate-700">Logo URL</span>
-                  <input
-                    type="url"
-                    value={logoUrl}
-                    onChange={(e) => setLogoUrl(e.target.value)}
-                    placeholder="https://.../logo.png"
-                    className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-bold text-slate-700">Favicon URL</span>
-                  <input
-                    type="url"
-                    value={draft.faviconUrl ?? ''}
-                    onChange={(e) => setDraft({ ...draft, faviconUrl: e.target.value })}
-                    placeholder="https://.../favicon.png"
-                    className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl"
-                  />
-                </label>
-              </div>
-              <label className="block">
-                <span className="text-xs font-bold text-slate-700">Hero cover image URL</span>
-                <input
-                  type="url"
-                  value={coverImageUrl}
-                  onChange={(e) => setCoverImageUrl(e.target.value)}
-                  placeholder="https://.../cover.jpg"
-                  className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl"
+              <div className="space-y-3">
+                <ImagePickerField
+                  label="Salon logo"
+                  value={logoUrl}
+                  onChange={setLogoUrl}
+                  preset="logo"
+                  aspect="logo"
+                  hint="Square logo from your phone or computer."
                 />
-              </label>
+                <ImagePickerField
+                  label="Browser tab icon (favicon)"
+                  value={draft.faviconUrl ?? ''}
+                  onChange={(next) => setDraft({ ...draft, faviconUrl: next })}
+                  preset="favicon"
+                  aspect="logo"
+                  compact
+                  hint="Optional tiny icon shown in browser tabs."
+                />
+                <ImagePickerField
+                  label="Hero cover photo"
+                  value={coverImageUrl}
+                  onChange={setCoverImageUrl}
+                  preset="cover"
+                  aspect="wide"
+                  hint="Wide banner photo of your salon or best work."
+                />
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 {(

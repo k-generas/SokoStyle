@@ -12,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   Heart,
+  Home,
   Image as ImageIcon,
   Instagram,
   MapPin,
@@ -41,7 +42,12 @@ import {
   getWeekdayKey,
   normalizeStaffKey,
 } from '../lib/dateUtils';
-import { createProductOrder, loadPublicOffersForBusiness } from '../lib/platformService';
+import {
+  createProductOrder,
+  loadPublicGalleryForSlug,
+  loadPublicOffersForBusiness,
+} from '../lib/platformService';
+import { MobileBottomNav, type MobileNavItem } from './MobileBottomNav';
 import {
   formatServicePrice,
   getButtonRadiusClass,
@@ -168,6 +174,7 @@ export function StorefrontDetailView({
   const [serviceCatFilter, setServiceCatFilter] = useState<string>('all');
   const [productCatFilter, setProductCatFilter] = useState<string>('all');
   const [galleryCatFilter, setGalleryCatFilter] = useState<string>('all');
+  const [remoteGallery, setRemoteGallery] = useState<PublicGalleryItemSummary[]>([]);
   const [offers, setOffers] = useState<PublicOfferRecord[]>([]);
   const [qrOpen, setQrOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -227,8 +234,18 @@ export function StorefrontDetailView({
   const settings = business.storefrontSettings;
   const products = useMemo(() => business.products ?? [], [business.products]);
   const galleryEntries = useMemo<PublicGalleryItemSummary[]>(() => {
-    if (business.galleryItems && business.galleryItems.length > 0) {
-      return [...business.galleryItems].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const merged = new Map<string, PublicGalleryItemSummary>();
+    for (const item of business.galleryItems ?? []) {
+      merged.set(item.id, item);
+    }
+    for (const item of remoteGallery) {
+      merged.set(item.id, item);
+    }
+    if (merged.size > 0) {
+      return Array.from(merged.values()).sort((a, b) => {
+        if (a.featured !== b.featured) return a.featured ? -1 : 1;
+        return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+      });
     }
     return (business.galleryUrls ?? []).map((url, idx) => ({
       id: `legacy_${idx}`,
@@ -237,7 +254,7 @@ export function StorefrontDetailView({
       featured: idx === 0,
       sortOrder: idx,
     }));
-  }, [business.galleryItems, business.galleryUrls]);
+  }, [business.galleryItems, business.galleryUrls, remoteGallery]);
   const showPrices = settings?.showPricesPublicly !== false;
   const showStaff = settings?.showStaffPublicly !== false && business.staffNames.length > 0;
   const showGallery = settings?.showGalleryPublicly !== false && galleryEntries.length > 0;
@@ -288,6 +305,20 @@ export function StorefrontDetailView({
       active = false;
     };
   }, [business.businessId, showOffers]);
+
+  useEffect(() => {
+    let active = true;
+    void loadPublicGalleryForSlug(business.slug)
+      .then((list) => {
+        if (active) setRemoteGallery(list);
+      })
+      .catch(() => {
+        if (active) setRemoteGallery([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [business.slug]);
 
   useEffect(() => {
     if (lightboxIdx === null || filteredGallery.length === 0) return;
@@ -766,9 +797,80 @@ export function StorefrontDetailView({
     );
   };
 
+  const salonBottomNavItems: MobileNavItem[] = useMemo(() => {
+    const middleTab: MobileNavItem = showProducts
+      ? {
+          id: 'products',
+          label: 'Shop',
+          icon: ShoppingBag,
+          badge: cartCount,
+          active: !bookingDrawerOpen && storeTab === 'products',
+          onClick: () => switchTab('products'),
+        }
+      : showGallery
+        ? {
+            id: 'gallery',
+            label: 'Gallery',
+            icon: ImageIcon,
+            active: !bookingDrawerOpen && storeTab === 'gallery',
+            onClick: () => switchTab('gallery'),
+          }
+        : showStaff
+          ? {
+              id: 'team',
+              label: 'Team',
+              icon: Users,
+              active: !bookingDrawerOpen && storeTab === 'team',
+              onClick: () => switchTab('team'),
+            }
+          : {
+              id: 'reviews',
+              label: 'Reviews',
+              icon: Star,
+              active: !bookingDrawerOpen && storeTab === 'reviews',
+              onClick: () => switchTab('reviews'),
+            };
+
+    return [
+      {
+        id: 'home',
+        label: 'Home',
+        icon: Home,
+        active: !bookingDrawerOpen && storeTab === 'home',
+        onClick: () => switchTab('home'),
+      },
+      {
+        id: 'services',
+        label: 'Services',
+        icon: Scissors,
+        active: !bookingDrawerOpen && storeTab === 'services',
+        onClick: () => switchTab('services'),
+      },
+      middleTab,
+      {
+        id: 'book',
+        label: branchAppointments ? 'Book' : 'Queue',
+        icon: branchAppointments ? CalendarClock : Ticket,
+        active: bookingDrawerOpen,
+        onClick: () => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue'),
+      },
+      {
+        id: 'contact',
+        label: 'Contact',
+        icon: Phone,
+        active: !bookingDrawerOpen && storeTab === 'contact',
+        onClick: () => switchTab('contact'),
+      },
+    ];
+  }, [showProducts, showGallery, showStaff, cartCount, bookingDrawerOpen, storeTab, branchAppointments]);
+
   return (
     <div
-      className={standalone ? 'min-h-screen pb-16 md:pb-0' : 'space-y-6'}
+      className={
+        standalone
+          ? 'min-h-screen pb-[calc(86px+env(safe-area-inset-bottom,0px))] md:pb-0'
+          : 'space-y-6 pb-[calc(80px+env(safe-area-inset-bottom,0px))] md:pb-0'
+      }
       style={{ backgroundColor: pageBg, color: primaryColor }}
     >
       {/* Dedicated Salon Website Sticky Header */}
@@ -2187,6 +2289,13 @@ export function StorefrontDetailView({
         </div>
       </footer>
 
+      {/* Native App-Style Mobile Bottom Navigation scoped to this salon */}
+      <MobileBottomNav
+        items={salonBottomNavItems}
+        accentColor={accent}
+        ariaLabel={`${business.name} mobile navigation`}
+      />
+
       {/* Floating WhatsApp Shortcut */}
       {waHref && typeof document !== 'undefined' && createPortal(
         <a
@@ -2194,7 +2303,7 @@ export function StorefrontDetailView({
           target="_blank"
           rel="noreferrer"
           aria-label={`Message ${business.name} on WhatsApp`}
-          className="fixed bottom-[calc(140px+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-[43] w-13 h-13 rounded-full text-white shadow-xl flex items-center justify-center hover:scale-105 transition-transform"
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-[43] w-13 h-13 rounded-full text-white shadow-xl flex items-center justify-center hover:scale-105 transition-transform"
           style={{ backgroundColor: accent }}
         >
           <MessageCircle className="w-6 h-6" />

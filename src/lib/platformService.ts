@@ -39,6 +39,7 @@ import type {
   ProductRecord,
   PublicBookingLookup,
   PublicBusinessRecord,
+  PublicGalleryItemSummary,
   PublicOfferRecord,
   PublicSlotLockRecord,
   PublicTicketLookup,
@@ -123,7 +124,7 @@ export async function syncPublicBusiness(
     }
 
     // Strictly enforce customer privacy: ONLY published + customerConsentConfirmed items reach publicBusinesses!
-    const publicGalleryItems = resolvedGallery
+    const consentedGallery = resolvedGallery
       .filter((g) => g.status === 'published' && g.customerConsentConfirmed === true)
       .sort((a, b) => {
         if (a.featured !== b.featured) return a.featured ? -1 : 1;
@@ -132,7 +133,7 @@ export async function syncPublicBusiness(
       .slice(0, 40)
       .map((g) => ({
         id: g.id,
-        imageUrl: g.imageUrl.slice(0, 400),
+        imageUrl: g.imageUrl.slice(0, 180000),
         ...(g.title ? { title: g.title.slice(0, 100) } : {}),
         ...(g.caption ? { caption: g.caption.slice(0, 300) } : {}),
         category: g.category.slice(0, 60),
@@ -145,6 +146,22 @@ export async function syncPublicBusiness(
         sortOrder: g.sortOrder ?? 0,
         publishedAt: g.updatedAt?.toDate?.()?.toISOString().slice(0, 10) ?? new Date().toISOString().slice(0, 10),
       }));
+
+    // Keep total embedded image data safely under Firestore's 1 MiB per-document limit.
+    let embeddedBudget = 760_000;
+    const takeImage = (raw: string | undefined, maxLen: number): string | undefined => {
+      if (!raw) return undefined;
+      const trimmed = raw.trim().slice(0, maxLen);
+      if (!trimmed) return undefined;
+      const isData = /^data:image\//i.test(trimmed);
+      if (!isData) return trimmed;
+      if (trimmed.length > embeddedBudget) return undefined;
+      embeddedBudget -= trimmed.length;
+      return trimmed;
+    };
+
+    const safeLogo = takeImage(business.logoUrl, 60000);
+    const safeCover = takeImage(business.coverImageUrl, 180000);
 
     const normalizedDomain = (business.customDomain ?? '')
       .trim()
@@ -163,6 +180,68 @@ export async function syncPublicBusiness(
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .slice(0, 80);
 
+    const safeServices = activeServices.map((s) => {
+      const img = takeImage(s.imageUrl, 180000);
+      return {
+        id: s.id,
+        name: s.name,
+        category: s.category,
+        ...(s.description ? { description: s.description.slice(0, 400) } : {}),
+        ...(img ? { imageUrl: img } : {}),
+        ...(s.additionalImageUrls && s.additionalImageUrls.length > 0
+          ? { additionalImageUrls: s.additionalImageUrls.slice(0, 8) }
+          : {}),
+        durationMinutes: s.durationMinutes,
+        priceRwf: s.priceRwf,
+        ...(s.priceMaxRwf !== undefined ? { priceMaxRwf: s.priceMaxRwf } : {}),
+        ...(s.pricingModel ? { pricingModel: s.pricingModel } : {}),
+        ...(s.options && s.options.length > 0 ? { options: s.options.slice(0, 30) } : {}),
+        ...(s.preparationNote ? { preparationNote: s.preparationNote.slice(0, 300) } : {}),
+        ...(s.bookingPolicyNote ? { bookingPolicyNote: s.bookingPolicyNote.slice(0, 300) } : {}),
+        ...(s.availableBranchIds && s.availableBranchIds.length > 0
+          ? { availableBranchIds: s.availableBranchIds.slice(0, 30) }
+          : {}),
+        ...(s.availableStaffIds && s.availableStaffIds.length > 0
+          ? { availableStaffIds: s.availableStaffIds.slice(0, 50) }
+          : {}),
+        ...(s.sortOrder !== undefined ? { sortOrder: s.sortOrder } : {}),
+        ...(s.isPackage ? { isPackage: true } : {}),
+        ...(s.includedServiceNames && s.includedServiceNames.length > 0
+          ? { includedServiceNames: s.includedServiceNames.slice(0, 20) }
+          : {}),
+      };
+    });
+
+    const safeProducts = resolvedProducts
+      .filter((p) => p.status === 'active')
+      .slice(0, 80)
+      .map((p) => {
+        const img = takeImage(p.imageUrl, 180000);
+        return {
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          ...(p.description ? { description: p.description.slice(0, 300) } : {}),
+          ...(img ? { imageUrl: img } : {}),
+          priceRwf: p.priceRwf,
+          stockQty: p.stockQty,
+        };
+      });
+
+    // Keep lightweight inline gallery previews for cards; full gallery lives in publicBusinesses/{slug}/gallery.
+    const inlineGalleryItems = consentedGallery
+      .slice(0, 8)
+      .map((g) => {
+        const img = takeImage(g.imageUrl, 180000);
+        return img ? { ...g, imageUrl: img } : null;
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+
+    const safeGalleryUrls = (business.galleryUrls ?? [])
+      .slice(0, 12)
+      .map((u) => takeImage(u, 150000))
+      .filter((u): u is string => Boolean(u));
+
     await setDoc(doc(db, 'publicBusinesses', slug), {
       businessId: business.id,
       ownerId: business.ownerId,
@@ -179,8 +258,8 @@ export async function syncPublicBusiness(
       ...(business.whatsappPhone ? { whatsappPhone: business.whatsappPhone.slice(0, 40) } : {}),
       ...(business.email ? { email: business.email.slice(0, 160) } : {}),
       ...(business.website ? { website: business.website.slice(0, 200) } : {}),
-      ...(business.logoUrl ? { logoUrl: business.logoUrl.slice(0, 400) } : {}),
-      ...(business.coverImageUrl ? { coverImageUrl: business.coverImageUrl.slice(0, 400) } : {}),
+      ...(safeLogo ? { logoUrl: safeLogo } : {}),
+      ...(safeCover ? { coverImageUrl: safeCover } : {}),
       ...(business.brandColor ? { brandColor: business.brandColor.slice(0, 16) } : {}),
       ...(normalizedDomain ? { customDomain: normalizedDomain } : {}),
       ...(business.instagramUrl ? { instagramUrl: business.instagramUrl.slice(0, 200) } : {}),
@@ -188,10 +267,8 @@ export async function syncPublicBusiness(
       ...(business.tiktokUrl ? { tiktokUrl: business.tiktokUrl.slice(0, 200) } : {}),
       ...(business.announcement ? { announcement: business.announcement.slice(0, 280) } : {}),
       ...(business.bookingPolicy ? { bookingPolicy: business.bookingPolicy.slice(0, 500) } : {}),
-      ...(business.galleryUrls && business.galleryUrls.length > 0
-        ? { galleryUrls: business.galleryUrls.slice(0, 12).map((u) => u.slice(0, 400)) }
-        : {}),
-      galleryItems: publicGalleryItems,
+      ...(safeGalleryUrls.length > 0 ? { galleryUrls: safeGalleryUrls } : {}),
+      galleryItems: inlineGalleryItems,
       ...(business.galleryCategories && business.galleryCategories.length > 0
         ? { galleryCategories: business.galleryCategories.slice(0, 30) }
         : {}),
@@ -218,46 +295,8 @@ export async function syncPublicBusiness(
           hours: b.hours,
         };
       }),
-      services: activeServices.map((s) => ({
-        id: s.id,
-        name: s.name,
-        category: s.category,
-        ...(s.description ? { description: s.description.slice(0, 400) } : {}),
-        ...(s.imageUrl ? { imageUrl: s.imageUrl.slice(0, 400) } : {}),
-        ...(s.additionalImageUrls && s.additionalImageUrls.length > 0
-          ? { additionalImageUrls: s.additionalImageUrls.slice(0, 8) }
-          : {}),
-        durationMinutes: s.durationMinutes,
-        priceRwf: s.priceRwf,
-        ...(s.priceMaxRwf !== undefined ? { priceMaxRwf: s.priceMaxRwf } : {}),
-        ...(s.pricingModel ? { pricingModel: s.pricingModel } : {}),
-        ...(s.options && s.options.length > 0 ? { options: s.options.slice(0, 30) } : {}),
-        ...(s.preparationNote ? { preparationNote: s.preparationNote.slice(0, 300) } : {}),
-        ...(s.bookingPolicyNote ? { bookingPolicyNote: s.bookingPolicyNote.slice(0, 300) } : {}),
-        ...(s.availableBranchIds && s.availableBranchIds.length > 0
-          ? { availableBranchIds: s.availableBranchIds.slice(0, 30) }
-          : {}),
-        ...(s.availableStaffIds && s.availableStaffIds.length > 0
-          ? { availableStaffIds: s.availableStaffIds.slice(0, 50) }
-          : {}),
-        ...(s.sortOrder !== undefined ? { sortOrder: s.sortOrder } : {}),
-        ...(s.isPackage ? { isPackage: true } : {}),
-        ...(s.includedServiceNames && s.includedServiceNames.length > 0
-          ? { includedServiceNames: s.includedServiceNames.slice(0, 20) }
-          : {}),
-      })),
-      products: resolvedProducts
-        .filter((p) => p.status === 'active')
-        .slice(0, 80)
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: p.category,
-          ...(p.description ? { description: p.description.slice(0, 300) } : {}),
-          ...(p.imageUrl ? { imageUrl: p.imageUrl.slice(0, 400) } : {}),
-          priceRwf: p.priceRwf,
-          stockQty: p.stockQty,
-        })),
+      services: safeServices,
+      products: safeProducts,
       staffNames: activeStaff.map((m) => m.name),
       staffProfiles: activeStaff.map((m) => ({
         id: m.id,
@@ -268,9 +307,78 @@ export async function syncPublicBusiness(
       })),
       updatedAt: serverTimestamp(),
     });
+
+    // Mirror full crisp consented gallery into publicBusinesses/{slug}/gallery so
+    // salons can upload unlimited photos from phones/computers without hitting 1 MiB limits.
+    try {
+      const pubGalCol = collection(db, 'publicBusinesses', slug, 'gallery');
+      const existingPubGal = await getDocs(query(pubGalCol, limit(100)));
+      const nextIds = new Set(consentedGallery.map((g) => g.id));
+      const batch = writeBatch(db);
+      for (const oldDoc of existingPubGal.docs) {
+        if (!nextIds.has(oldDoc.id)) {
+          batch.delete(oldDoc.ref);
+        }
+      }
+      for (const g of consentedGallery) {
+        batch.set(doc(pubGalCol, g.id), {
+          id: g.id,
+          businessId: business.id,
+          ownerId: business.ownerId,
+          imageUrl: g.imageUrl,
+          ...(g.title ? { title: g.title } : {}),
+          ...(g.caption ? { caption: g.caption } : {}),
+          category: g.category,
+          ...(g.serviceId ? { serviceId: g.serviceId } : {}),
+          ...(g.serviceName ? { serviceName: g.serviceName } : {}),
+          ...(g.staffName ? { staffName: g.staffName } : {}),
+          ...(g.branchId ? { branchId: g.branchId } : {}),
+          ...(g.branchName ? { branchName: g.branchName } : {}),
+          featured: g.featured,
+          sortOrder: g.sortOrder,
+          publishedAt: g.publishedAt,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch {
+      // Non-fatal fallback: inlineGalleryItems remain available on the main public business doc.
+    }
+
     return slug;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function loadPublicGalleryForSlug(slug: string): Promise<PublicGalleryItemSummary[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'publicBusinesses', slug, 'gallery'), limit(60)));
+    const rows: PublicGalleryItemSummary[] = snap.docs.map((d) => {
+      const data = d.data() as PublicGalleryItemSummary;
+      return {
+        id: d.id,
+        imageUrl: data.imageUrl,
+        ...(data.title ? { title: data.title } : {}),
+        ...(data.caption ? { caption: data.caption } : {}),
+        category: data.category || 'Portfolio',
+        ...(data.serviceId ? { serviceId: data.serviceId } : {}),
+        ...(data.serviceName ? { serviceName: data.serviceName } : {}),
+        ...(data.staffName ? { staffName: data.staffName } : {}),
+        ...(data.branchId ? { branchId: data.branchId } : {}),
+        ...(data.branchName ? { branchName: data.branchName } : {}),
+        featured: Boolean(data.featured),
+        sortOrder: data.sortOrder ?? 0,
+        ...(data.publishedAt ? { publishedAt: data.publishedAt } : {}),
+      };
+    });
+    rows.sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    });
+    return rows;
+  } catch {
+    return [];
   }
 }
 

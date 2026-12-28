@@ -91,8 +91,24 @@ function actorName(user: User): string {
   return (user.displayName || user.email || 'Business Owner').slice(0, 120);
 }
 
+function stripLargeDataUrls(val: unknown): unknown {
+  if (typeof val === 'string') {
+    if (/^data:image\//i.test(val)) return '[uploaded image]';
+    return val.length > 500 ? `${val.slice(0, 500)}…` : val;
+  }
+  if (Array.isArray(val)) return val.map(stripLargeDataUrls);
+  if (val && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = stripLargeDataUrls(v);
+    }
+    return out;
+  }
+  return val;
+}
+
 function sanitizeAuditPayload(obj: Record<string, unknown>): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(obj)) as Record<string, unknown>;
+  return stripLargeDataUrls(JSON.parse(JSON.stringify(obj))) as Record<string, unknown>;
 }
 
 export async function ensureUserProfile(user: User): Promise<void> {
@@ -434,8 +450,8 @@ export async function updateBusinessIdentity(
       const val = updates[key];
       if (val === undefined) return;
       cleanPayload[key] = typeof val === 'string' ? val.trim() : val;
-      prevValues[key] = business[key] ?? '';
-      newValues[key] = cleanPayload[key];
+      prevValues[key] = stripLargeDataUrls(business[key] ?? '');
+      newValues[key] = stripLargeDataUrls(cleanPayload[key]);
     });
 
     const batch = writeBatch(db);
@@ -767,7 +783,7 @@ export async function createService(
       name: input.name.trim().slice(0, 100),
       category: input.category.trim().slice(0, 60) || 'General',
       description: (input.description ?? '').trim().slice(0, 400),
-      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 400) } : {}),
+      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 180000) } : {}),
       ...(input.additionalImageUrls && input.additionalImageUrls.length > 0
         ? { additionalImageUrls: input.additionalImageUrls.slice(0, 8).map((u) => u.trim().slice(0, 400)) }
         : {}),
@@ -914,7 +930,7 @@ export async function createProduct(
       name: input.name.trim().slice(0, 100),
       category: input.category.trim().slice(0, 60) || 'Hair care',
       description: (input.description ?? '').trim().slice(0, 300),
-      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 400) } : {}),
+      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 180000) } : {}),
       priceRwf: Math.max(0, Math.round(input.priceRwf)),
       stockQty: Math.max(0, Math.round(input.stockQty)),
       status: 'active',
@@ -1034,7 +1050,7 @@ export async function createGalleryItem(
         : input.status;
     await setDoc(doc(db, 'businesses', businessId, 'gallery', itemId), {
       businessId,
-      imageUrl: input.imageUrl.trim().slice(0, 400),
+      imageUrl: input.imageUrl.trim().slice(0, 180000),
       ...(input.title?.trim() ? { title: input.title.trim().slice(0, 100) } : {}),
       ...(input.caption?.trim() ? { caption: input.caption.trim().slice(0, 300) } : {}),
       category: input.category.trim().slice(0, 60) || 'Featured Work',

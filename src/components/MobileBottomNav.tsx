@@ -13,12 +13,16 @@ export interface MobileNavItem {
 interface MobileBottomNavProps {
   items: MobileNavItem[];
   ariaLabel?: string;
+  accentColor?: string;
 }
 
 export function MobileBottomNav({
   items,
   ariaLabel = 'Primary mobile navigation',
+  accentColor,
 }: MobileBottomNavProps) {
+  const customAccent =
+    accentColor && /^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : undefined;
   const gridColsClass =
     items.length >= 5 ? 'grid-cols-5' : items.length === 3 ? 'grid-cols-3' : 'grid-cols-4';
 
@@ -37,14 +41,26 @@ export function MobileBottomNav({
             onClick={item.onClick}
             className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 transition-colors cursor-pointer active:scale-[0.97] ${
               isActive
-                ? 'bg-[#ecfdf5] text-[#006e51] font-bold'
+                ? customAccent
+                  ? 'font-bold'
+                  : 'bg-[#ecfdf5] text-[#006e51] font-bold'
                 : 'text-slate-500 font-semibold hover:bg-slate-50 hover:text-[#0b1526]'
             }`}
+            style={
+              isActive && customAccent
+                ? { backgroundColor: `${customAccent}18`, color: customAccent }
+                : undefined
+            }
           >
             <span className="relative inline-flex items-center justify-center">
               <Icon className="w-[20px] h-[20px] stroke-[2]" />
               {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#006e51] text-white font-mono text-[9px] font-bold leading-none flex items-center justify-center tabular-nums">
+                <span
+                  className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full text-white font-mono text-[9px] font-bold leading-none flex items-center justify-center tabular-nums ${
+                    customAccent ? '' : 'bg-[#006e51]'
+                  }`}
+                  style={customAccent ? { backgroundColor: customAccent } : undefined}
+                >
                   {item.badge > 99 ? '99+' : item.badge}
                 </span>
               )}

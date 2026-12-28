@@ -258,8 +258,8 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
         && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60
         && isOptString(data, 'website', 200)
-        && isOptString(data, 'logoUrl', 400)
-        && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'logoUrl', 65000)
+        && isOptString(data, 'coverImageUrl', 185000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'instagramUrl', 200)
@@ -318,8 +318,8 @@ service cloud.firestore {
         && isOptString(data, 'whatsappPhone', 40)
         && isOptString(data, 'email', 160)
         && isOptString(data, 'website', 200)
-        && isOptString(data, 'logoUrl', 400)
-        && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'logoUrl', 65000)
+        && isOptString(data, 'coverImageUrl', 185000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'instagramUrl', 200)
@@ -391,7 +391,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && isOptString(data, 'description', 400)
-        && isOptString(data, 'imageUrl', 400)
+        && isOptString(data, 'imageUrl', 185000)
         && (!('additionalImageUrls' in data) || isStringList(data.additionalImageUrls, 8))
         && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
         && data.bufferMinutes is int && data.bufferMinutes >= 0 && data.bufferMinutes <= 120
@@ -426,7 +426,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && isOptString(data, 'description', 300)
-        && isOptString(data, 'imageUrl', 400)
+        && isOptString(data, 'imageUrl', 185000)
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
         && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000
         && data.status in ['active', 'archived']
@@ -448,7 +448,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
-        && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 400
+        && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
         && isOptString(data, 'title', 100)
         && isOptString(data, 'caption', 300)
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
@@ -465,6 +465,31 @@ service cloud.firestore {
         && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.uploadedByUid is string && data.uploadedByUid.size() <= 128
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicGalleryItem(data, itemId) {
+      return data.keys().hasAll(['id', 'businessId', 'ownerId', 'imageUrl', 'category', 'featured', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'businessId', 'ownerId', 'imageUrl', 'title', 'caption', 'category',
+          'serviceId', 'serviceName', 'staffName', 'branchId', 'branchName',
+          'featured', 'sortOrder', 'publishedAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == itemId && data.id.size() <= 128
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
+        && isOptString(data, 'title', 100)
+        && isOptString(data, 'caption', 300)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isOptString(data, 'serviceId', 128)
+        && isOptString(data, 'serviceName', 100)
+        && isOptString(data, 'staffName', 120)
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'branchName', 100)
+        && data.featured is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && isOptString(data, 'publishedAt', 32)
         && data.updatedAt is timestamp;
     }
 
@@ -907,6 +932,22 @@ service cloud.firestore {
         && (existing().ownerId == request.auth.uid || isPlatformAdmin())
         && incoming().updatedAt == request.time;
       allow delete: if false;
+
+      match /gallery/{itemId} {
+        allow get, list: if isValidId(slug);
+        allow create: if isSignedIn() && isValidId(slug) && isValidId(itemId)
+          && isValidPublicGalleryItem(incoming(), itemId)
+          && (incoming().ownerId == request.auth.uid || isPlatformAdmin())
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(slug) && isValidId(itemId)
+          && isValidPublicGalleryItem(incoming(), itemId)
+          && incoming().businessId == existing().businessId
+          && incoming().ownerId == existing().ownerId
+          && (existing().ownerId == request.auth.uid || isPlatformAdmin())
+          && incoming().updatedAt == request.time;
+        allow delete: if isSignedIn() && isValidId(slug) && isValidId(itemId)
+          && (existing().ownerId == request.auth.uid || isPlatformAdmin());
+      }
     }
 
     match /publicTickets/{ticketCode} {

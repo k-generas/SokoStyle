@@ -17,6 +17,7 @@ import {
   updateResourceStatus,
   updateService,
 } from '../lib/firestoreService';
+import { ImagePickerField } from './ImagePickerField';
 import type {
   BranchRecord,
   BusinessRecord,
@@ -150,7 +151,7 @@ export function ServicesAndResourcesView({
       await createService(user, business.id, {
         name: svcName,
         category: svcCategory,
-        ...(svcImageUrl.trim() ? { imageUrl: svcImageUrl.trim().slice(0, 400) } : {}),
+        ...(svcImageUrl.trim() ? { imageUrl: svcImageUrl.trim().slice(0, 180000) } : {}),
         durationMinutes: svcDuration,
         bufferMinutes: svcBuffer,
         priceRwf: svcPrice,
@@ -207,7 +208,7 @@ export function ServicesAndResourcesView({
         name: editName.trim().slice(0, 100),
         category: (editCategory.trim() || 'Styling').slice(0, 60),
         description: editDescription.trim().slice(0, 400),
-        imageUrl: editImageUrl.trim().slice(0, 400),
+        imageUrl: editImageUrl.trim().slice(0, 180000),
         durationMinutes: Math.max(5, Math.min(600, Math.round(editDuration))),
         bufferMinutes: Math.max(0, Math.min(120, Math.round(editBuffer))),
         priceRwf: Math.max(0, Math.round(editPrice)),
@@ -532,13 +533,14 @@ export function ServicesAndResourcesView({
               </label>
             </div>
             <div className="mt-3">
-              <input
-                type="url"
-                maxLength={400}
+              <ImagePickerField
+                label="Service photo (optional)"
                 value={svcImageUrl}
-                onChange={(e) => setSvcImageUrl(e.target.value)}
-                placeholder="Optional service photo URL (https://...) shown on your salon website"
-                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+                onChange={setSvcImageUrl}
+                preset="service"
+                aspect="wide"
+                compact
+                hint="Shown on your salon website and booking cards."
               />
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -651,17 +653,17 @@ export function ServicesAndResourcesView({
                     className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                 </label>
-                <label className="md:col-span-2 block">
-                  <span className="text-xs font-medium text-slate-700">Service photo URL (https://...)</span>
-                  <input
-                    type="url"
-                    maxLength={400}
+                <div className="md:col-span-2">
+                  <ImagePickerField
+                    label="Service photo"
                     value={editImageUrl}
-                    onChange={(e) => setEditImageUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                    onChange={setEditImageUrl}
+                    preset="service"
+                    aspect="wide"
+                    compact
+                    hint="Upload directly from your phone or computer."
                   />
-                </label>
+                </div>
                 <div className="flex flex-wrap items-center gap-3 pt-4">
                   <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
                     <span>Buffer:</span>
@@ -1097,7 +1099,7 @@ export function ServicesAndResourcesView({
                         name: prodName.trim().slice(0, 100),
                         category: (prodCategory.trim() || 'Hair care').slice(0, 60),
                         description: prodDesc.trim().slice(0, 300),
-                        imageUrl: prodImageUrl.trim().slice(0, 400),
+                        imageUrl: prodImageUrl.trim().slice(0, 180000),
                         priceRwf: Math.max(0, Math.round(prodPrice)),
                         stockQty: Math.max(0, Math.round(prodStock)),
                       });
@@ -1132,22 +1134,26 @@ export function ServicesAndResourcesView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input
-                type="text"
-                maxLength={300}
-                value={prodDesc}
-                onChange={(e) => setProdDesc(e.target.value)}
-                placeholder="Short description (size, texture, care tip...)"
-                className="px-3 py-2 text-xs border border-neutral-300 rounded-lg"
-              />
-              <input
-                type="url"
-                maxLength={400}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">Product description</span>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={prodDesc}
+                  onChange={(e) => setProdDesc(e.target.value)}
+                  placeholder="Short description (size, texture, care tip...)"
+                  className="mt-1.5 w-full px-3 py-2.5 text-xs border border-neutral-300 rounded-xl"
+                />
+              </label>
+              <ImagePickerField
+                label="Product photo"
                 value={prodImageUrl}
-                onChange={(e) => setProdImageUrl(e.target.value)}
-                placeholder="Product photo URL (https://...)"
-                className="px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+                onChange={setProdImageUrl}
+                preset="product"
+                aspect="square"
+                compact
+                hint="Pick a clear product photo from your phone or computer."
               />
             </div>
 
