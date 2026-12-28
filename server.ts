@@ -156,10 +156,16 @@ async function createApp() {
   // SokoStyle Search Intelligence Server Routes
   // ---------------------------------------------------------
   const resolveOrigin = (req: Request): string => {
-    if (process.env.APP_URL?.trim()) return process.env.APP_URL.trim().replace(/\/$/, '');
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
-    const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'sokostyle.vercel.app';
-    return `${proto}://${host}`.replace(/\/$/, '');
+    const envUrl = (process.env.VITE_SITE_URL || process.env.PUBLIC_SITE_URL || process.env.APP_URL || '').trim();
+    if (envUrl && !envUrl.includes('.run.app') && !envUrl.includes('localhost')) {
+      return envUrl.replace(/\/$/, '');
+    }
+    const host = ((req.headers['x-forwarded-host'] as string) || req.get('host') || '').trim();
+    if (host && !host.includes('.run.app') && !host.includes('localhost')) {
+      const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+      return `${proto}://${host}`.replace(/\/$/, '');
+    }
+    return 'https://sokostyle.vercel.app';
   };
 
   app.get('/robots.txt', (req: Request, res: Response) => {
@@ -167,15 +173,21 @@ async function createApp() {
     const body = [
       'User-agent: *',
       'Allow: /',
+      'Allow: /explore',
+      'Allow: /categories/',
+      'Allow: /services/',
+      'Allow: /locations',
+      'Allow: /for-businesses/',
       'Allow: /shops/',
+      'Allow: /businesses/',
       'Allow: /app',
       'Allow: /pricing',
       'Allow: /offers',
       'Allow: /solutions/',
-      'Allow: /resources',
+      'Allow: /resources/',
       'Disallow: /admin',
       'Disallow: /dashboard',
-      'Disallow: /business',
+      'Disallow: /business/',
       'Disallow: /account',
       'Disallow: /login',
       'Disallow: /api/',
@@ -191,13 +203,36 @@ async function createApp() {
     const today = new Date().toISOString().slice(0, 10);
     const platformPaths = [
       { path: '/', priority: '1.0' },
+      { path: '/explore', priority: '0.95' },
       { path: '/app', priority: '0.9' },
+      { path: '/categories', priority: '0.9' },
+      { path: '/categories/barbershops', priority: '0.9' },
+      { path: '/categories/hair-salons', priority: '0.9' },
+      { path: '/categories/beauty-salons', priority: '0.9' },
+      { path: '/categories/nail-studios', priority: '0.8' },
+      { path: '/categories/spas', priority: '0.8' },
+      { path: '/services', priority: '0.9' },
+      { path: '/locations', priority: '0.85' },
+      { path: '/for-businesses', priority: '0.95' },
+      { path: '/for-businesses/salon-management-software', priority: '0.9' },
+      { path: '/for-businesses/barbershop-management-software', priority: '0.85' },
+      { path: '/for-businesses/beauty-salon-management', priority: '0.85' },
+      { path: '/for-businesses/spa-management', priority: '0.85' },
+      { path: '/for-businesses/appointment-booking', priority: '0.85' },
+      { path: '/for-businesses/queue-management', priority: '0.85' },
+      { path: '/for-businesses/staff-management', priority: '0.85' },
+      { path: '/for-businesses/customer-management', priority: '0.85' },
+      { path: '/for-businesses/commission-management', priority: '0.85' },
+      { path: '/for-businesses/pos', priority: '0.85' },
+      { path: '/for-businesses/inventory-management', priority: '0.85' },
+      { path: '/for-businesses/online-store', priority: '0.85' },
+      { path: '/for-businesses/website-builder', priority: '0.85' },
+      { path: '/for-businesses/seo', priority: '0.85' },
+      { path: '/for-businesses/business-growth', priority: '0.85' },
       { path: '/pricing', priority: '0.8' },
-      { path: '/offers', priority: '0.8' },
-      { path: '/resources', priority: '0.7' },
-      { path: '/contact', priority: '0.6' },
-      { path: '/solutions/walk-in-queue', priority: '0.8' },
-      { path: '/solutions/appointments', priority: '0.8' },
+      { path: '/offers', priority: '0.75' },
+      { path: '/solutions/walk-in-queue', priority: '0.7' },
+      { path: '/solutions/appointments', priority: '0.7' },
       { path: '/solutions/staff-management', priority: '0.7' },
       { path: '/solutions/pos-and-payments', priority: '0.7' },
     ];

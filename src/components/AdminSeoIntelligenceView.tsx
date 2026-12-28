@@ -1,0 +1,481 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Globe,
+  MapPin,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  DISCOVERY_CATEGORIES,
+  DISCOVERY_LOCATIONS,
+  DISCOVERY_SERVICES,
+  KEYWORD_GROUP_LABELS,
+  SEO_KEYWORDS_100,
+  detectKeywordCannibalization,
+  type KeywordAudience,
+  type KeywordGroupId,
+} from '../data/seoKeywords';
+import { BUSINESS_ACQUISITION_PAGES } from '../data/businessAcquisitionPages';
+import { loadPublicBusinesses } from '../lib/platformService';
+import type { BusinessRecord, PublicBusinessRecord } from '../types/sokostyle';
+import { useEffect } from 'react';
+
+interface AdminSeoIntelligenceViewProps {
+  businesses: BusinessRecord[];
+  seoHealth: {
+    status?: string;
+    ok?: boolean;
+    geminiConfigured: boolean;
+    gscConfigured?: boolean;
+    searchConsoleOAuthConfigured?: boolean;
+    sitemapRoute?: string;
+    robotsRoute?: string;
+    note?: string;
+  } | null;
+  seoHealthError: string | null;
+}
+
+type SubTab = 'overview' | 'keywords' | 'pages' | 'local' | 'domains';
+
+export function AdminSeoIntelligenceView({
+  businesses,
+  seoHealth,
+  seoHealthError,
+}: AdminSeoIntelligenceViewProps) {
+  const [subTab, setSubTab] = useState<SubTab>('overview');
+  const [kwSearch, setKwSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState<'all' | KeywordGroupId>('all');
+  const [audienceFilter, setAudienceFilter] = useState<'all' | KeywordAudience>('all');
+  const [publicBusinesses, setPublicBusinesses] = useState<PublicBusinessRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void loadPublicBusinesses()
+      .then((list) => {
+        if (active) setPublicBusinesses(list.filter((b) => b.storefrontSettings?.published !== false));
+      })
+      .catch(() => {
+        if (active) setPublicBusinesses([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const countForLocation = (matchTerms: string[]): number => {
+    return publicBusinesses.filter((b) => {
+      const hay = [
+        b.primaryDistrict,
+        b.seoMeta?.location?.province,
+        b.seoMeta?.location?.district,
+        b.seoMeta?.location?.sector,
+        b.seoMeta?.location?.neighborhood,
+        b.seoMeta?.location?.landmark,
+        ...b.branches.map((br) => `${br.district} ${br.address}`),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return matchTerms.some((t) => hay.includes(t.toLowerCase()));
+    }).length;
+  };
+
+  const cannibalizationWarnings = useMemo(() => detectKeywordCannibalization(SEO_KEYWORDS_100), []);
+
+  const landingPages = useMemo(() => {
+    const pages: Array<{ path: string; type: string; audience: string; status: 'published' | 'data_gated' }> = [
+      { path: '/', type: 'Homepage', audience: 'Both', status: 'published' },
+      { path: '/explore', type: 'Marketplace', audience: 'Customer', status: 'published' },
+      { path: '/categories', type: 'Category Index', audience: 'Customer', status: 'published' },
+      ...DISCOVERY_CATEGORIES.map((c) => ({
+        path: `/categories/${c.slug}`,
+        type: 'Category Page',
+        audience: 'Customer',
+        status: 'published' as const,
+      })),
+      { path: '/services', type: 'Services & Prices', audience: 'Customer', status: 'published' },
+      ...DISCOVERY_SERVICES.map((s) => ({
+        path: `/services/${s.slug}`,
+        type: 'Service Discovery',
+        audience: 'Customer',
+        status: 'published' as const,
+      })),
+      { path: '/locations', type: 'Location Index', audience: 'Customer', status: 'published' },
+      ...DISCOVERY_LOCATIONS.map((l) => {
+        const hasBiz = countForLocation(l.matchTerms) > 0;
+        return {
+          path: `/locations/${l.slug}`,
+          type: 'Location Page',
+          audience: 'Customer',
+          status: hasBiz ? ('published' as const) : ('data_gated' as const),
+        };
+      }),
+      { path: '/for-businesses', type: 'Business Hub', audience: 'Business Owner', status: 'published' },
+      ...BUSINESS_ACQUISITION_PAGES.map((p) => ({
+        path: `/for-businesses/${p.slug}`,
+        type: 'Software Feature',
+        audience: 'Business Owner',
+        status: 'published' as const,
+      })),
+      { path: '/pricing', type: 'Pricing', audience: 'Business Owner', status: 'published' },
+      { path: '/offers', type: 'Promotions', audience: 'Customer', status: 'published' },
+    ];
+    return pages;
+  }, [publicBusinesses]);
+
+  const filteredKeywords = useMemo(() => {
+    return SEO_KEYWORDS_100.filter((kw) => {
+      if (groupFilter !== 'all' && kw.groupId !== groupFilter) return false;
+      if (audienceFilter !== 'all' && kw.audience !== audienceFilter) return false;
+      if (kwSearch.trim()) {
+        const q = kwSearch.trim().toLowerCase();
+        return (
+          kw.keyword.toLowerCase().includes(q) ||
+          kw.id.toLowerCase().includes(q) ||
+          kw.destinationUrl.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [kwSearch, groupFilter, audienceFilter]);
+
+  const gscReady = Boolean(seoHealth?.gscConfigured || seoHealth?.searchConsoleOAuthConfigured);
+  const publishedPagesCount = landingPages.filter((p) => p.status === 'published').length;
+  const dataGatedCount = landingPages.filter((p) => p.status === 'data_gated').length;
+
+  return (
+    <div className="space-y-6">
+      {/* Sub-navigation */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {(
+          [
+            { id: 'overview', label: 'Overview & Health' },
+            { id: 'keywords', label: '100 Keywords' },
+            { id: 'pages', label: `Landing Pages (${landingPages.length})` },
+            { id: 'local', label: 'Local Coverage' },
+            { id: 'domains', label: `Domains (${businesses.length})` },
+          ] as Array<{ id: SubTab; label: string }>
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSubTab(t.id)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+              subTab === t.id
+                ? 'bg-[#0b1526] text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:text-[#0b1526]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'overview' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mapped Keywords</p>
+              <p className="font-display text-2xl font-extrabold text-[#0b1526] mt-1">{SEO_KEYWORDS_100.length}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">60 customer · 40 business owner</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Indexable Pages</p>
+              <p className="font-display text-2xl font-extrabold text-[#006e51] mt-1">{publishedPagesCount}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{dataGatedCount} empty locations auto-noindex</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cannibalization</p>
+              <p className="font-display text-2xl font-extrabold text-[#0b1526] mt-1">{cannibalizationWarnings.length}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Primary keyword conflicts</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Search Console</p>
+              <p className={`text-sm font-extrabold mt-2 ${gscReady ? 'text-[#006e51]' : 'text-amber-700'}`}>
+                {gscReady ? 'OAuth configured' : 'Not connected'}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">No fabricated clicks/impressions</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                  Platform SEO Service Health
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Honest runtime checks for SokoStyle Search Acquisition. Contains zero private customer data.
+                </p>
+              </div>
+              <a
+                href="/sitemap.xml"
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-bold text-[#006e51] hover:underline inline-flex items-center gap-1"
+              >
+                Open /sitemap.xml <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            {seoHealthError && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                {seoHealthError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl border border-slate-200 p-4">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Content AI Drafts</p>
+                <p className="font-extrabold text-[#0b1526] mt-1">
+                  {seoHealth ? (seoHealth.geminiConfigured ? 'Configured' : 'Missing GEMINI_API_KEY') : 'Static / Unknown'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-4">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Robots &amp; Sitemap</p>
+                <p className="font-extrabold text-[#006e51] mt-1">
+                  /robots.txt · /sitemap.xml
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-4">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Hosting Strategy</p>
+                <p className="font-extrabold text-[#0b1526] mt-1">
+                  Works on sokostyle.vercel.app
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {cannibalizationWarnings.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-2">
+              <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
+                <AlertTriangle className="w-4 h-4" /> Cannibalization Alerts
+              </div>
+              {cannibalizationWarnings.map((w) => (
+                <p key={w.intentKey} className="text-xs text-amber-800">
+                  <strong>{w.keyword}</strong> → {w.competingUrls.join(' vs ')}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'keywords' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-slate-200 space-y-3">
+            <div>
+              <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                Complete 100-Keyword Intelligence Database
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Search demand, impressions, clicks, CTR, and rankings stay blank (<code className="font-mono">—</code>) until real Google Search Console data is connected.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={kwSearch}
+                  onChange={(e) => setKwSearch(e.target.value)}
+                  placeholder="Filter keyword, ID, or target URL..."
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
+              <select
+                value={audienceFilter}
+                onChange={(e) => setAudienceFilter(e.target.value as 'all' | KeywordAudience)}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold"
+              >
+                <option value="all">All Audiences</option>
+                <option value="customer">Customer</option>
+                <option value="business_owner">Business Owner</option>
+              </select>
+              <select
+                value={groupFilter}
+                onChange={(e) => setGroupFilter(e.target.value as 'all' | KeywordGroupId)}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold"
+              >
+                <option value="all">All 10 Groups</option>
+                {(Object.keys(KEYWORD_GROUP_LABELS) as KeywordGroupId[]).map((g) => (
+                  <option key={g} value={g}>{KEYWORD_GROUP_LABELS[g]}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">Keyword</th>
+                  <th className="px-4 py-3">Intent</th>
+                  <th className="px-4 py-3">Target URL</th>
+                  <th className="px-4 py-3">Tier</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">GSC Data</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredKeywords.map((kw) => (
+                  <tr key={kw.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 font-mono text-slate-500">{kw.id}</td>
+                    <td className="px-4 py-2.5 font-bold text-[#0b1526]">{kw.keyword}</td>
+                    <td className="px-4 py-2.5 capitalize text-slate-600">{kw.intent.replace(/_/g, ' ')}</td>
+                    <td className="px-4 py-2.5 font-mono text-[#006e51]">{kw.destinationUrl}</td>
+                    <td className="px-4 py-2.5 capitalize text-slate-600">{kw.tier}</td>
+                    <td className="px-4 py-2.5">
+                      {kw.pageStatus === 'published' ? (
+                        <span className="font-bold text-[#006e51]">Published</span>
+                      ) : (
+                        <span className="font-bold text-amber-700">Data-gated</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-slate-400">
+                      {kw.impressions !== null ? `${kw.clicks ?? 0}/${kw.impressions}` : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'pages' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-slate-200">
+            <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+              Public Acquisition Landing Page Inventory
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Every canonical public route pre-rendered for crawlers on Vercel and included in sitemap generation.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Route</th>
+                  <th className="px-5 py-3">Page Type</th>
+                  <th className="px-5 py-3">Audience</th>
+                  <th className="px-5 py-3">Index Policy</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {landingPages.map((p) => (
+                  <tr key={p.path} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-2.5 font-mono font-bold text-[#006e51]">
+                      <a href={p.path} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1">
+                        {p.path} <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </td>
+                    <td className="px-5 py-2.5 text-slate-700">{p.type}</td>
+                    <td className="px-5 py-2.5 text-slate-600">{p.audience}</td>
+                    <td className="px-5 py-2.5">
+                      {p.status === 'published' ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-[#006e51]">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> index, follow
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-bold text-amber-700">
+                          <ShieldCheck className="w-3.5 h-3.5" /> noindex (0 listings)
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'local' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-slate-200">
+            <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+              Rwanda Local SEO Coverage &amp; Empty Page Guard
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Locations without active registered businesses are automatically set to <code className="font-mono">noindex</code> to prevent doorway pages.
+            </p>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {DISCOVERY_LOCATIONS.map((loc) => {
+              const count = countForLocation(loc.matchTerms);
+              return (
+                <div key={loc.slug} className="px-5 py-3.5 flex items-center justify-between gap-4 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <MapPin className="w-4 h-4 text-[#006e51]" />
+                    <div>
+                      <p className="font-bold text-[#0b1526]">{loc.label}</p>
+                      <p className="text-slate-500">{loc.level} · {loc.parent}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-extrabold ${count > 0 ? 'text-[#006e51]' : 'text-amber-700'}`}>
+                      {count} business{count === 1 ? '' : 'es'}
+                    </p>
+                    <p className="text-[11px] text-slate-400">{count > 0 ? 'Indexable' : 'Auto noindex'}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'domains' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#006e51]" />
+            <div>
+              <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                Business Domain &amp; Visibility Directory ({businesses.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Shows public storefront publish state and custom domain mapping. Zero customer PII.
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Business</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Canonical Host</th>
+                  <th className="px-5 py-3">Storefront Visibility</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {businesses.map((biz) => (
+                  <tr key={biz.id} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-3 font-bold text-[#0b1526]">{biz.name}</td>
+                    <td className="px-5 py-3 capitalize text-slate-600">{biz.status.replace('_', ' ')}</td>
+                    <td className="px-5 py-3 font-mono text-slate-700">
+                      {biz.customDomain ? biz.customDomain : 'sokostyle.vercel.app'}
+                    </td>
+                    <td className="px-5 py-3">
+                      {biz.storefrontSettings?.published === false ? (
+                        <span className="font-bold text-amber-700">Hidden (noindex)</span>
+                      ) : (
+                        <span className="font-bold text-[#006e51]">Public</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

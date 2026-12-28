@@ -1,0 +1,981 @@
+# SOKOSTYLE — COMPLETE SEARCH ACQUISITION & SEO IMPLEMENTATION MASTER PROMPT
+
+## 1. MISSION
+
+Upgrade the existing SokoStyle platform into a comprehensive search acquisition system that targets all 100 identified search opportunities across two audiences:
+
+1. Customers searching for salons, barbershops, hairstylists, beauty professionals, services, prices, and appointments.
+2. Beauty and grooming business owners searching for software, business management tools, bookings, queues, customer management, POS, inventory, websites, SEO, and business growth solutions.
+
+The objective is to make SokoStyle discoverable through Google Search, Google Maps where eligible, Bing, and other search engines.
+
+Do not simply add meta tags or create a static SEO page.
+
+Build an integrated system that connects:
+- Search intent.
+- Keyword intelligence.
+- SEO landing pages.
+- Individual business storefronts.
+- Business services and pricing.
+- Geographic discovery.
+- Search engine crawling and indexing.
+- Search performance.
+- Customer conversions.
+- Business owner acquisition.
+
+The system must work with the existing SokoStyle architecture, database, authentication, dashboards, storefronts, and business modules.
+
+## 2. CRITICAL IMPLEMENTATION RULES
+
+Before modifying anything:
+
+1. Inspect the existing project architecture.
+2. Inspect the current SEO implementation.
+3. Inspect the routing structure.
+4. Inspect the business, branch, service, professional, gallery, product, and location database models.
+5. Inspect the public marketplace and individual storefront implementation.
+6. Inspect existing metadata, sitemap, robots.txt, structured data, and domain configuration.
+7. Identify existing features and reuse them.
+8. Identify missing functionality.
+9. Implement without creating duplicate systems.
+
+Do not:
+- Replace existing working features unnecessarily.
+- Create fake businesses or services.
+- Invent prices, ratings, addresses, reviews, or availability.
+- Generate empty location pages.
+- Generate thousands of duplicate keyword pages.
+- Publish fabricated customer experiences.
+- Promise first-place Google rankings.
+- Create pages that only exist to manipulate search rankings.
+- Break existing business dashboards or storefronts.
+
+All changes must be functional, connected to real data, secure, responsive, and tested.
+
+---
+
+# PART I — SEARCH INTELLIGENCE DATABASE
+
+## 3. CREATE A CENTRAL KEYWORD INTELLIGENCE SYSTEM
+
+Create a structured keyword database that stores:
+
+- Keyword ID.
+- Keyword phrase.
+- Keyword group.
+- Search intent.
+- Target audience.
+- Target location.
+- Language.
+- Target page type.
+- Destination URL.
+- Primary or secondary keyword.
+- Related keywords.
+- Search demand, when actual data is available.
+- Competition data, when actual data is available.
+- Ranking position, when actual data is available.
+- Search impressions.
+- Clicks.
+- Click-through rate.
+- Conversion events.
+- Page publication status.
+- Last audit date.
+
+Support these search intents:
+
+- Local discovery.
+- Service discovery.
+- Price research.
+- Appointment booking.
+- Business software research.
+- Problem solving.
+- Business education.
+- Product discovery.
+- Brand discovery.
+
+Create a keyword-to-page mapping system.
+
+Every keyword group must have a suitable destination page. Multiple related keywords can target one useful page.
+
+Prevent keyword cannibalization by identifying multiple pages competing for the same search intent.
+
+## 4. IMPLEMENT THE COMPLETE 100-KEYWORD TARGET DATABASE
+
+Create and configure the following keyword groups.
+
+### GROUP 1: GENERAL SALON AND BARBER DISCOVERY
+
+1. Best hair salons in Kigali
+2. Best barbershops in Kigali
+3. Beauty salons near me
+4. Barbers near me
+5. Hair salons near me
+6. Best beauty salon in Rwanda
+7. Best barber in Rwanda
+8. Hairdressers in Kigali
+9. Professional hairstylists in Kigali
+10. Affordable salons in Kigali
+
+Destination:
+- Public marketplace.
+- Hair salon category.
+- Barbershop category.
+- Relevant local discovery pages.
+
+### GROUP 2: SPECIFIC BEAUTY SERVICES
+
+11. Hair braiding in Kigali
+12. Box braids in Kigali
+13. Knotless braids in Kigali
+14. Hair extensions in Kigali
+15. Hair treatment in Kigali
+16. Hair coloring salons in Kigali
+17. Men's haircut in Kigali
+18. Skin fade barber in Kigali
+19. Beard trimming in Kigali
+20. Children's haircut in Kigali
+
+Destination:
+- Service discovery pages.
+- Relevant business storefronts.
+- Published service detail pages.
+
+### GROUP 3: NAIL, BEAUTY AND WELLNESS SERVICES
+
+21. Nail salons in Kigali
+22. Manicure and pedicure in Kigali
+23. Gel nails in Kigali
+24. Acrylic nails in Kigali
+25. Makeup artists in Kigali
+26. Professional makeup services in Kigali
+27. Eyebrow shaping in Kigali
+28. Eyelash extensions in Kigali
+29. Facial treatment in Kigali
+30. Massage and spa services in Kigali
+
+Destination:
+- Nail category.
+- Beauty category.
+- Spa and wellness category.
+- Service discovery pages.
+
+### GROUP 4: PRICE-RELATED SEARCHES
+
+31. Affordable haircut in Kigali
+32. Hair braiding prices in Kigali
+33. How much does box braiding cost in Kigali?
+34. Barber prices in Kigali
+35. Men's haircut prices in Rwanda
+36. Nail prices in Kigali
+37. Manicure prices in Kigali
+38. Affordable beauty salons in Kigali
+39. Salon services and prices in Kigali
+40. Best affordable spa in Kigali
+
+Destination:
+- Service pricing pages.
+- Real business service listings.
+- Relevant price comparison and educational pages.
+
+Display actual business prices, currency, pricing conditions, and whether prices are fixed, starting-from, or quotation-based.
+
+Never manufacture an average price.
+
+### GROUP 5: BOOKING AND CONVENIENCE SEARCHES
+
+41. Book a haircut online in Kigali
+42. Book a salon appointment in Kigali
+43. Book a barber online
+44. Salon appointments near me
+45. Hair salon open today in Kigali
+46. Barbershop open now near me
+47. Salon that accepts walk-ins in Kigali
+48. Book a nail appointment online
+49. Find a hairstylist available today
+50. Salon with online booking in Kigali
+
+Destination:
+- Booking discovery pages.
+- Available business listings.
+- Individual booking pages.
+
+Use actual operating hours and availability data.
+
+Never label a business as open or available unless the relevant data supports it.
+
+### GROUP 6: LOCATION-SPECIFIC SEARCHES
+
+51. Hair salons in Nyarugenge
+52. Barbershops in Nyarugenge
+53. Hair salons in Gasabo
+54. Barbershops in Gasabo
+55. Beauty salons in Kicukiro
+56. Nail salons in Remera
+57. Barbers near Kimironko
+58. Hair braiding in Nyamirambo
+59. Beauty salons near Kigali City Centre
+60. Best salons near [neighborhood]
+
+Destination:
+- Location-specific discovery pages.
+- Relevant category and service combinations.
+- Real business storefronts.
+
+Support Rwanda's geographic hierarchy:
+
+Country → Province → District → Sector → Cell → Village.
+
+Also support recognized neighborhoods and landmarks.
+
+Only publish location pages when there are enough genuine, relevant listings or genuinely useful original location-specific information.
+
+Do not generate empty pages or duplicate location pages with substituted place names.
+
+### GROUP 7: BUSINESS MANAGEMENT PROBLEMS
+
+61. Salon management software
+62. Best salon management system in Rwanda
+63. Barbershop management software
+64. Beauty salon management software
+65. Spa management software
+66. Software to manage a hair salon
+67. All-in-one salon management platform
+68. Salon business management app
+69. How to manage a salon business
+70. Digital tools for beauty businesses in Rwanda
+
+Destination:
+- SokoStyle business software landing pages.
+- Product feature pages.
+- Educational content.
+- Business registration/onboarding.
+
+### GROUP 8: APPOINTMENT AND QUEUE PROBLEMS
+
+71. Salon appointment booking software
+72. Online booking system for salons
+73. Barbershop booking software
+74. Software to manage salon appointments
+75. How to manage salon walk-in customers
+76. Barbershop queue management system
+77. Salon waiting list management software
+78. How to reduce missed salon appointments
+79. Salon appointment reminder system
+80. Staff scheduling software for salons
+
+Destination:
+- Appointment management feature pages.
+- Queue management feature pages.
+- Staff scheduling feature pages.
+- Relevant educational guides.
+
+### GROUP 9: STAFF AND CUSTOMER MANAGEMENT
+
+81. Salon staff management software
+82. Barber commission tracking software
+83. Software to calculate salon staff commissions
+84. Salon customer management system
+85. Salon customer database software
+86. How to track customer visits in a salon
+87. Salon customer loyalty software
+88. How to manage salon employees
+89. Beauty business CRM software
+90. How to retain salon customers
+
+Destination:
+- Staff management feature page.
+- Commission management feature page.
+- CRM feature page.
+- Loyalty feature page.
+- Educational guides.
+
+### GROUP 10: SALES, INVENTORY, WEBSITES AND GROWTH
+
+91. Salon POS system in Rwanda
+92. Barbershop payment tracking software
+93. Beauty salon inventory management software
+94. Salon stock management system
+95. Salon online store builder
+96. Website builder for salons in Rwanda
+97. How to create a website for a barbershop
+98. SEO for beauty salons in Rwanda
+99. How to get more customers for a salon
+100. How to grow a beauty salon business in Rwanda
+
+Destination:
+- POS feature page.
+- Inventory feature page.
+- Online storefront feature page.
+- Website builder page.
+- SEO feature page.
+- Educational business growth guides.
+
+---
+
+# PART II — TWO SEO ACQUISITION SYSTEMS
+
+## 5. CUSTOMER ACQUISITION SEO
+
+Create a dedicated customer discovery SEO architecture.
+
+Its purpose is to help customers find real beauty businesses using Google and other search engines.
+
+Build the following page structure:
+
+/explore
+/categories
+/categories/barbershops
+/categories/hair-salons
+/categories/beauty-salons
+/categories/nail-studios
+/categories/spas
+/services
+/services/[service-slug]
+/locations
+/locations/[location-slug]
+/locations/[location-slug]/[category-slug]
+/businesses/[business-slug]
+/businesses/[business-slug]/services
+/businesses/[business-slug]/gallery
+/businesses/[business-slug]/team
+/businesses/[business-slug]/reviews
+
+Adapt routes to the existing SokoStyle routing conventions.
+
+Every page must have:
+- Unique title.
+- Unique meta description.
+- Correct canonical URL.
+- One clear H1.
+- Useful original page content.
+- Real business listings.
+- Relevant internal links.
+- Breadcrumb navigation.
+- Appropriate structured data.
+- Responsive design.
+- Clear customer actions.
+
+Customer actions should include:
+- View business.
+- View services.
+- View prices.
+- View portfolio.
+- Contact business.
+- Book appointment.
+- Join walk-in queue, where supported.
+- Get directions.
+
+### Nearby search functionality
+
+Support location-based discovery.
+
+When customers search for:
+- Salons near me.
+- Barbers near me.
+- Nail salons near me.
+
+Use location permissions only with appropriate user consent.
+
+Allow customers to search manually by city, district, neighborhood, or landmark.
+
+Do not expose private user location data in public URLs or metadata.
+
+Do not claim that SokoStyle can directly control Google Maps rankings.
+
+Where eligible, provide accurate business information and help business owners manage their Google Business Profiles separately.
+
+## 6. BUSINESS ACQUISITION SEO
+
+Create a separate marketing and software discovery architecture.
+
+Suggested routes:
+
+/for-businesses
+/for-businesses/salon-management-software
+/for-businesses/barbershop-management-software
+/for-businesses/beauty-salon-management
+/for-businesses/spa-management
+/for-businesses/appointment-booking
+/for-businesses/queue-management
+/for-businesses/staff-management
+/for-businesses/customer-management
+/for-businesses/commission-management
+/for-businesses/pos
+/for-businesses/inventory-management
+/for-businesses/online-store
+/for-businesses/website-builder
+/for-businesses/seo
+/for-businesses/business-growth
+
+Each feature landing page must explain:
+
+1. The business problem.
+2. Why the problem matters.
+3. How SokoStyle addresses it.
+4. What functionality is included.
+5. How the business uses it.
+6. What results can reasonably be measured.
+7. Relevant screenshots or genuine product demonstrations.
+8. Frequently asked questions.
+9. A clear call to action.
+
+Primary call to action:
+
+"Start Managing Your Business with SokoStyle"
+
+Secondary call to action:
+
+"Explore SokoStyle Features"
+
+Connect calls to action to the actual registration and onboarding system.
+
+Do not create misleading feature claims. Only describe functionality that is implemented and available.
+
+---
+
+# PART III — INDIVIDUAL BUSINESS SEO AUTOMATION
+
+## 7. EVERY BUSINESS STOREFRONT MUST BE SEARCH-READY
+
+Whenever a business creates or updates its storefront, automatically generate appropriate SEO information from its actual business records.
+
+Generate:
+
+- SEO page title.
+- Meta description.
+- Canonical URL.
+- Open Graph title.
+- Open Graph description.
+- Social sharing image.
+- Search-friendly URL slug.
+- Image alt text suggestions.
+- Breadcrumb information.
+- Appropriate structured data.
+- Internal linking suggestions.
+
+Use actual information:
+
+- Business name.
+- Business category.
+- Branch location.
+- Published services.
+- Published prices.
+- Staff profiles.
+- Real gallery images.
+- Operating hours.
+- Contact information.
+- Genuine reviews.
+
+Allow business owners to review and edit generated SEO information.
+
+When a business changes a service, price, location, or gallery image, update the relevant public page without breaking historical appointments or existing URLs.
+
+Use redirects when published URLs change.
+
+Never expose customer accounts, private appointments, payment details, staff-only information, or administrative data to search engines.
+
+## 8. SERVICE PAGE SEO
+
+Each published service should have its own useful, indexable page when appropriate.
+
+Example:
+
+/businesses/example-barbershop/services/mens-haircut
+
+Include:
+
+- Service name.
+- Description.
+- Real price or pricing method.
+- Duration.
+- Available professionals.
+- Relevant portfolio photos.
+- Branch location.
+- Booking options.
+- Related services.
+- Breadcrumbs.
+- Appropriate structured data.
+
+Pages should not be indexed if the service is incomplete, unpublished, or unavailable for public discovery.
+
+## 9. GALLERY AND IMAGE SEO
+
+Integrate gallery SEO into the existing gallery manager.
+
+For each published image:
+
+- Generate descriptive filename suggestions.
+- Generate accurate alt text suggestions.
+- Allow captions.
+- Link to relevant services.
+- Link to professionals where appropriate.
+- Link to the relevant business branch.
+- Optimize image size and delivery.
+- Generate responsive image variants.
+- Use modern image formats where supported.
+
+Never invent what an image depicts.
+
+Respect image consent, privacy, and publication permissions.
+
+Do not publish private customer photos without authorization.
+
+---
+
+# PART IV — MULTILINGUAL SEARCH
+
+## 10. SUPPORT ENGLISH, KINYARWANDA AND FRENCH
+
+Build multilingual SEO infrastructure.
+
+Support:
+- English.
+- Kinyarwanda.
+- French.
+
+Use correct language-specific content and metadata.
+
+Implement:
+- hreflang.
+- Correct language URLs.
+- Canonical URLs.
+- Language-specific titles and descriptions.
+- Translated navigation.
+- Translated service descriptions where available.
+- Language-specific sitemap entries where appropriate.
+
+Do not automatically translate a page and publish poor-quality or misleading translations.
+
+Allow business owners to review translations.
+
+Research real local-language keyword variants instead of assuming literal translations match what people search.
+
+---
+
+# PART V — TECHNICAL SEARCH ENGINE INFRASTRUCTURE
+
+## 11. CRAWLABILITY AND INDEXING
+
+Audit and implement:
+
+- robots.txt.
+- XML sitemap.
+- Sitemap index where appropriate.
+- Canonical URLs.
+- Meta robots.
+- HTTP status codes.
+- Redirect management.
+- Duplicate content handling.
+- Broken-link detection.
+- Crawlable internal links.
+- Server-side rendering or reliable prerendering where appropriate.
+- Search engine access to essential public content.
+
+Ensure important public content can be rendered and discovered without depending on unsupported browser-only interactions.
+
+Create separate sitemap sections for:
+
+- SokoStyle platform pages.
+- Marketplace discovery pages.
+- Individual business websites.
+- Services.
+- Professionals.
+- Products.
+- Published educational content.
+
+Include only canonical, public, indexable URLs.
+
+Exclude:
+- Login.
+- Registration.
+- Private dashboards.
+- Customer accounts.
+- Checkout confirmation pages.
+- Internal search result combinations that create duplication.
+- Unpublished pages.
+- Empty or low-value pages.
+
+## 12. STRUCTURED DATA
+
+Implement valid structured data based on actual content.
+
+Consider:
+
+- Organization.
+- LocalBusiness and appropriate subtypes.
+- Service.
+- Product.
+- BreadcrumbList.
+- Person.
+- Article.
+- WebSite.
+
+Use only properties supported by real business records.
+
+Do not invent aggregate ratings, reviews, prices, addresses, or availability.
+
+Validate structured data and report errors.
+
+Do not promise rich results because eligibility does not guarantee that Google will display them.
+
+## 13. CUSTOM DOMAIN SEO
+
+Integrate with the existing SokoStyle custom domain functionality.
+
+Implement:
+
+- Domain ownership verification.
+- HTTPS.
+- Canonical domain selection.
+- Redirects between old and new domains.
+- Domain disconnection handling.
+- Duplicate domain detection.
+- Sitemap updates.
+- Search engine metadata updates.
+
+Every business should have one primary canonical public domain.
+
+Do not allow duplicate versions of the same storefront to compete in search results.
+
+---
+
+# PART VI — CONTENT AND SEARCH OPPORTUNITY ENGINE
+
+## 14. SEO CONTENT GENERATION
+
+Create an SEO content assistant that recommends useful content based on real business information.
+
+Examples:
+
+- How to choose a hairstyle.
+- Understanding different hair treatments.
+- How to maintain braided hair.
+- How to prepare for a salon appointment.
+- How to choose a barber.
+- How salons can manage walk-in customers.
+- How to manage appointment cancellations.
+- How to manage salon staff commissions.
+- How to manage beauty-product inventory.
+- How to improve customer retention.
+
+Each generated article must:
+
+- Answer a genuine question.
+- Provide useful, original information.
+- Be factually checked.
+- Avoid keyword stuffing.
+- Link to relevant SokoStyle pages naturally.
+- Be editable before publication.
+- Have an appropriate author or publisher identity.
+- Include publication and modification dates when appropriate.
+
+Never automatically publish hundreds of generic AI articles.
+
+## 15. SEARCH OPPORTUNITY DISCOVERY
+
+Create a system that recommends additional keywords based on:
+
+- Existing search queries.
+- Search Console performance.
+- Actual services offered.
+- Business categories.
+- Geographic coverage.
+- Customer questions.
+- Search trends where available.
+- Competitor public page structures.
+- Missing content.
+- Search intent.
+
+For each opportunity show:
+
+- Keyword.
+- Intent.
+- Target audience.
+- Suggested destination page.
+- Existing ranking information if available.
+- Actual search demand if available.
+- Competition information if available.
+- Recommended action.
+- Priority.
+- Confidence and data source.
+
+Never fabricate search volumes or competition scores.
+
+---
+
+# PART VII — SEARCH CONSOLE AND ANALYTICS
+
+## 16. GOOGLE SEARCH CONSOLE INTEGRATION
+
+Build a secure integration using Google's supported authorization and API mechanisms.
+
+Allow authorized platform administrators and business owners to connect the appropriate properties.
+
+Support:
+
+- Search query performance.
+- Page performance.
+- Impressions.
+- Clicks.
+- CTR.
+- Average position.
+- Date comparisons.
+- Indexing information where accessible.
+- Sitemap submission and monitoring where supported.
+
+Respect property ownership and access permissions.
+
+Do not expose one business's Search Console data to another business.
+
+Clearly distinguish:
+- Data from Google.
+- Internal SokoStyle analytics.
+- Estimated metrics.
+- Recommendations.
+
+Do not claim a page is indexed simply because it was submitted to a sitemap.
+
+## 17. SEARCH-TO-REVENUE ANALYTICS
+
+Measure the customer journey:
+
+Google search → SokoStyle landing page → Business storefront → Service view → Contact or booking → Confirmed appointment → Completed service.
+
+For business acquisition:
+
+Google search → SokoStyle feature page → Registration → Business onboarding → Activated business → Paid subscription.
+
+Track:
+
+- Organic landing sessions.
+- Keyword/page performance when available.
+- Business profile visits.
+- Service views.
+- Contact clicks.
+- Booking starts.
+- Booking completions.
+- Completed appointments.
+- Subscription conversions.
+
+Use privacy-conscious analytics and appropriate consent.
+
+Never count a booking as an organic conversion without a defensible attribution method.
+
+---
+
+# PART VIII — SEO ADMINISTRATION DASHBOARD
+
+## 18. CREATE A PLATFORM-LEVEL SEO CONTROL CENTRE
+
+Suggested route:
+
+/admin/seo-intelligence
+
+Include:
+
+### Overview
+- Total indexable pages.
+- Indexed pages where data is available.
+- Pages with SEO errors.
+- Sitemap health.
+- Organic clicks.
+- Organic impressions.
+- Search CTR.
+- Organic conversions.
+
+### Keyword Management
+- All 100 target keywords.
+- Keyword categories.
+- Search intent.
+- Target URLs.
+- Language.
+- Keyword status.
+- Duplicate intent detection.
+- Opportunity management.
+
+### Landing Page Management
+- Existing pages.
+- Missing pages.
+- Draft pages.
+- Published pages.
+- Indexing status.
+- SEO completeness.
+- Canonical URL.
+- Redirect management.
+
+### Technical Audit
+- Broken links.
+- Missing metadata.
+- Duplicate titles.
+- Duplicate descriptions.
+- Missing canonical URLs.
+- Invalid structured data.
+- Sitemap errors.
+- Robots configuration.
+- Rendering issues.
+- Performance problems.
+
+### Local SEO
+- Geographic coverage.
+- Business listing completeness.
+- Missing business locations.
+- Duplicate business pages.
+- Empty location pages.
+- Location-specific content quality.
+
+### Performance
+- Search Console reports.
+- Organic traffic.
+- Landing page performance.
+- Search-to-booking conversions.
+- Business acquisition conversions.
+
+### Recommendations
+- Prioritized SEO improvements.
+- Reason for recommendation.
+- Expected measurable objective.
+- Required action.
+- Implementation status.
+
+An internal SEO health score may be used for diagnostics, but it must never be represented as Google's ranking score.
+
+---
+
+# PART IX — BUSINESS OWNER SEO DASHBOARD
+
+## 19. ADD SEO INTELLIGENCE TO EACH BUSINESS DASHBOARD
+
+Suggested route:
+
+/dashboard/growth/seo
+
+Each business owner should see:
+
+- Website SEO health.
+- Search title and description.
+- Public business information completeness.
+- Service page optimization.
+- Gallery image optimization.
+- Location information.
+- Search engine visibility data where connected.
+- Search queries where available.
+- Page performance.
+- SEO recommendations.
+- Domain and sitemap status.
+
+Allow owners to:
+
+- Edit SEO titles and descriptions.
+- Review AI-generated suggestions.
+- Edit page slugs safely.
+- Configure social sharing images.
+- Review published pages.
+- Connect their own Search Console property.
+- See which pages generate enquiries and bookings.
+
+Enforce tenant isolation. A business owner must never access another business's analytics or SEO configuration.
+
+---
+
+# PART X — QUALITY, SECURITY AND PERFORMANCE
+
+## 20. SEO QUALITY REQUIREMENTS
+
+Ensure:
+
+- Mobile-first responsive layouts.
+- Fast page loading.
+- Optimized image delivery.
+- Accessible navigation.
+- Descriptive link text.
+- Logical heading hierarchy.
+- Clean URL structures.
+- No broken canonical references.
+- No unnecessary redirects.
+- No duplicate indexable content.
+- No fake reviews.
+- No misleading structured data.
+- No doorway pages.
+- No keyword stuffing.
+- No mass-generated thin content.
+
+Use Google's current Search Central documentation as the source of truth for implementation decisions.
+
+## 21. ACCEPTANCE TESTS
+
+Test all of the following:
+
+1. A customer searches for a salon in Kigali and reaches a relevant SokoStyle discovery page.
+2. A customer searches for a barber and reaches the relevant category page.
+3. A customer searches for hair braiding and finds relevant published services.
+4. A customer searches for a service price and sees actual business pricing.
+5. A customer searches for a salon in a neighborhood and sees genuine local listings.
+6. A customer can open an individual business website.
+7. A customer can view the business gallery.
+8. A customer can view real service prices.
+9. A customer can book where booking is enabled.
+10. A customer can find walk-in options where supported.
+11. A business owner searches for salon management software and reaches SokoStyle's software landing page.
+12. A business owner searches for queue management software and reaches the relevant feature page.
+13. A business owner can register through the correct CTA.
+14. Search engines can crawl important public pages.
+15. Private dashboard pages are not indexed.
+16. Sitemap entries are valid.
+17. Canonical URLs are correct.
+18. Structured data is valid.
+19. Custom domains do not create duplicate indexable storefronts.
+20. Search Console data is correctly isolated between businesses.
+21. SEO metadata updates when public business information changes.
+22. Unpublished services are not exposed as active public search destinations.
+23. Mobile performance is tested.
+24. Broken links and invalid routes are detected.
+25. The complete existing SokoStyle application continues to function.
+
+## 22. FINAL IMPLEMENTATION REPORT
+
+After implementation, provide a detailed report containing:
+
+1. Existing architecture inspected.
+2. Existing SEO functionality reused.
+3. New database models and migrations.
+4. New routes and landing pages.
+5. Keyword mapping implementation.
+6. Automatic business SEO implementation.
+7. Technical SEO implementation.
+8. Local SEO implementation.
+9. Multilingual implementation.
+10. Google Search Console integration status.
+11. Analytics implementation.
+12. Security and tenant isolation.
+13. Tests executed and their actual results.
+14. Features still requiring external configuration.
+15. Features not implemented.
+16. Known limitations.
+17. Recommended next steps.
+
+Clearly classify each feature as:
+
+- Implemented and tested.
+- Implemented but not tested.
+- Partially implemented.
+- Requires external credentials or configuration.
+- Not implemented.
+
+Do not report success based on UI appearance alone.
+
+## FINAL OBJECTIVE
+
+SokoStyle should become a search-discoverable platform where:
+
+- Customers can find real beauty businesses.
+- Customers can discover specific services and prices.
+- Customers can locate nearby professionals.
+- Customers can book appointments or join queues.
+- Beauty businesses can acquire customers through their public websites.
+- Business owners can discover SokoStyle when searching for management solutions.
+- Every business has a technically sound and search-ready storefront.
+- Search performance can be measured against real customer and business outcomes.
+
+Build this as a connected search acquisition infrastructure, not a collection of disconnected SEO pages.
+
+**Inspect first. Reuse existing architecture. Implement real functionality. Test every workflow. Report honestly.**

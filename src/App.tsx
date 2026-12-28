@@ -109,6 +109,8 @@ import { InventorySuppliersView } from './components/InventorySuppliersView';
 import { FinanceReportsView } from './components/FinanceReportsView';
 import { GrowthAnalyticsView } from './components/GrowthAnalyticsView';
 import { SeoIntelligenceView } from './components/SeoIntelligenceView';
+import { SearchDiscoveryView } from './components/SearchDiscoveryView';
+import { ForBusinessesView } from './components/ForBusinessesView';
 import { applyHeadSeo } from './lib/seoHead';
 import type { StoreTab } from './components/StorefrontDetailView';
 
@@ -388,6 +390,15 @@ function parseRoute(pathname: string): {
       businessId: null,
     };
   }
+  if (pathname.startsWith('/businesses/')) {
+    const parts = pathname.slice(12).split('/');
+    return {
+      mode: 'customer',
+      slug: parts[0] || null,
+      subpage: parseStoreSubpage(parts[1]),
+      businessId: null,
+    };
+  }
   if (pathname.startsWith('/b/')) {
     const parts = pathname.slice(3).split('/');
     return {
@@ -429,6 +440,9 @@ function SokoStyleWorkspace() {
   );
   const [publicPath, setPublicPath] = useState<string>(
     typeof window !== 'undefined' ? window.location.pathname : '/',
+  );
+  const [publicSearch, setPublicSearch] = useState<string>(
+    typeof window !== 'undefined' ? window.location.search : '',
   );
   const [loginMode, setLoginMode] = useState<LoginMode>(() => {
     if (typeof window === 'undefined') return 'signin';
@@ -494,16 +508,24 @@ function SokoStyleWorkspace() {
 
   const navigatePublic = useCallback((nextPath: string, nextLoginMode?: LoginMode) => {
     if (nextLoginMode) setLoginMode(nextLoginMode);
-    const cleanPath = nextPath.split('?')[0] || '/';
-    setPublicPath(cleanPath);
-    if (cleanPath === '/app' || cleanPath.startsWith('/b/') || cleanPath.startsWith('/shops/')) {
+    const [cleanPath, queryPart] = nextPath.split('?');
+    setPublicPath(cleanPath || '/');
+    setPublicSearch(queryPart ? `?${queryPart}` : '');
+    if (
+      cleanPath === '/app' ||
+      cleanPath.startsWith('/b/') ||
+      cleanPath.startsWith('/shops/') ||
+      cleanPath.startsWith('/businesses/')
+    ) {
       setGuestCustomerView(true);
       setAppMode('customer');
       const nextSlug = cleanPath.startsWith('/shops/')
         ? cleanPath.slice(7).split('/')[0] || null
-        : cleanPath.startsWith('/b/')
-          ? cleanPath.slice(3).split('/')[0] || null
-          : null;
+        : cleanPath.startsWith('/businesses/')
+          ? cleanPath.slice(12).split('/')[0] || null
+          : cleanPath.startsWith('/b/')
+            ? cleanPath.slice(3).split('/')[0] || null
+            : null;
       setRouteSlug(nextSlug);
     } else {
       setGuestCustomerView(false);
@@ -526,6 +548,7 @@ function SokoStyleWorkspace() {
       const pathname = window.location.pathname;
       const params = new URLSearchParams(window.location.search);
       setPublicPath(pathname);
+      setPublicSearch(window.location.search);
       if (params.get('mode') === 'signup') setLoginMode('signup');
       else if (params.get('mode') === 'login') setLoginMode('signin');
       const r = parseRoute(pathname);
@@ -987,6 +1010,56 @@ function SokoStyleWorkspace() {
     );
   }
 
+  // Customer Acquisition SEO Hub (/explore, /categories/*, /services/*, /locations/*)
+  if (
+    !user &&
+    (publicPath === '/explore' ||
+      publicPath === '/categories' ||
+      publicPath.startsWith('/categories/') ||
+      publicPath === '/services' ||
+      publicPath.startsWith('/services/') ||
+      publicPath === '/locations' ||
+      publicPath.startsWith('/locations/'))
+  ) {
+    return (
+      <>
+        <SearchDiscoveryView
+          path={publicPath}
+          search={publicSearch}
+          onNavigate={(p) => navigatePublic(p)}
+          onSignIn={() => navigatePublic('/login', 'signin')}
+          onGetStarted={() => navigatePublic('/login?mode=signup', 'signup')}
+        />
+        <MobileBottomNav items={publicBottomNavItems} />
+        <QuickActionsSheet
+          subtitle="Explore salons or launch your shop"
+          actions={publicQuickActions}
+        />
+        <SokoAssistant contextLabel={`Discovery ${publicPath}`} />
+      </>
+    );
+  }
+
+  // Business Acquisition SEO Hub (/for-businesses, /for-businesses/*)
+  if (!user && (publicPath === '/for-businesses' || publicPath.startsWith('/for-businesses/'))) {
+    return (
+      <>
+        <ForBusinessesView
+          path={publicPath}
+          onNavigate={(p) => navigatePublic(p)}
+          onSignIn={() => navigatePublic('/login', 'signin')}
+          onGetStarted={() => navigatePublic('/login?mode=signup', 'signup')}
+        />
+        <MobileBottomNav items={publicBottomNavItems} />
+        <QuickActionsSheet
+          subtitle="Explore salons or launch your shop"
+          actions={publicQuickActions}
+        />
+        <SokoAssistant contextLabel={`For businesses ${publicPath}`} />
+      </>
+    );
+  }
+
   // Dedicated Solutions, Resources, Offers & Pricing Pages
   if (
     !user &&
@@ -1442,6 +1515,7 @@ function SokoStyleWorkspace() {
     return (
       <AdminConsoleView
         adminUser={user}
+        initialTab={publicPath.startsWith('/admin/seo') ? 'seo' : 'overview'}
         onNavigateHub={() => navigate('/', 'hub')}
         onNavigateCustomer={() => navigate('/app', 'customer')}
         onNavigateBusiness={

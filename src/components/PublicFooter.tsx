@@ -132,76 +132,67 @@ export function PublicFooter({
             </h3>
             <ul className="space-y-3">
               <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/app')}
+                <a
+                  href="/explore"
+                  onClick={(e) => { e.preventDefault(); handleLink('/explore'); }}
                   className={linkClass}
                 >
-                  Discover Salons &amp; Shops
-                </button>
+                  Explore Salons &amp; Barbershops
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/offers')}
+                <a
+                  href="/categories"
+                  onClick={(e) => { e.preventDefault(); handleLink('/categories'); }}
+                  className={linkClass}
+                >
+                  Browse Categories
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/services"
+                  onClick={(e) => { e.preventDefault(); handleLink('/services'); }}
+                  className={linkClass}
+                >
+                  Services &amp; RWF Prices
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/locations"
+                  onClick={(e) => { e.preventDefault(); handleLink('/locations'); }}
+                  className={linkClass}
+                >
+                  Browse by Location
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/for-businesses"
+                  onClick={(e) => { e.preventDefault(); handleLink('/for-businesses'); }}
+                  className={linkClass}
+                >
+                  Software for Businesses
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/offers"
+                  onClick={(e) => { e.preventDefault(); handleLink('/offers'); }}
                   className={linkClass}
                 >
                   Offers &amp; Promotions
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/solutions/barbershops')}
-                  className={linkClass}
-                >
-                  For Barbershops
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/solutions/hair-salons')}
-                  className={linkClass}
-                >
-                  For Hair Salons
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/solutions/nail-studios')}
-                  className={linkClass}
-                >
-                  For Nail Studios
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/solutions/queue-management')}
-                  className={linkClass}
-                >
-                  Walk-in Queue Management
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/solutions/online-booking')}
-                  className={linkClass}
-                >
-                  Online Booking &amp; Storefronts
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleLink('/resources/how-it-works')}
+                <a
+                  href="/resources/how-it-works"
+                  onClick={(e) => { e.preventDefault(); handleLink('/resources/how-it-works'); }}
                   className={linkClass}
                 >
                   Solutions &amp; Guides
-                </button>
+                </a>
               </li>
             </ul>
           </div>
