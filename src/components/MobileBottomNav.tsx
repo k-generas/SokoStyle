@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 
 export interface MobileNavItem {
@@ -21,10 +22,10 @@ export function MobileBottomNav({
   const gridColsClass =
     items.length >= 5 ? 'grid-cols-5' : items.length === 3 ? 'grid-cols-3' : 'grid-cols-4';
 
-  return (
+  const navContent = (
     <nav
       aria-label={ariaLabel}
-      className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid ${gridColsClass} gap-0.5 shadow-[0_-4px_20px_rgba(11,21,38,0.06)]`}
+      className={`md:hidden fixed bottom-0 inset-x-0 z-[45] transform-gpu will-change-transform bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid ${gridColsClass} gap-0.5 shadow-[0_-4px_20px_rgba(11,21,38,0.06)]`}
     >
       {items.map((item) => {
         const Icon = item.icon;
@@ -56,4 +57,7 @@ export function MobileBottomNav({
       })}
     </nav>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(navContent, document.body);
 }

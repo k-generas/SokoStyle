@@ -931,8 +931,47 @@ function SokoStyleWorkspace() {
 
   // Account & Security page (/account)
   if (appMode === 'account') {
+    const accountNavItems: MobileNavItem[] = [
+      {
+        id: 'hub',
+        label: 'Hub',
+        icon: LayoutGrid,
+        onClick: () => navigate('/', 'hub'),
+      },
+      {
+        id: 'salons',
+        label: 'Salons',
+        icon: Store,
+        onClick: () => navigate('/app', 'customer'),
+      },
+      businesses.length > 0
+        ? {
+            id: 'dash',
+            label: 'Dashboard',
+            icon: LayoutDashboard,
+            onClick: () => navigate(`/business/${selectedBusinessId || businesses[0].id}`, 'business'),
+          }
+        : {
+            id: 'register',
+            label: 'Start Shop',
+            icon: Plus,
+            onClick: () => {
+              setNewBusinessMode(true);
+              setTab('onboarding');
+              navigate('/business/new', 'business');
+            },
+          },
+      {
+        id: 'account',
+        label: 'Account',
+        icon: UserCog,
+        active: true,
+        onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      },
+    ];
+
     return (
-      <div className="min-h-screen bg-[#f8fafc] text-[#0b1526]">
+      <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] pb-32 md:pb-8">
         <header className="h-[68px] bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
           <button
             type="button"
@@ -955,6 +994,28 @@ function SokoStyleWorkspace() {
           onBack={() => navigate('/', 'hub')}
           onUserUpdated={(updated) => setUser(updated)}
         />
+        <MobileBottomNav items={accountNavItems} />
+        <QuickActionsSheet
+          subtitle="Account & workspace shortcuts"
+          actions={[
+            {
+              id: 'acc-hub',
+              label: 'Workspace Hub',
+              description: 'Switch workspaces',
+              icon: LayoutGrid,
+              onClick: () => navigate('/', 'hub'),
+            },
+            {
+              id: 'acc-salons',
+              label: 'Browse Salons',
+              description: 'Find & book services',
+              icon: Store,
+              tone: 'brand',
+              onClick: () => navigate('/app', 'customer'),
+            },
+          ]}
+        />
+        <SokoAssistant contextLabel="Account & Security" />
       </div>
     );
   }

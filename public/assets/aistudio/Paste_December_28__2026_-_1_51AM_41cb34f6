@@ -1,0 +1,1733 @@
+# MASTER IMPLEMENTATION PROMPT — SOKOSTYLE COMPLETE BUSINESS STOREFRONT & CUSTOMER EXPERIENCE INTEGRATION
+
+## 1. YOUR ROLE AND MISSION
+
+You are continuing development of the existing SokoStyle platform.
+
+You already have the existing project context, codebase, architecture, database, components, business logic, dashboards, authentication system and previously implemented features.
+
+Your assignment is to implement and fully integrate the **complete SokoStyle Business Storefront and Customer Experience** into the existing platform.
+
+This is an extension and integration task, NOT a request to start a new project.
+
+SokoStyle is an integrated beauty-business management and customer engagement platform serving:
+
+- Barbershops.
+- Hair salons.
+- Beauty salons.
+- Nail studios.
+- Spas and wellness businesses.
+- Independent beauty professionals.
+- Other relevant beauty and personal-care businesses.
+
+The platform must connect businesses with their customers while giving businesses the tools to manage their daily operations.
+
+### Most important instruction
+
+Do not simplify, remove, replace, ignore, or abandon any existing major SokoStyle feature simply because a new storefront is being implemented.
+
+The objective is to connect the storefront to the existing system and make the entire product operate as one integrated platform.
+
+Before making changes:
+
+1. Inspect the existing codebase.
+2. Understand the existing architecture and database.
+3. Identify all existing features and their implementation status.
+4. Identify existing components, routes, APIs, services, authentication and authorization logic.
+5. Identify incomplete features and disconnected workflows.
+6. Identify existing functionality that can be reused.
+7. Identify conflicts between the existing implementation and the requirements below.
+8. Prepare an implementation plan based on the actual project.
+
+Do not recreate functionality that already works.
+
+Do not create duplicate database entities, duplicate business records, duplicate customer accounts or parallel systems when existing structures can be extended.
+
+Preserve existing working functionality and compatibility.
+
+---
+
+# 2. CORE ARCHITECTURE: ONE PLATFORM, TWO CONNECTED EXPERIENCES
+
+SokoStyle must operate through two interconnected environments.
+
+## A. Public customer-facing environment
+
+This includes:
+
+- SokoStyle public marketplace.
+- Individual business storefronts.
+- Business and branch discovery.
+- Service catalogues.
+- Professional profiles.
+- Appointment booking.
+- Walk-in queue joining.
+- Business galleries.
+- Reviews and ratings.
+- Offers and promotions.
+- Customer accounts.
+- Customer dashboards.
+- Customer notifications.
+- Customer payments and transaction history.
+
+## B. Private business management environment
+
+This includes:
+
+- Business owner workspace.
+- Business manager workspace.
+- Branch manager workspace.
+- Receptionist workspace.
+- Professional workspace.
+- Accountant/finance workspace.
+- Business configuration.
+- Business profile management.
+- Storefront management.
+- Service management.
+- Staff management.
+- Branch management.
+- Appointment management.
+- Queue management.
+- Customer management.
+- Financial management.
+- Reviews and reputation management.
+- Promotions management.
+- Business reporting.
+
+## C. Shared system
+
+Both environments must use the same underlying:
+
+- Authentication and identity system.
+- Business records.
+- Branch records.
+- Staff records.
+- Service records.
+- Availability and scheduling logic.
+- Appointment records.
+- Queue records.
+- Customer records.
+- Payment records.
+- Review records.
+- Notification system.
+- Permission system.
+- Business configuration.
+- APIs and backend services.
+
+There must be no disconnected storefront database containing manually duplicated business information.
+
+The storefront must retrieve and display real business data.
+
+The business workspace must receive and process actual customer actions.
+
+Changes made in either environment must propagate correctly to the other wherever relevant.
+
+---
+
+# 3. INDIVIDUAL BUSINESS STOREFRONTS
+
+Every eligible business must have its own public storefront with a unique URL.
+
+Example:
+
+`/shops/kigali-cuts`
+
+The exact URL structure must follow the existing routing architecture.
+
+Each storefront must be connected to the correct business and its branches.
+
+A storefront must not be a static marketing page. It must be a functional customer interface.
+
+## 3.1 Business identity and profile
+
+Implement the following:
+
+- Business name.
+- Business logo.
+- Cover image.
+- Business description.
+- Business category.
+- Business location.
+- Address.
+- Map coordinates and directions.
+- Phone number.
+- WhatsApp contact.
+- Email address where provided.
+- Social media links.
+- Opening hours.
+- Current business operating status.
+- Temporary closure information.
+- Verification status.
+- Business announcements.
+- Public contact information.
+
+### Business activities
+
+Authorized business users must be able to:
+
+- Create and edit business information.
+- Upload and replace logos.
+- Upload and replace cover images.
+- Edit descriptions.
+- Manage contact details.
+- Manage social links.
+- Set opening hours.
+- Update location.
+- Publish or unpublish the storefront.
+- Set temporary closures.
+- Control which public information is displayed.
+
+Changes must immediately or reliably propagate to the public storefront.
+
+Do not expose private business information.
+
+## 3.2 Service catalogue
+
+Each business must have a complete service catalogue.
+
+Every service should support:
+
+- Service name.
+- Description.
+- Category.
+- Price.
+- Duration.
+- Service image.
+- Assigned or eligible professionals.
+- Branch availability.
+- Active/inactive status.
+- Appointment availability.
+- Walk-in availability.
+- Booking method.
+- Deposit requirements.
+- Optional add-ons.
+- Additional service options.
+- Service-specific policies where applicable.
+
+### Service management activities
+
+Authorized users must be able to:
+
+- Create services.
+- Edit services.
+- Delete or deactivate services safely.
+- Categorize services.
+- Reorder services.
+- Update prices.
+- Change durations.
+- Assign professionals.
+- Configure branch availability.
+- Configure booking methods.
+- Configure deposits.
+- Manage optional add-ons.
+
+Customers must see accurate and current service information.
+
+A service that is inactive or unavailable must not remain bookable.
+
+### Service categories
+
+Support configurable categories appropriate to:
+
+- Haircuts and grooming.
+- Hair styling.
+- Hair treatments.
+- Hair colouring.
+- Nail services.
+- Makeup.
+- Skincare.
+- Massage.
+- Spa treatments.
+- Other business-defined categories.
+
+Do not force every business to use identical categories.
+
+## 3.3 Professional and staff profiles
+
+Every business must be able to publish professional profiles where permitted.
+
+Each professional profile should support:
+
+- Name.
+- Profile photograph.
+- Professional biography.
+- Specializations.
+- Services offered.
+- Assigned branches.
+- Availability.
+- Ratings.
+- Reviews.
+- Portfolio images.
+- Public profile visibility.
+
+### Customer activities
+
+Customers must be able to:
+
+- Browse professionals.
+- View professional profiles.
+- Explore specializations.
+- View eligible services.
+- View reviews.
+- Select a preferred professional.
+- Select any available professional.
+
+### Business activities
+
+Authorized users must be able to:
+
+- Create and update professional profiles.
+- Assign professionals to branches.
+- Assign services.
+- Manage profile visibility.
+- Manage schedules and availability.
+- Manage professional portfolio information.
+
+Respect employee permissions and business privacy settings.
+
+## 3.4 Business gallery and portfolio
+
+Implement a public gallery containing:
+
+- Business photographs.
+- Interior photographs.
+- Exterior photographs.
+- Service photographs.
+- Professional portfolios.
+- Promotional photographs.
+- Supported video content.
+
+Business users must be able to:
+
+- Upload media.
+- Organize media.
+- Set featured images.
+- Reorder media.
+- Remove media.
+- Control visibility.
+
+Customers must be able to browse published content.
+
+Implement appropriate file validation, upload limits and access controls.
+
+## 3.5 Opening hours and operating status
+
+The storefront must display accurate operating information.
+
+Support:
+
+- Daily opening hours.
+- Different hours per branch.
+- Break periods where needed.
+- Holidays and special closures.
+- Temporary closures.
+- Emergency closures.
+- Open/closed status.
+- Business announcements.
+
+Operating status must not be confused with appointment availability.
+
+A business may be open while a specific professional is unavailable.
+
+---
+
+# 4. APPOINTMENT BOOKING INTEGRATION
+
+Implement a complete customer-facing booking journey connected to the existing appointment engine.
+
+### Booking workflow
+
+1. Customer opens a business storefront.
+2. Customer selects a service.
+3. Customer selects a branch when applicable.
+4. Customer selects a professional or chooses any available professional.
+5. Customer selects an available date.
+6. Customer selects an available time slot.
+7. Customer enters the required contact information.
+8. Customer reviews booking information.
+9. Customer confirms the booking.
+10. If required, customer completes a deposit payment.
+11. The system confirms the booking.
+12. The appointment appears in the business workspace.
+13. The customer receives confirmation.
+
+### Customer appointment activities
+
+Customers must be able to:
+
+- Create appointments.
+- View upcoming appointments.
+- View appointment details.
+- View appointment history.
+- Cancel appointments according to policy.
+- Request or perform permitted rescheduling.
+- View booking status.
+- View payment status.
+- Receive reminders.
+- Contact the business.
+
+### Business appointment activities
+
+Authorized business users must be able to:
+
+- View appointments.
+- Create appointments manually.
+- Confirm appointments.
+- Reject appointments where applicable.
+- Reschedule appointments.
+- Cancel appointments.
+- Check customers in.
+- Start services.
+- Complete services.
+- Mark no-shows.
+- View appointment history.
+- Assign professionals.
+- Manage schedules.
+
+### Appointment statuses
+
+Support appropriate lifecycle states:
+
+- PENDING.
+- CONFIRMED.
+- CHECKED_IN.
+- IN_SERVICE.
+- COMPLETED.
+- CANCELLED.
+- REJECTED.
+- NO_SHOW.
+- EXPIRED.
+
+Use the existing status model if one already exists and extend it safely.
+
+### Critical booking rules
+
+- Never allow two confirmed appointments to occupy the same unavailable professional time slot.
+- Validate availability on the backend.
+- Use transactional booking operations.
+- Implement temporary booking holds where appropriate.
+- Expire abandoned holds.
+- Recalculate availability after cancellation or rescheduling.
+- Respect service duration and operational buffers.
+- Respect business and branch schedules.
+- Respect professional schedules.
+- Respect booking policies.
+- Prevent unauthorized booking modifications.
+
+Appointment status and payment status must remain separate.
+
+---
+
+# 5. WALK-IN QUEUE MANAGEMENT
+
+Walk-in queues are a core SokoStyle capability.
+
+Do not implement SokoStyle as an appointment-only system.
+
+Businesses must be able to enable, disable and configure their walk-in queue operations.
+
+### Customer queue journey
+
+1. Customer opens the storefront.
+2. Customer selects a branch.
+3. Customer selects a service.
+4. Customer selects a preferred professional or available assignment method.
+5. Customer provides required information.
+6. Customer joins the queue.
+7. System creates a queue entry.
+8. Customer receives confirmation.
+9. Customer tracks their queue information.
+10. Customer receives notification when called.
+11. Customer checks in.
+12. Service begins.
+13. Service is completed.
+
+### Customer queue information
+
+Display only the relevant customer's information:
+
+- Queue reference.
+- Queue status.
+- Queue position where applicable.
+- Estimated waiting time where reliable.
+- Selected service.
+- Assigned professional where applicable.
+- Selected branch.
+- Arrival instructions.
+
+Do not expose private information belonging to other customers.
+
+### Queue allocation methods
+
+Support:
+
+1. First come, first served.
+2. Separate queue per professional.
+3. Next available professional.
+4. Manual professional assignment.
+5. Customer-selected preferred professional.
+
+These must be configurable by the business.
+
+### Queue statuses
+
+Support:
+
+- WAITING.
+- CALLED.
+- IN_SERVICE.
+- COMPLETED.
+- SKIPPED.
+- CANCELLED.
+- LEFT.
+- NO_SHOW.
+
+### Business queue management
+
+Authorized business users must be able to:
+
+- View active queues.
+- Register walk-in customers manually.
+- Add customers to queues.
+- Assign professionals.
+- Reassign queue entries where permitted.
+- Call customers.
+- Skip customers.
+- Cancel queue entries.
+- Mark customers as arrived.
+- Start service.
+- Complete service.
+- View queue history.
+- Monitor waiting times.
+- Configure queue rules.
+
+### Critical queue rules
+
+- Queue assignment must be atomic.
+- Two professionals must not claim the same queue entry simultaneously.
+- Queue positions must update consistently.
+- Customers must not modify another customer's queue entry.
+- Only authorized staff can perform operational status changes.
+- Estimated waiting times must be clearly treated as estimates.
+- Queue operations must remain branch-specific.
+
+---
+
+# 6. CUSTOMER ACCOUNT AND DASHBOARD
+
+SokoStyle must support guest customers and registered customers.
+
+## 6.1 Guest customers
+
+Customers must be able to:
+
+- Discover businesses.
+- View storefronts.
+- Browse services.
+- View prices.
+- Explore professionals.
+- View business galleries.
+- View opening hours.
+- View locations.
+- Contact businesses.
+- Begin the booking process.
+- Begin the queue registration process.
+
+Where practical, do not force registration before browsing.
+
+Support guest booking or queue entry where compatible with the existing identity and verification architecture.
+
+Require appropriate contact verification and identity linking where needed.
+
+## 6.2 Registered customer accounts
+
+Implement or integrate a global customer account.
+
+A person must not need a different account for every business they visit.
+
+The customer dashboard must contain:
+
+### Overview
+- Upcoming appointments.
+- Active queue entries.
+- Recent activity.
+- Relevant notifications.
+
+### My Appointments
+- Upcoming bookings.
+- Past bookings.
+- Booking details.
+- Cancellation and rescheduling options where permitted.
+
+### My Queue
+- Active queue entries.
+- Queue status.
+- Previous queue entries.
+- Relevant arrival information.
+
+### My Favorites
+- Favorite businesses.
+- Favorite professionals.
+
+### My Payments
+- Payment history.
+- Transaction details.
+- Deposit records.
+- Refund records.
+- Receipts.
+
+### My Reviews
+- Submitted reviews.
+- Review history.
+- Review eligibility.
+- Permitted review updates.
+
+### Visit History
+- Completed services.
+- Visit dates.
+- Business and professional information.
+- Relevant transaction references.
+
+### Notifications
+- Booking notifications.
+- Queue notifications.
+- Payment notifications.
+- Business announcements.
+- Platform notifications.
+
+### Profile
+- Name.
+- Phone number.
+- Email address.
+- Profile photograph where supported.
+- Personal information.
+- Contact verification status.
+
+### Settings
+- Password and authentication settings.
+- Notification preferences.
+- Marketing communication consent.
+- Privacy settings.
+- Account deletion request.
+- Sign-out.
+
+## 6.3 Customer permissions
+
+Customers must only be able to:
+
+- Access their own private account information.
+- Create their own eligible appointments.
+- Manage their own eligible appointments.
+- Create their own queue entries.
+- View their own queue information.
+- Access their own payment history.
+- Submit eligible reviews.
+- Manage their own favorites.
+- Manage their own preferences.
+
+Customers must never be able to:
+
+- Change business prices.
+- Change business schedules.
+- Modify staff availability.
+- Change queue allocation.
+- Mark appointments as completed.
+- Falsify payment confirmation.
+- Access another customer's records.
+- Access private business dashboards.
+- Modify business settings.
+
+All these permissions must be enforced on the backend.
+
+---
+
+# 7. BUSINESS ROLES AND PERMISSIONS
+
+Integrate the storefront with the existing role and permission architecture.
+
+The following business roles must be supported.
+
+## 7.1 Business Owner
+
+Default permissions:
+
+- Full business profile management.
+- Storefront configuration.
+- Storefront publishing.
+- All branch management.
+- Staff management.
+- Role and permission management.
+- Service catalogue management.
+- Price management.
+- Appointment management.
+- Queue management.
+- Customer management.
+- Financial management.
+- Payment visibility.
+- Authorized refunds.
+- Business reports.
+- Promotions.
+- Reviews and reputation management.
+- Subscription and billing management.
+- Business configuration.
+
+## 7.2 Business Manager
+
+Default permissions:
+
+- Assigned business or branch operations.
+- Operational configuration.
+- Staff scheduling.
+- Appointment management.
+- Queue management.
+- Customer management.
+- Service management where authorized.
+- Storefront editing where authorized.
+- Branch reporting.
+- Operational performance monitoring.
+
+No automatic ownership-transfer or unrestricted subscription control.
+
+## 7.3 Branch Manager
+
+Default permissions:
+
+- Assigned branch access.
+- Branch staff management.
+- Branch operating hours.
+- Branch-specific services.
+- Branch appointment management.
+- Branch queue management.
+- Branch customer operations.
+- Branch availability.
+- Branch operational reports.
+
+Cannot access unrelated branches unless explicitly authorized.
+
+## 7.4 Receptionist
+
+Default permissions:
+
+- Customer check-in.
+- Walk-in registration.
+- Queue management.
+- Appointment creation.
+- Appointment confirmation.
+- Appointment rescheduling where authorized.
+- Customer contact information required for operations.
+- Payment recording where authorized.
+- Daily operational visibility.
+
+No automatic access to unrestricted financial reports, ownership or sensitive business configuration.
+
+## 7.5 Barber / Stylist / Professional
+
+Default permissions:
+
+- Personal schedule.
+- Assigned appointments.
+- Assigned queue entries.
+- Personal availability.
+- Service status updates.
+- Relevant customer information.
+- Personal professional profile where authorized.
+- Assigned service management where explicitly permitted.
+
+No automatic access to business-wide financial records or subscription settings.
+
+## 7.6 Accountant / Finance Staff
+
+Default permissions:
+
+- Financial transactions.
+- Payment records.
+- Financial summaries.
+- Reconciliation.
+- Refund records.
+- Revenue reports.
+- Expense records where supported.
+
+No automatic access to staff permissions or unrelated operational settings.
+
+## 7.7 Configurable permissions
+
+Do not rely exclusively on hardcoded frontend role names.
+
+Implement permission-based authorization.
+
+The owner or appropriately authorized administrator should be able to grant or revoke additional permissions.
+
+Examples:
+
+- Allow a receptionist to record payments.
+- Allow a manager to edit service prices.
+- Allow a professional to manage their availability.
+- Allow a branch manager to view branch financial summaries.
+
+Use the existing permission architecture if available.
+
+Every sensitive operation must be checked on the backend.
+
+Revoked permissions must take effect immediately or according to a secure session invalidation strategy.
+
+---
+
+# 8. MULTI-BRANCH ARCHITECTURE
+
+One business may operate multiple branches.
+
+The system must distinguish:
+
+BUSINESS ≠ BRANCH.
+
+A business has one main identity and may have multiple branches.
+
+### Business-wide information
+
+- Brand identity.
+- General description.
+- Shared customer support details.
+- Shared service catalogue where configured.
+- Business-wide promotions.
+- General policies.
+
+### Branch-specific information
+
+- Branch name.
+- Address.
+- Map coordinates.
+- Opening hours.
+- Staff assignments.
+- Staff schedules.
+- Service availability.
+- Branch-specific pricing where supported.
+- Appointment availability.
+- Queue operations.
+- Temporary closures.
+- Branch-specific contact details.
+
+### Customer branch experience
+
+Customers must be able to:
+
+- View available branches.
+- Compare branch locations.
+- Select a branch.
+- View branch operating hours.
+- View branch professionals.
+- View branch availability.
+- Book at a selected branch.
+- Join a queue at a selected branch.
+
+### Business branch activities
+
+Authorized users must be able to:
+
+- Create branches.
+- Edit branches.
+- Deactivate branches.
+- Manage branch staff.
+- Configure branch schedules.
+- Configure services.
+- Manage queues.
+- Manage appointments.
+- Manage branch visibility.
+
+Branch data must not leak between businesses.
+
+---
+
+# 9. REVIEWS AND RATINGS
+
+Implement a complete review system.
+
+Customers should be able to:
+
+- View business ratings.
+- View professional ratings.
+- View written reviews.
+- Submit eligible reviews.
+- Edit or remove reviews according to policy.
+- Report inappropriate reviews.
+
+Business users should be able to:
+
+- View reviews.
+- Respond to reviews.
+- Monitor feedback.
+- Report abusive content.
+
+Platform moderators should be able to review reports and enforce moderation policies.
+
+### Review integrity
+
+- Restrict verified-visit reviews to eligible customer activities.
+- Prevent duplicate reviews for the same eligible activity.
+- Prevent businesses from editing customer reviews.
+- Keep moderation actions auditable.
+- Do not fabricate review counts or ratings.
+- Display accurate ratings derived from real eligible reviews.
+
+---
+
+# 10. OFFERS, PROMOTIONS AND LOYALTY
+
+Each business should be able to create and manage promotions.
+
+Support:
+
+- Discounts.
+- First-visit promotions.
+- Service bundles.
+- Seasonal offers.
+- Limited-time promotions.
+- Loyalty rewards.
+- Eligible service packages.
+
+Each promotion must support:
+
+- Name.
+- Description.
+- Applicable services.
+- Discount or offer value.
+- Start date.
+- End date.
+- Usage limits where needed.
+- Terms and conditions.
+- Active/inactive status.
+- Applicable branches.
+
+Customers should be able to view and use eligible promotions.
+
+The backend must validate promotion eligibility and prevent unauthorized or repeated use beyond the configured rules.
+
+Do not allow frontend-supplied discount values to determine the final transaction amount.
+
+---
+
+# 11. PAYMENTS AND FINANCIAL INTEGRATION
+
+Connect storefront actions to the existing payment architecture.
+
+Support the existing and planned payment methods where available, including:
+
+- Cash.
+- MTN Mobile Money.
+- Airtel Money.
+- Other supported payment providers.
+
+### Customer payment features
+
+- View required deposits.
+- Make supported online payments.
+- View payment status.
+- View transaction history.
+- Receive payment confirmation.
+- View receipts.
+- View permitted refund information.
+
+### Business payment features
+
+- View transactions.
+- Record authorized cash payments.
+- View deposit records.
+- Track payment status.
+- Manage permitted refunds.
+- Reconcile payments.
+- View financial reports.
+
+### Payment statuses
+
+Keep payment lifecycle independent of appointment lifecycle.
+
+Support appropriate statuses such as:
+
+- PENDING.
+- PROCESSING.
+- PAID.
+- FAILED.
+- CANCELLED.
+- REFUNDED.
+- PARTIALLY_REFUNDED.
+
+### Critical payment requirements
+
+- Verify payment on the server.
+- Do not trust screenshots or customer claims as payment confirmation.
+- Validate provider callbacks or webhooks.
+- Implement idempotency.
+- Prevent duplicate transaction processing.
+- Record transaction references.
+- Track payment failures.
+- Handle refunds safely.
+- Keep an audit trail.
+- Never mark a payment PAID without valid verification.
+
+Do not invent payment integrations that are not configured.
+
+---
+
+# 12. NOTIFICATIONS AND COMMUNICATION
+
+Integrate the storefront with the existing notification infrastructure.
+
+Support channels where available:
+
+- In-app notifications.
+- WhatsApp.
+- SMS.
+- Email.
+
+### Customer notification events
+
+- Appointment created.
+- Appointment confirmed.
+- Appointment rejected.
+- Appointment cancelled.
+- Appointment rescheduled.
+- Appointment reminder.
+- Queue entry created.
+- Queue position updated where appropriate.
+- Customer called.
+- Payment initiated.
+- Payment verified.
+- Payment failed.
+- Refund processed.
+- Relevant business announcement.
+- Eligible review invitation.
+
+### Business notification events
+
+- New appointment.
+- Appointment cancellation.
+- Appointment rescheduling.
+- New walk-in customer.
+- Customer joins queue.
+- Customer payment confirmation.
+- Payment failure.
+- New review.
+- Customer support issue.
+- Important business system updates.
+
+### Notification requirements
+
+- Support English and Kinyarwanda where applicable.
+- Allow appropriate notification preferences.
+- Track delivery status.
+- Handle failed deliveries.
+- Retry safely.
+- Prevent duplicate notifications.
+- Record notification events.
+- Obtain appropriate consent for marketing messages.
+
+Do not treat marketing notifications and operational notifications as the same thing.
+
+---
+
+# 13. MARKETPLACE DISCOVERY
+
+The public SokoStyle marketplace must allow customers to discover published businesses.
+
+Implement:
+
+- Business search.
+- Category filters.
+- Location filters.
+- Branch discovery.
+- Service-based search.
+- Business profile previews.
+- Ratings based on real reviews.
+- Featured businesses where legitimately configured.
+- Business verification indicators.
+- Promotion discovery.
+- Direct storefront links.
+
+Customers must be able to move from marketplace discovery directly to the relevant business storefront.
+
+A business must be eligible for public discovery only when it satisfies the platform's publishing and visibility requirements.
+
+Support two separate concepts:
+
+1. Storefront published and accessible by direct link.
+2. Storefront discoverable in the public marketplace.
+
+These settings should not automatically be treated as identical.
+
+---
+
+# 14. STOREFRONT CONFIGURATION
+
+Business owners and authorized managers must be able to configure the customer-facing experience.
+
+Support configuration for:
+
+- Storefront publishing.
+- Marketplace visibility.
+- Appointment availability.
+- Walk-in queue availability.
+- Public service prices.
+- Public staff profiles.
+- Gallery visibility.
+- Public reviews.
+- Promotions.
+- WhatsApp contact.
+- Customer registration requirements.
+- Deposit requirements.
+- Branch selection.
+- Professional selection.
+- Service booking methods.
+- Business announcements.
+
+A business must be able to enable or disable appropriate features without requiring a developer to modify the code.
+
+However, disabling a storefront feature must not delete its historical data.
+
+---
+
+# 15. BUSINESS CATEGORY TEMPLATES
+
+Use business category templates as initial configuration defaults, not rigid limitations.
+
+Suggested defaults:
+
+### Barbershop
+- Walk-in queue enabled.
+- Appointment booking available.
+- Multiple professionals supported.
+- First-come-first-served queue suggested.
+
+### Hair salon
+- Appointment booking enabled.
+- Walk-in queue available.
+- Multiple professionals supported.
+
+### Beauty salon
+- Appointment booking enabled.
+- Walk-in queue available.
+- Service-based scheduling.
+
+### Nail studio
+- Appointment booking enabled.
+- Walk-in queue optional.
+- Service duration and professional availability.
+
+### Spa and wellness
+- Appointment scheduling prioritized.
+- Treatment duration management.
+- Professional availability.
+- Optional deposits.
+
+### Independent professional
+- Individual storefront.
+- Professional service catalogue.
+- Personal calendar.
+- Appointment booking.
+- Optional queue functionality.
+
+Owners must be able to customize their operating methods.
+
+---
+
+# 16. CUSTOMER AND BUSINESS SUPPORT FEATURES
+
+Include:
+
+- Business contact information.
+- WhatsApp contact.
+- Phone calling.
+- Customer support access.
+- Business announcements.
+- Booking policies.
+- Cancellation policies.
+- Deposit policies.
+- Privacy information.
+- Terms and conditions.
+- Location directions.
+- QR code generation.
+- Storefront sharing links.
+
+Customers should be able to access support without exposing internal business management information.
+
+---
+
+# 17. PLATFORM ADMINISTRATION
+
+Integrate public storefront operations with SokoStyle's existing platform administration system.
+
+Support appropriate platform roles:
+
+- Superadmin.
+- Platform Operations.
+- Customer Support.
+- Finance Administrator.
+- Content Moderator.
+- Technical Administrator.
+
+Platform capabilities may include:
+
+- Business onboarding.
+- Business verification.
+- Storefront moderation.
+- Review moderation.
+- Report handling.
+- Business status management.
+- Platform subscription administration.
+- Platform payment reconciliation.
+- Support case management.
+- System monitoring.
+- Audit log review.
+
+Platform staff must have permission-based access.
+
+Do not automatically grant every platform employee unrestricted access to private customer or business data.
+
+All sensitive administrative activities must be auditable.
+
+---
+
+# 18. ORIGINAL SOKOSTYLE FEATURES MUST BE PRESERVED
+
+The storefront integration must not result in the removal, weakening or abandonment of the original SokoStyle product capabilities.
+
+Inspect and preserve the following where they exist in the project:
+
+1. Quick-Block for manually creating phone or offline appointments.
+2. Visual Service Configurator.
+3. Automated Operational Buffer between appointments.
+4. Chair-linked subscriptions.
+5. Independent Artist Multi-Tenancy.
+6. Artist calendar timeline.
+7. Automated storefront activation.
+8. Social storefront links.
+9. QR code generation.
+10. Multi-branch operations.
+11. Multiple professionals.
+12. Configurable appointment and walk-in workflows.
+13. Business subscriptions.
+14. Deposit and payment workflows.
+15. Customer retention and relationship management.
+
+If any capability is incomplete, document its actual status.
+
+Do not silently remove it or replace it with a simplified alternative.
+
+Integrate it with the new storefront wherever relevant.
+
+---
+
+# 19. UNIVERSAL IDENTITY AND ACCOUNT RELATIONSHIPS
+
+The platform must support one global user identity with multiple roles and business relationships.
+
+Examples:
+
+- A person owns one business.
+- A person owns multiple businesses.
+- A person works at multiple businesses.
+- A person visits multiple businesses as a customer.
+- A person is a professional at one business and a customer at another.
+- A business owner can also book appointments as a customer.
+
+Do not create duplicate user accounts simply because a user has multiple roles.
+
+Support:
+
+- Global identity.
+- Business memberships.
+- Branch memberships.
+- Role assignments.
+- Permission assignments.
+- Customer relationships.
+- Active workspace selection.
+
+Accepting an employee invitation must not create a duplicate account when the user already exists.
+
+Removing an employee must revoke their business membership and access, not delete their personal SokoStyle identity.
+
+Workspace switching must revalidate authorization.
+
+Tenant-specific cached data must not remain accessible after switching to another business.
+
+---
+
+# 20. DATA ARCHITECTURE AND SECURITY
+
+Inspect the existing schema before changing it.
+
+Extend existing entities wherever possible.
+
+The implementation must correctly represent:
+
+- Users.
+- User profiles.
+- Businesses.
+- Business memberships.
+- Branches.
+- Branch memberships.
+- Roles.
+- Permissions.
+- Role-permission relationships.
+- Service catalogues.
+- Service categories.
+- Professionals.
+- Staff schedules.
+- Appointments.
+- Queue entries.
+- Customers.
+- Customer-business relationships.
+- Payments.
+- Reviews.
+- Promotions.
+- Notifications.
+- Business media.
+- Storefront configurations.
+- Audit logs.
+- Subscription records.
+
+Use the existing naming conventions and schema patterns.
+
+### Security requirements
+
+- Enforce tenant isolation.
+- Enforce server-side authorization.
+- Validate all incoming data.
+- Prevent unauthorized business access.
+- Protect customer information.
+- Protect payment information.
+- Use secure media upload rules.
+- Prevent insecure direct object references.
+- Restrict platform administration.
+- Audit sensitive changes.
+- Protect against duplicate submissions.
+- Use safe database transactions.
+- Ensure permissions cannot be bypassed by manipulating frontend requests.
+
+If the project uses database-level row security, ensure the policies correctly enforce these rules.
+
+Never trust a frontend-supplied business ID as proof of authorization.
+
+---
+
+# 21. STOREFRONT AND BUSINESS WORKSPACE SYNCHRONIZATION
+
+This section is especially important.
+
+Every customer-facing action must connect to the appropriate business operation.
+
+Implement and verify the following integration relationships.
+
+| Customer action | Required business-system effect |
+|---|---|
+| Views a service | Retrieves current service information |
+| Selects a professional | Checks actual professional availability |
+| Books an appointment | Creates a real appointment record |
+| Cancels an appointment | Updates appointment and availability |
+| Joins a queue | Creates a real queue entry |
+| Leaves a queue | Updates the actual queue record |
+| Makes payment | Creates and verifies a real transaction |
+| Submits a review | Creates an eligible review record |
+| Saves a favorite | Updates customer preferences |
+| Uses a promotion | Records and validates promotion usage |
+| Selects a branch | Uses branch-specific information |
+
+The reverse direction must also work.
+
+| Business action | Required storefront effect |
+|---|---|
+| Changes service price | Updates displayed price |
+| Deactivates service | Prevents new bookings |
+| Changes professional availability | Updates bookable slots |
+| Changes opening hours | Updates public hours |
+| Closes branch temporarily | Displays closure and blocks inappropriate bookings |
+| Changes business profile | Updates storefront information |
+| Publishes promotion | Makes promotion publicly visible |
+| Disables queue | Removes or disables queue registration |
+| Changes branch information | Updates relevant customer-facing information |
+| Unpublishes storefront | Restricts public access according to visibility rules |
+
+No critical workflow should depend on manually editing database records.
+
+Use appropriate event handling, cache invalidation, transactions and synchronization mechanisms.
+
+---
+
+# 22. STOREFRONT USER EXPERIENCE AND DESIGN
+
+The storefront must feel like a polished, modern, professional product.
+
+Use the existing SokoStyle design system.
+
+Brand direction:
+
+- Deep plum: `#702B50`
+- Coral: `#E77B79`
+- Warm gold: `#D4A35C`
+- Soft cream: `#F8F3F5`
+
+The brand identity should remain consistent without forcing every business to use the same visual identity.
+
+### Recommended storefront structure
+
+1. Business header.
+2. Business cover image.
+3. Business name and verification indicator.
+4. Location and operating status.
+5. Main action buttons:
+   - Book Appointment.
+   - Join Queue, when enabled.
+6. Business navigation:
+   - Home.
+   - Services.
+   - Team.
+   - Reviews.
+7. Featured services.
+8. Professionals.
+9. Gallery.
+10. Offers and promotions.
+11. Business description.
+12. Opening hours.
+13. Branch locations.
+14. Reviews.
+15. Contact information.
+16. Policies.
+17. Footer.
+
+The layout must adapt to enabled business features.
+
+Do not show broken buttons or actions for disabled features.
+
+### Customer dashboard design
+
+Create a clean, intuitive experience with:
+
+- Simple navigation.
+- Clear appointment status.
+- Clear queue status.
+- Easy access to customer history.
+- Payment visibility.
+- Notifications.
+- Responsive mobile layouts.
+
+### Business dashboard integration
+
+Do not duplicate the existing business dashboard.
+
+Connect the new storefront controls to the existing owner, manager and staff workspaces.
+
+Make it easy for authorized users to preview their public storefront and manage its content.
+
+### Responsive requirements
+
+Test:
+
+- Mobile phones.
+- Tablets.
+- Desktop screens.
+- Different viewport sizes.
+
+Prioritize mobile usability because customers may access storefronts from shared links, WhatsApp and QR codes.
+
+---
+
+# 23. ADDITIONAL CUSTOMER EXPERIENCE FEATURES
+
+Where appropriate and compatible with the existing architecture, support:
+
+- QR code storefront access.
+- Shareable business links.
+- Favorite businesses.
+- Favorite professionals.
+- Loyalty programmes.
+- Gift vouchers.
+- Service packages.
+- Business announcements.
+- Customer support requests.
+- Booking policies.
+- Customer visit history.
+- Service feedback.
+
+Do not implement these as disconnected visual placeholders.
+
+Any implemented feature must have its necessary backend functionality, data model, permissions and validation.
+
+---
+
+# 24. REQUIRED ACCEPTANCE TESTS
+
+Do not declare the storefront complete simply because the pages render.
+
+Test actual user journeys from beginning to end.
+
+## Test A — Business onboarding
+
+1. Register a new business.
+2. Configure business information.
+3. Create a branch.
+4. Add services.
+5. Add professionals.
+6. Configure operating hours.
+7. Configure appointment and queue settings.
+8. Publish storefront.
+9. Open public storefront without business authentication.
+10. Verify displayed information.
+
+Expected result: The public storefront displays real information from the registered business.
+
+## Test B — Customer discovery
+
+1. Open marketplace.
+2. Search for a business.
+3. Filter by category.
+4. Filter by location.
+5. Open a business storefront.
+6. Browse services.
+7. View professionals.
+8. View branch information.
+9. View reviews.
+
+Expected result: Discovery leads to the correct business and its actual published information.
+
+## Test C — Appointment booking
+
+1. Customer selects a service.
+2. Customer selects a branch.
+3. Customer selects a professional.
+4. Customer selects a date and time.
+5. Customer enters contact information.
+6. Customer confirms.
+7. Appointment appears in the business workspace.
+8. Professional sees the appointment.
+9. Customer receives confirmation.
+10. Customer views the appointment in their dashboard.
+
+Expected result: One correctly linked appointment exists across all relevant interfaces.
+
+## Test D — Walk-in queue
+
+1. Customer opens storefront.
+2. Customer selects a service.
+3. Customer joins the queue.
+4. Business receptionist sees the queue entry.
+5. Authorized staff assigns a professional.
+6. Professional calls the customer.
+7. Customer receives an update.
+8. Professional starts the service.
+9. Service is completed.
+10. Customer sees the updated status.
+
+Expected result: Queue state remains consistent across customer, receptionist and professional interfaces.
+
+## Test E — Payment
+
+1. Customer initiates an eligible payment.
+2. Transaction is created.
+3. Payment provider processes the transaction.
+4. Server verifies payment.
+5. Payment status updates.
+6. Business sees the verified transaction.
+7. Customer sees the correct payment status.
+8. Receipt is accessible where supported.
+
+Expected result: Payment status is never determined solely by frontend confirmation.
+
+## Test F — Business updates
+
+1. Owner changes a service price.
+2. Customer refreshes storefront.
+3. Updated price appears.
+4. Owner disables a service.
+5. Customer can no longer book that service.
+6. Manager changes professional availability.
+7. Booking slots update.
+8. Branch temporarily closes.
+9. Customers see the correct closure information.
+
+Expected result: Storefront reflects actual business configuration.
+
+## Test G — Permissions
+
+1. Owner creates a receptionist account.
+2. Receptionist signs in.
+3. Receptionist can manage authorized queue and appointment operations.
+4. Receptionist attempts to access owner-only settings.
+5. Access is denied.
+6. Owner revokes receptionist membership.
+7. Receptionist attempts to access the business again.
+8. Access is denied.
+
+Expected result: Permissions are enforced by the backend, not merely hidden in the interface.
+
+## Test H — Multi-branch operations
+
+1. Create two branches.
+2. Assign different professionals.
+3. Configure different operating hours.
+4. Configure different queue availability.
+5. Create appointments at both branches.
+6. Open each branch storefront context.
+7. Verify correct schedules, staff and availability.
+8. Attempt cross-business data access.
+
+Expected result: Branch operations remain correctly separated and tenant data is isolated.
+
+## Test I — Customer account
+
+1. Browse as a guest.
+2. Complete an eligible guest booking or queue flow.
+3. Register or sign in.
+4. Link the eligible activity to the correct customer identity.
+5. View customer dashboard.
+6. Verify appointment, queue and payment history.
+7. Save a favorite.
+8. Submit an eligible review.
+
+Expected result: Customer data is associated with the correct global identity without creating unnecessary duplicate accounts.
+
+## Test J — Reviews and promotions
+
+1. Complete an eligible service.
+2. Submit a review.
+3. Verify review eligibility.
+4. Confirm the business receives the review.
+5. Publish a promotion.
+6. Display it on the storefront.
+7. Apply the promotion to an eligible transaction.
+8. Verify usage limits and pricing on the backend.
+
+Expected result: Reviews and promotions work as actual business features.
+
+---
+
+# 25. RELEASE-BLOCKING CONDITIONS
+
+The storefront must not be considered production-ready if any of these critical defects exist:
+
+- A customer can book an unavailable appointment slot.
+- Two professionals can claim the same queue entry.
+- A customer can access another customer's private records.
+- One business can access another business's private information.
+- A receptionist can perform unauthorized owner operations.
+- A revoked employee can continue accessing the business.
+- An unverified payment is marked paid.
+- A storefront displays outdated prices or availability after the system has successfully updated them.
+- A disabled service remains bookable.
+- A closed branch continues accepting inappropriate bookings.
+- Critical customer actions require manual database editing.
+- Important customer records disappear.
+- Critical notifications are duplicated or incorrectly delivered.
+- Payment records cannot be reconciled.
+- The customer cannot access the correct booking or queue status.
+- A business owner cannot manage ordinary storefront settings without developer intervention.
+
+Fix critical defects before release.
+
+---
+
+# 26. IMPLEMENTATION RULES
+
+Follow these rules throughout development:
+
+1. Inspect before modifying.
+2. Reuse existing components and backend services.
+3. Preserve all working SokoStyle features.
+4. Extend existing database structures instead of creating unnecessary duplicates.
+5. Do not create fake or hardcoded business data as a substitute for backend integration.
+6. Do not use mock actions for production functionality.
+7. Do not create buttons that have no working action.
+8. Do not leave critical workflows as visual placeholders.
+9. Do not bypass existing authentication or permission rules.
+10. Do not break existing dashboards.
+11. Do not introduce duplicate user identities.
+12. Do not expose cross-tenant information.
+13. Do not mark features complete without testing.
+14. Maintain the existing technology stack unless a documented technical requirement justifies a change.
+15. Preserve the original SokoStyle product vision.
+16. Implement responsive layouts.
+17. Handle errors and loading states properly.
+18. Validate data on the backend.
+19. Keep customer and business experiences synchronized.
+20. Document any functionality that cannot yet be completed because of missing integrations or dependencies.
+
+If an existing architectural decision conflicts with a requirement, inspect the implementation, explain the conflict and choose the safest compatible approach. Do not silently discard the requirement.
+
+---
+
+# 27. REQUIRED FINAL DELIVERABLE
+
+After inspecting and implementing the work, provide a detailed implementation report.
+
+The report must contain:
+
+## A. Existing system assessment
+- What already existed.
+- What was working.
+- What was incomplete.
+- What was disconnected.
+- What needed modification.
+
+## B. Implementation completed
+List every implemented feature.
+
+## C. Database and backend changes
+Explain:
+- Existing entities reused.
+- Entities modified.
+- New entities created.
+- APIs and services added.
+- Permission changes.
+- Synchronization logic.
+
+## D. Customer experience
+Explain the complete guest and registered customer journeys.
+
+## E. Business experience
+Explain how owners, managers, receptionists, professionals and accountants manage storefront operations.
+
+## F. Integration verification
+Show how storefront actions connect to business workspace records and how business changes update the storefront.
+
+## G. Testing report
+For every acceptance test, provide:
+
+- PASS — successfully tested with evidence.
+- FAIL — tested and failed.
+- BLOCKED — cannot be tested because of a dependency.
+- NOT TESTED — implementation exists but has not been verified.
+- NOT APPLICABLE — genuinely irrelevant to the existing system.
+
+Never mark something PASS merely because a page or button exists.
+
+## H. Remaining work
+List every incomplete feature, technical dependency, unresolved decision and production blocker.
+
+## I. Release readiness
+State whether the system is:
+
+- Not ready for testing.
+- Ready for internal testing.
+- Ready for real-business acceptance testing.
+- Ready for production release.
+
+Explain the evidence supporting the status.
+
+---
+
+# FINAL INSTRUCTION
+
+Build the complete, integrated SokoStyle storefront and customer experience described in this specification.
+
+The storefront is a core operating component of SokoStyle, not an independent website.
+
+Customers must be able to discover businesses, explore services, select professionals, book appointments, join walk-in queues, make eligible payments, manage their activities and interact with businesses.
+
+Businesses must be able to control their storefronts, manage customers, staff, branches, services, schedules, appointments, queues, payments, reviews and promotions through their existing management workspaces.
+
+All features must connect to the real underlying system.
+
+**Do not skip requirements because the specification is long. Do not silently omit features. Do not replace complex functionality with simplified placeholders.**
+
+Maintain a traceable checklist of every requirement in this prompt and report its implementation and testing status.
+
+If the entire scope cannot be completed in one development session, implement it in logical phases while preserving the full requirements checklist. Clearly identify what remains. Never claim the whole specification is complete when only one phase has been implemented.
+
+The final objective is one unified SokoStyle platform where the customer storefront, business operations, staff workspaces, marketplace, appointments, queues, payments and customer relationships work together as one system.

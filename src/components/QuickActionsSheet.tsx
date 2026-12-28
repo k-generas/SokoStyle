@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Zap, type LucideIcon } from 'lucide-react';
 
 export interface QuickActionItem {
@@ -27,16 +28,20 @@ export function QuickActionsSheet({
 
   if (actions.length === 0) return null;
 
-  const fabBottomClass = hasBottomNav ? 'bottom-[76px] md:bottom-6' : 'bottom-5 md:bottom-6';
+  const fabBottomClass = hasBottomNav
+    ? 'bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-6'
+    : 'bottom-[calc(20px+env(safe-area-inset-bottom,0px))] md:bottom-6';
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-expanded={open}
         aria-label="Open quick actions"
-        className={`fixed ${fabBottomClass} left-4 z-30 h-11 px-4 rounded-full bg-[#006e51] hover:bg-[#005841] active:scale-[0.97] text-white font-display text-[13px] font-bold shadow-[0_8px_24px_rgba(0,110,81,0.32)] inline-flex items-center gap-1.5 transition-all cursor-pointer`}
+        className={`fixed ${fabBottomClass} left-4 z-[44] transform-gpu will-change-transform h-11 px-4 rounded-full bg-[#006e51] hover:bg-[#005841] active:scale-[0.97] text-white font-display text-[13px] font-bold shadow-[0_8px_24px_rgba(0,110,81,0.32)] inline-flex items-center gap-1.5 transition-all cursor-pointer`}
       >
         <Zap className="w-4 h-4 fill-[#4ade80] text-[#4ade80] shrink-0" />
         <span className="whitespace-nowrap">Quick Actions</span>
@@ -113,6 +118,7 @@ export function QuickActionsSheet({
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }

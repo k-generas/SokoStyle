@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, RotateCcw, Send, X } from 'lucide-react';
 
 interface ChatMessage {
@@ -114,16 +115,20 @@ export function SokoAssistant({
       />
     );
 
-  const fabBottomClass = hasBottomNav ? 'bottom-[74px] md:bottom-6' : 'bottom-5 md:bottom-6';
+  const fabBottomClass = hasBottomNav
+    ? 'bottom-[calc(74px+env(safe-area-inset-bottom,0px))] md:bottom-6'
+    : 'bottom-[calc(20px+env(safe-area-inset-bottom,0px))] md:bottom-6';
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Soko AI assistant"
         aria-expanded={open}
-        className={`fixed ${fabBottomClass} right-4 z-30 w-14 h-14 rounded-full p-[3px] bg-gradient-to-tr from-[#006e51] via-[#19c35b] to-[#f59e0b] shadow-[0_8px_24px_rgba(11,21,38,0.28)] hover:scale-[1.04] active:scale-[0.96] transition-transform cursor-pointer`}
+        className={`fixed ${fabBottomClass} right-4 z-[44] transform-gpu will-change-transform w-14 h-14 rounded-full p-[3px] bg-gradient-to-tr from-[#006e51] via-[#19c35b] to-[#f59e0b] shadow-[0_8px_24px_rgba(11,21,38,0.28)] hover:scale-[1.04] active:scale-[0.96] transition-transform cursor-pointer`}
       >
         <span className="block w-full h-full rounded-full overflow-hidden bg-white p-[1.5px]">
           {renderAvatar('w-full h-full')}
@@ -279,6 +284,7 @@ export function SokoAssistant({
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }
