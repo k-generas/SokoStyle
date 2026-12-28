@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -31,16 +32,24 @@ import type {
   BusinessRecord,
   BusinessRole,
   BusinessStatus,
+  GalleryItemRecord,
+  GalleryStatus,
   MemberRecord,
   OperationalConfig,
+  OrderStatus,
   PaymentRecord,
   PermissionKey,
+  ProductOrderRecord,
   ProductRecord,
   PublicReviewRecord,
   QueueTicketRecord,
   ResourceRecord,
   ResourceType,
+  ServiceOption,
+  ServicePricingModel,
   ServiceRecord,
+  ServiceStatus,
+  WebsiteConfig,
 } from '../types/sokostyle';
 import { syncPublicBusiness } from './platformService';
 import { syncOwnerMembershipIndex } from './identityService';
@@ -400,7 +409,11 @@ export async function updateBusinessIdentity(
     announcement: string;
     bookingPolicy: string;
     galleryUrls: string[];
+    galleryCategories: string[];
+    serviceCategories: string[];
     storefrontSettings: NonNullable<BusinessRecord['storefrontSettings']>;
+    websiteConfig: WebsiteConfig;
+    websiteDraft: WebsiteConfig;
     hostSalonName: string;
     hostSalonSlug: string;
     chairRentalNote: string;
@@ -723,29 +736,63 @@ export async function createService(
     category: string;
     description?: string;
     imageUrl?: string;
+    additionalImageUrls?: string[];
     durationMinutes: number;
     bufferMinutes: number;
     priceRwf: number;
+    priceMaxRwf?: number;
+    pricingModel?: ServicePricingModel;
+    options?: ServiceOption[];
+    preparationNote?: string;
+    bookingPolicyNote?: string;
+    availableBranchIds?: string[];
+    availableStaffIds?: string[];
+    sortOrder?: number;
+    isPackage?: boolean;
+    includedServiceNames?: string[];
     requiresResource: boolean;
     resourceType: ResourceType;
+    status?: ServiceStatus;
   },
 ): Promise<string> {
   const serviceId = makeSlugId('svc');
   const path = `businesses/${businessId}/services/${serviceId}`;
   try {
     const batch = writeBatch(db);
+    const model: ServicePricingModel = input.pricingModel ?? 'fixed';
+    const basePrice = Math.max(0, Math.round(input.priceRwf));
+    const maxPrice = input.priceMaxRwf ? Math.max(basePrice, Math.round(input.priceMaxRwf)) : undefined;
     batch.set(doc(db, 'businesses', businessId, 'services', serviceId), {
       businessId,
       name: input.name.trim().slice(0, 100),
       category: input.category.trim().slice(0, 60) || 'General',
-      description: (input.description ?? '').trim().slice(0, 300),
+      description: (input.description ?? '').trim().slice(0, 400),
       ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 400) } : {}),
+      ...(input.additionalImageUrls && input.additionalImageUrls.length > 0
+        ? { additionalImageUrls: input.additionalImageUrls.slice(0, 8).map((u) => u.trim().slice(0, 400)) }
+        : {}),
       durationMinutes: Math.max(5, Math.min(600, Math.round(input.durationMinutes))),
       bufferMinutes: Math.max(0, Math.min(120, Math.round(input.bufferMinutes))),
-      priceRwf: Math.max(0, Math.round(input.priceRwf)),
+      priceRwf: basePrice,
+      ...(maxPrice !== undefined ? { priceMaxRwf: maxPrice } : {}),
+      pricingModel: model,
+      ...(input.options && input.options.length > 0 ? { options: input.options.slice(0, 30) } : {}),
+      ...(input.preparationNote?.trim() ? { preparationNote: input.preparationNote.trim().slice(0, 300) } : {}),
+      ...(input.bookingPolicyNote?.trim() ? { bookingPolicyNote: input.bookingPolicyNote.trim().slice(0, 300) } : {}),
+      ...(input.availableBranchIds && input.availableBranchIds.length > 0
+        ? { availableBranchIds: input.availableBranchIds.slice(0, 30) }
+        : {}),
+      ...(input.availableStaffIds && input.availableStaffIds.length > 0
+        ? { availableStaffIds: input.availableStaffIds.slice(0, 50) }
+        : {}),
+      sortOrder: Math.max(0, Math.min(10000, Math.round(input.sortOrder ?? 0))),
+      ...(input.isPackage ? { isPackage: true } : {}),
+      ...(input.includedServiceNames && input.includedServiceNames.length > 0
+        ? { includedServiceNames: input.includedServiceNames.slice(0, 20) }
+        : {}),
       requiresResource: input.requiresResource,
       resourceType: input.requiresResource ? input.resourceType : 'none',
-      status: 'active',
+      status: input.status ?? 'active',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -757,12 +804,13 @@ export async function createService(
       version: 1,
       changedByUid: user.uid,
       changedByName: actorName(user),
-      summary: `Added service "${input.name.trim()}" (${input.priceRwf.toLocaleString('en-US')} RWF · ${input.durationMinutes}m).`,
+      summary: `Added service "${input.name.trim()}" (${basePrice.toLocaleString('en-US')} RWF · ${model} · ${input.durationMinutes}m).`,
       effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
       previousValues: {},
       newValues: {
         name: input.name.trim(),
-        priceRwf: input.priceRwf,
+        priceRwf: basePrice,
+        pricingModel: model,
         durationMinutes: input.durationMinutes,
       },
       createdAt: serverTimestamp(),
@@ -783,12 +831,23 @@ export async function updateService(
     category: string;
     description: string;
     imageUrl: string;
+    additionalImageUrls: string[];
     durationMinutes: number;
     bufferMinutes: number;
     priceRwf: number;
+    priceMaxRwf: number;
+    pricingModel: ServicePricingModel;
+    options: ServiceOption[];
+    preparationNote: string;
+    bookingPolicyNote: string;
+    availableBranchIds: string[];
+    availableStaffIds: string[];
+    sortOrder: number;
+    isPackage: boolean;
+    includedServiceNames: string[];
     requiresResource: boolean;
     resourceType: ResourceType;
-    status: 'active' | 'archived';
+    status: ServiceStatus;
   }>,
 ): Promise<void> {
   const path = `businesses/${businessId}/services/${service.id}`;
@@ -919,6 +978,177 @@ export async function updateProduct(
       effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
       previousValues: { priceRwf: product.priceRwf, stockQty: product.stockQty, status: product.status },
       newValues: sanitizeAuditPayload(updates as Record<string, unknown>),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadGalleryItems(businessId: string): Promise<GalleryItemRecord[]> {
+  const path = `businesses/${businessId}/gallery`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    const rows: GalleryItemRecord[] = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<GalleryItemRecord, 'id'>),
+    }));
+    rows.sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+    });
+    return rows;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createGalleryItem(
+  user: User,
+  businessId: string,
+  input: {
+    imageUrl: string;
+    title?: string;
+    caption?: string;
+    category: string;
+    serviceId?: string;
+    serviceName?: string;
+    staffId?: string;
+    staffName?: string;
+    branchId?: string;
+    branchName?: string;
+    status: GalleryStatus;
+    featured: boolean;
+    customerConsentConfirmed: boolean;
+    sortOrder?: number;
+  },
+): Promise<string> {
+  const itemId = makeSlugId('gal');
+  const path = `businesses/${businessId}/gallery/${itemId}`;
+  try {
+    const safeStatus: GalleryStatus =
+      input.status === 'published' && !input.customerConsentConfirmed
+        ? 'private'
+        : input.status;
+    await setDoc(doc(db, 'businesses', businessId, 'gallery', itemId), {
+      businessId,
+      imageUrl: input.imageUrl.trim().slice(0, 400),
+      ...(input.title?.trim() ? { title: input.title.trim().slice(0, 100) } : {}),
+      ...(input.caption?.trim() ? { caption: input.caption.trim().slice(0, 300) } : {}),
+      category: input.category.trim().slice(0, 60) || 'Featured Work',
+      ...(input.serviceId ? { serviceId: input.serviceId.slice(0, 128) } : {}),
+      ...(input.serviceName ? { serviceName: input.serviceName.slice(0, 100) } : {}),
+      ...(input.staffId ? { staffId: input.staffId.slice(0, 128) } : {}),
+      ...(input.staffName ? { staffName: input.staffName.slice(0, 120) } : {}),
+      ...(input.branchId ? { branchId: input.branchId.slice(0, 128) } : {}),
+      ...(input.branchName ? { branchName: input.branchName.slice(0, 100) } : {}),
+      status: safeStatus,
+      featured: Boolean(input.featured),
+      customerConsentConfirmed: Boolean(input.customerConsentConfirmed),
+      sortOrder: Math.max(0, Math.min(10000, Math.round(input.sortOrder ?? 0))),
+      uploadedByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return itemId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateGalleryItem(
+  businessId: string,
+  item: GalleryItemRecord,
+  updates: Partial<{
+    imageUrl: string;
+    title: string;
+    caption: string;
+    category: string;
+    serviceId: string;
+    serviceName: string;
+    staffId: string;
+    staffName: string;
+    branchId: string;
+    branchName: string;
+    status: GalleryStatus;
+    featured: boolean;
+    customerConsentConfirmed: boolean;
+    sortOrder: number;
+  }>,
+): Promise<void> {
+  const path = `businesses/${businessId}/gallery/${item.id}`;
+  try {
+    const nextConsent = updates.customerConsentConfirmed ?? item.customerConsentConfirmed;
+    const nextStatus: GalleryStatus = updates.status ?? item.status;
+    const safeStatus: GalleryStatus =
+      nextStatus === 'published' && !nextConsent ? 'private' : nextStatus;
+    const patch: Record<string, unknown> = {
+      status: safeStatus,
+      updatedAt: serverTimestamp(),
+    };
+    (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
+      if (k === 'status') return;
+      if (updates[k] !== undefined) patch[k] = updates[k];
+    });
+    await updateDoc(doc(db, 'businesses', businessId, 'gallery', item.id), patch);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteGalleryItem(businessId: string, itemId: string): Promise<void> {
+  const path = `businesses/${businessId}/gallery/${itemId}`;
+  try {
+    await deleteDoc(doc(db, 'businesses', businessId, 'gallery', itemId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function loadProductOrders(businessId: string): Promise<ProductOrderRecord[]> {
+  const path = `businesses/${businessId}/orders`;
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(100)),
+    );
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<ProductOrderRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function updateProductOrderStatus(
+  user: User,
+  businessId: string,
+  order: ProductOrderRecord,
+  status: OrderStatus,
+  notes?: string,
+): Promise<void> {
+  const path = `businesses/${businessId}/orders/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'orders', order.id), {
+      status,
+      ...(notes !== undefined ? { notes: notes.trim().slice(0, 300) } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'order',
+      scopeId: order.id,
+      scopeName: order.orderCode.slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Order ${order.orderCode} status changed from ${order.status} to ${status}.`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { status: order.status },
+      newValues: { status },
       createdAt: serverTimestamp(),
     });
     await batch.commit();

@@ -240,7 +240,8 @@ service cloud.firestore {
           'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
-          'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
+          'announcement', 'bookingPolicy', 'galleryUrls', 'galleryCategories',
+          'serviceCategories', 'storefrontSettings', 'websiteConfig', 'websiteDraft',
           'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
           'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
           'onboardingCompleted', 'config', 'createdAt', 'updatedAt'
@@ -267,7 +268,11 @@ service cloud.firestore {
         && isOptString(data, 'announcement', 280)
         && isOptString(data, 'bookingPolicy', 500)
         && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
+        && (!('galleryCategories' in data) || isStringList(data.galleryCategories, 30))
+        && (!('serviceCategories' in data) || isStringList(data.serviceCategories, 30))
         && (!('storefrontSettings' in data) || data.storefrontSettings is map)
+        && (!('websiteConfig' in data) || data.websiteConfig is map)
+        && (!('websiteDraft' in data) || data.websiteDraft is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
         && isOptString(data, 'chairRentalNote', 240)
@@ -293,9 +298,10 @@ service cloud.firestore {
           'acceptsAppointments', 'phone', 'whatsappPhone', 'email', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
-          'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
+          'announcement', 'bookingPolicy', 'galleryUrls', 'galleryItems',
+          'galleryCategories', 'serviceCategories', 'storefrontSettings', 'websiteConfig',
           'hostSalonName', 'hostSalonSlug',
-          'branches', 'services', 'products', 'staffNames', 'updatedAt'
+          'branches', 'services', 'products', 'staffNames', 'staffProfiles', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -322,13 +328,18 @@ service cloud.firestore {
         && isOptString(data, 'announcement', 280)
         && isOptString(data, 'bookingPolicy', 500)
         && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
+        && (!('galleryItems' in data) || isBoundedList(data.galleryItems, 40))
+        && (!('galleryCategories' in data) || isStringList(data.galleryCategories, 30))
+        && (!('serviceCategories' in data) || isStringList(data.serviceCategories, 30))
         && (!('storefrontSettings' in data) || data.storefrontSettings is map)
+        && (!('websiteConfig' in data) || data.websiteConfig is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
         && isBoundedList(data.branches, 30)
         && isBoundedList(data.services, 80)
         && (!('products' in data) || isBoundedList(data.products, 80))
         && isStringList(data.staffNames, 50)
+        && (!('staffProfiles' in data) || isBoundedList(data.staffProfiles, 50))
         && data.updatedAt is timestamp;
     }
 
@@ -370,21 +381,34 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'name', 'category', 'description', 'imageUrl', 'durationMinutes',
-          'bufferMinutes', 'priceRwf', 'requiresResource', 'resourceType',
-          'status', 'createdAt', 'updatedAt'
+          'businessId', 'name', 'category', 'description', 'imageUrl', 'additionalImageUrls',
+          'durationMinutes', 'bufferMinutes', 'priceRwf', 'priceMaxRwf', 'pricingModel',
+          'options', 'preparationNote', 'bookingPolicyNote', 'availableBranchIds',
+          'availableStaffIds', 'sortOrder', 'isPackage', 'includedServiceNames',
+          'requiresResource', 'resourceType', 'status', 'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
-        && isOptString(data, 'description', 300)
+        && isOptString(data, 'description', 400)
         && isOptString(data, 'imageUrl', 400)
+        && (!('additionalImageUrls' in data) || isStringList(data.additionalImageUrls, 8))
         && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
         && data.bufferMinutes is int && data.bufferMinutes >= 0 && data.bufferMinutes <= 120
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && (!('priceMaxRwf' in data) || (data.priceMaxRwf is int && data.priceMaxRwf >= 0 && data.priceMaxRwf <= 50000000))
+        && (!('pricingModel' in data) || data.pricingModel in ['fixed', 'starting_from', 'range', 'variable', 'consultation', 'custom_quote'])
+        && (!('options' in data) || isBoundedList(data.options, 30))
+        && isOptString(data, 'preparationNote', 300)
+        && isOptString(data, 'bookingPolicyNote', 300)
+        && (!('availableBranchIds' in data) || isStringList(data.availableBranchIds, 30))
+        && (!('availableStaffIds' in data) || isStringList(data.availableStaffIds, 50))
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000))
+        && (!('isPackage' in data) || data.isPackage is bool)
+        && (!('includedServiceNames' in data) || isStringList(data.includedServiceNames, 20))
         && data.requiresResource is bool
         && data.resourceType in ['none', 'chair', 'station', 'room', 'equipment']
-        && data.status in ['active', 'archived']
+        && data.status in ['active', 'inactive', 'draft', 'unavailable', 'archived']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -406,6 +430,68 @@ service cloud.firestore {
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
         && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000
         && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'imageUrl', 'category', 'status', 'featured',
+          'customerConsentConfirmed', 'sortOrder', 'uploadedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'imageUrl', 'title', 'caption', 'category',
+          'serviceId', 'serviceName', 'staffId', 'staffName',
+          'branchId', 'branchName', 'status', 'featured',
+          'customerConsentConfirmed', 'sortOrder', 'uploadedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 400
+        && isOptString(data, 'title', 100)
+        && isOptString(data, 'caption', 300)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isOptString(data, 'serviceId', 128)
+        && isOptString(data, 'serviceName', 100)
+        && isOptString(data, 'staffId', 128)
+        && isOptString(data, 'staffName', 120)
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'branchName', 100)
+        && data.status in ['draft', 'pending_review', 'published', 'private']
+        && data.featured is bool
+        && data.customerConsentConfirmed is bool
+        && (data.status != 'published' || data.customerConsentConfirmed == true)
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.uploadedByUid is string && data.uploadedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductOrder(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'orderCode', 'customerName', 'customerPhone',
+          'customerUid', 'items', 'subtotalRwf', 'paymentMethod',
+          'fulfillmentType', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'orderCode', 'customerName', 'customerPhone',
+          'customerUid', 'items', 'subtotalRwf', 'paymentMethod',
+          'fulfillmentType', 'deliveryAddress', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 && data.orderCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.customerUid is string && data.customerUid.size() <= 128
+        && isBoundedList(data.items, 30) && data.items.size() >= 1
+        && data.subtotalRwf is int && data.subtotalRwf >= 0 && data.subtotalRwf <= 50000000
+        && data.paymentMethod in ['cash', 'mtn_momo', 'airtel_money', 'card', 'bank_transfer']
+        && data.fulfillmentType in ['pickup', 'delivery']
+        && isOptString(data, 'deliveryAddress', 240)
+        && isOptString(data, 'notes', 300)
+        && data.status in ['pending', 'confirmed', 'ready', 'completed', 'cancelled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -632,7 +718,7 @@ service cloud.firestore {
           'previousValues', 'newValues', 'createdAt'
         ])
         && data.businessId is string && data.businessId == businessId
-        && data.scope in ['business', 'branch', 'template', 'member', 'service', 'resource', 'queue', 'appointment', 'payment', 'customer', 'review', 'billing', 'admin']
+        && data.scope in ['business', 'branch', 'template', 'member', 'service', 'product', 'gallery', 'order', 'website', 'resource', 'queue', 'appointment', 'payment', 'customer', 'review', 'billing', 'admin']
         && data.scopeId is string && data.scopeId.size() <= 128
         && data.scopeName is string && data.scopeName.size() <= 120
         && data.version is int && data.version >= 1
@@ -1114,7 +1200,8 @@ service cloud.firestore {
               'country', 'currency', 'timezone', 'website',
               'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
               'instagramUrl', 'facebookUrl', 'tiktokUrl',
-              'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
+              'announcement', 'bookingPolicy', 'galleryUrls', 'galleryCategories',
+              'serviceCategories', 'storefrontSettings', 'websiteConfig', 'websiteDraft',
               'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
               'onboardingStep', 'onboardingCompleted', 'updatedAt'
             ])
@@ -1223,8 +1310,11 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'category', 'description', 'imageUrl', 'durationMinutes', 'bufferMinutes',
-            'priceRwf', 'requiresResource', 'resourceType', 'status', 'updatedAt'
+            'name', 'category', 'description', 'imageUrl', 'additionalImageUrls',
+            'durationMinutes', 'bufferMinutes', 'priceRwf', 'priceMaxRwf', 'pricingModel',
+            'options', 'preparationNote', 'bookingPolicyNote', 'availableBranchIds',
+            'availableStaffIds', 'sortOrder', 'isPackage', 'includedServiceNames',
+            'requiresResource', 'resourceType', 'status', 'updatedAt'
           ])
           && hasBusinessPermission(businessId, 'manage_services');
         allow delete: if false;
@@ -1249,6 +1339,69 @@ service cloud.firestore {
             'stockQty', 'status', 'updatedAt'
           ])
           && hasBusinessPermission(businessId, 'manage_services');
+        allow delete: if false;
+      }
+
+      match /gallery/{itemId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(itemId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(itemId)
+          && isValidGalleryItem(incoming(), businessId)
+          && incoming().uploadedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isBusinessReader(businessId)
+          && (
+            incoming().status != 'published' ||
+            canManageAllOps(businessId) ||
+            hasBusinessPermission(businessId, 'edit_business_identity')
+          );
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(itemId)
+          && isValidGalleryItem(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            canManageAllOps(businessId) ||
+            hasBusinessPermission(businessId, 'edit_business_identity') ||
+            (
+              existing().uploadedByUid == request.auth.uid
+              && incoming().status in ['draft', 'pending_review', 'private']
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(businessId) && isValidId(itemId)
+          && (
+            isBusinessOwner(businessId) ||
+            hasBusinessPermission(businessId, 'edit_business_identity') ||
+            hasRoleIn(businessId, ['business_manager', 'branch_manager'])
+          );
+      }
+
+      match /orders/{orderId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(orderId)
+          && (isBusinessReader(businessId) || existing().customerUid == request.auth.uid);
+        allow list: if isSignedIn() && (
+          isBusinessReader(businessId) || resource.data.customerUid == request.auth.uid
+        );
+        allow create: if isValidId(businessId) && isValidId(orderId)
+          && isValidProductOrder(incoming(), businessId)
+          && exists(businessPath(businessId))
+          && get(businessPath(businessId)).data.status == 'active'
+          && incoming().status == 'pending'
+          && (incoming().customerUid == '' || (isSignedIn() && incoming().customerUid == request.auth.uid))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(orderId)
+          && isValidProductOrder(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          && (
+            isBusinessReader(businessId) ||
+            (existing().customerUid == request.auth.uid && incoming().status == 'cancelled')
+          );
         allow delete: if false;
       }
 

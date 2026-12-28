@@ -32,7 +32,10 @@ import type {
   CustomerActivityRecord,
   EntryMethod,
   FavoriteBusinessRecord,
+  GalleryItemRecord,
   MemberRecord,
+  OrderItem,
+  PaymentMethod,
   ProductRecord,
   PublicBookingLookup,
   PublicBusinessRecord,
@@ -80,6 +83,7 @@ export async function syncPublicBusiness(
   services: ServiceRecord[],
   members: MemberRecord[],
   products?: ProductRecord[],
+  galleryItems?: GalleryItemRecord[],
 ): Promise<string> {
   const slug = toBusinessSlug(business.name, business.id);
   const path = `publicBusinesses/${slug}`;
@@ -105,6 +109,43 @@ export async function syncPublicBusiness(
       }
     }
 
+    let resolvedGallery = galleryItems;
+    if (!resolvedGallery) {
+      try {
+        const galSnap = await getDocs(query(collection(db, `businesses/${business.id}/gallery`), limit(80)));
+        resolvedGallery = galSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<GalleryItemRecord, 'id'>),
+        }));
+      } catch {
+        resolvedGallery = [];
+      }
+    }
+
+    // Strictly enforce customer privacy: ONLY published + customerConsentConfirmed items reach publicBusinesses!
+    const publicGalleryItems = resolvedGallery
+      .filter((g) => g.status === 'published' && g.customerConsentConfirmed === true)
+      .sort((a, b) => {
+        if (a.featured !== b.featured) return a.featured ? -1 : 1;
+        return a.sortOrder - b.sortOrder;
+      })
+      .slice(0, 40)
+      .map((g) => ({
+        id: g.id,
+        imageUrl: g.imageUrl.slice(0, 400),
+        ...(g.title ? { title: g.title.slice(0, 100) } : {}),
+        ...(g.caption ? { caption: g.caption.slice(0, 300) } : {}),
+        category: g.category.slice(0, 60),
+        ...(g.serviceId ? { serviceId: g.serviceId.slice(0, 128) } : {}),
+        ...(g.serviceName ? { serviceName: g.serviceName.slice(0, 100) } : {}),
+        ...(g.staffName ? { staffName: g.staffName.slice(0, 120) } : {}),
+        ...(g.branchId ? { branchId: g.branchId.slice(0, 128) } : {}),
+        ...(g.branchName ? { branchName: g.branchName.slice(0, 100) } : {}),
+        featured: Boolean(g.featured),
+        sortOrder: g.sortOrder ?? 0,
+        publishedAt: g.updatedAt?.toDate?.()?.toISOString().slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+      }));
+
     const normalizedDomain = (business.customDomain ?? '')
       .trim()
       .toLowerCase()
@@ -112,6 +153,15 @@ export async function syncPublicBusiness(
       .replace(/^www\./, '')
       .replace(/\/.*$/, '')
       .slice(0, 160);
+
+    const activeStaff = members
+      .filter((m) => m.status === 'active' && (m.role === 'staff' || m.role === 'branch_manager' || m.role === 'owner'))
+      .slice(0, 50);
+
+    const activeServices = services
+      .filter((s) => s.status === 'active')
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .slice(0, 80);
 
     await setDoc(doc(db, 'publicBusinesses', slug), {
       businessId: business.id,
@@ -141,7 +191,15 @@ export async function syncPublicBusiness(
       ...(business.galleryUrls && business.galleryUrls.length > 0
         ? { galleryUrls: business.galleryUrls.slice(0, 12).map((u) => u.slice(0, 400)) }
         : {}),
+      galleryItems: publicGalleryItems,
+      ...(business.galleryCategories && business.galleryCategories.length > 0
+        ? { galleryCategories: business.galleryCategories.slice(0, 30) }
+        : {}),
+      ...(business.serviceCategories && business.serviceCategories.length > 0
+        ? { serviceCategories: business.serviceCategories.slice(0, 30) }
+        : {}),
       ...(business.storefrontSettings ? { storefrontSettings: business.storefrontSettings } : {}),
+      ...(business.websiteConfig ? { websiteConfig: business.websiteConfig } : {}),
       ...(business.hostSalonName ? { hostSalonName: business.hostSalonName.slice(0, 120) } : {}),
       ...(business.hostSalonSlug ? { hostSalonSlug: business.hostSalonSlug.slice(0, 100) } : {}),
       branches: activeBranches.slice(0, 30).map((b) => {
@@ -160,18 +218,34 @@ export async function syncPublicBusiness(
           hours: b.hours,
         };
       }),
-      services: services
-        .filter((s) => s.status === 'active')
-        .slice(0, 80)
-        .map((s) => ({
-          id: s.id,
-          name: s.name,
-          category: s.category,
-          ...(s.description ? { description: s.description.slice(0, 300) } : {}),
-          ...(s.imageUrl ? { imageUrl: s.imageUrl.slice(0, 400) } : {}),
-          durationMinutes: s.durationMinutes,
-          priceRwf: s.priceRwf,
-        })),
+      services: activeServices.map((s) => ({
+        id: s.id,
+        name: s.name,
+        category: s.category,
+        ...(s.description ? { description: s.description.slice(0, 400) } : {}),
+        ...(s.imageUrl ? { imageUrl: s.imageUrl.slice(0, 400) } : {}),
+        ...(s.additionalImageUrls && s.additionalImageUrls.length > 0
+          ? { additionalImageUrls: s.additionalImageUrls.slice(0, 8) }
+          : {}),
+        durationMinutes: s.durationMinutes,
+        priceRwf: s.priceRwf,
+        ...(s.priceMaxRwf !== undefined ? { priceMaxRwf: s.priceMaxRwf } : {}),
+        ...(s.pricingModel ? { pricingModel: s.pricingModel } : {}),
+        ...(s.options && s.options.length > 0 ? { options: s.options.slice(0, 30) } : {}),
+        ...(s.preparationNote ? { preparationNote: s.preparationNote.slice(0, 300) } : {}),
+        ...(s.bookingPolicyNote ? { bookingPolicyNote: s.bookingPolicyNote.slice(0, 300) } : {}),
+        ...(s.availableBranchIds && s.availableBranchIds.length > 0
+          ? { availableBranchIds: s.availableBranchIds.slice(0, 30) }
+          : {}),
+        ...(s.availableStaffIds && s.availableStaffIds.length > 0
+          ? { availableStaffIds: s.availableStaffIds.slice(0, 50) }
+          : {}),
+        ...(s.sortOrder !== undefined ? { sortOrder: s.sortOrder } : {}),
+        ...(s.isPackage ? { isPackage: true } : {}),
+        ...(s.includedServiceNames && s.includedServiceNames.length > 0
+          ? { includedServiceNames: s.includedServiceNames.slice(0, 20) }
+          : {}),
+      })),
       products: resolvedProducts
         .filter((p) => p.status === 'active')
         .slice(0, 80)
@@ -184,15 +258,75 @@ export async function syncPublicBusiness(
           priceRwf: p.priceRwf,
           stockQty: p.stockQty,
         })),
-      staffNames: members
-        .filter((m) => m.status === 'active' && (m.role === 'staff' || m.role === 'branch_manager' || m.role === 'owner'))
-        .slice(0, 50)
-        .map((m) => m.name),
+      staffNames: activeStaff.map((m) => m.name),
+      staffProfiles: activeStaff.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        serviceIds: (m.serviceIds ?? []).slice(0, 50),
+        branchIds: (m.branchIds ?? []).slice(0, 20),
+      })),
       updatedAt: serverTimestamp(),
     });
     return slug;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function createProductOrder(
+  businessId: string,
+  input: {
+    customerName: string;
+    customerPhone: string;
+    customerUid?: string;
+    items: OrderItem[];
+    paymentMethod: PaymentMethod;
+    fulfillmentType: 'pickup' | 'delivery';
+    deliveryAddress?: string;
+    notes?: string;
+  },
+): Promise<{ orderId: string; orderCode: string; subtotalRwf: number }> {
+  const orderId = makeId('ord');
+  const orderCode = makeCode('OR');
+  const path = `businesses/${businessId}/orders/${orderId}`;
+  const cleanItems = input.items
+    .filter((i) => i.qty > 0)
+    .slice(0, 30)
+    .map((i) => {
+      const unit = Math.max(0, Math.round(i.unitPriceRwf));
+      const qty = Math.max(1, Math.min(99, Math.round(i.qty)));
+      return {
+        productId: i.productId.slice(0, 128),
+        name: i.name.slice(0, 120),
+        unitPriceRwf: unit,
+        qty,
+        lineTotalRwf: unit * qty,
+      };
+    });
+  const subtotalRwf = cleanItems.reduce((sum, i) => sum + i.lineTotalRwf, 0);
+  try {
+    await setDoc(doc(db, 'businesses', businessId, 'orders', orderId), {
+      businessId,
+      orderCode,
+      customerName: input.customerName.trim().slice(0, 120) || 'Guest Customer',
+      customerPhone: input.customerPhone.trim().slice(0, 40),
+      customerUid: input.customerUid ?? '',
+      items: cleanItems,
+      subtotalRwf,
+      paymentMethod: input.paymentMethod,
+      fulfillmentType: input.fulfillmentType,
+      ...(input.deliveryAddress?.trim()
+        ? { deliveryAddress: input.deliveryAddress.trim().slice(0, 240) }
+        : {}),
+      ...(input.notes?.trim() ? { notes: input.notes.trim().slice(0, 300) } : {}),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { orderId, orderCode, subtotalRwf };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
   }
 }
 

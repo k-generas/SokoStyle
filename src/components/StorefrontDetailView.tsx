@@ -41,13 +41,23 @@ import {
   getWeekdayKey,
   normalizeStaffKey,
 } from '../lib/dateUtils';
-import { loadPublicOffersForBusiness } from '../lib/platformService';
+import { createProductOrder, loadPublicOffersForBusiness } from '../lib/platformService';
+import {
+  formatServicePrice,
+  getButtonRadiusClass,
+  getCardStyleClass,
+  getFontClass,
+  MANDATORY_STORE_PAGES,
+  resolveWebsiteConfig,
+} from '../data/websiteDefaults';
 import { flagPublicReview } from '../lib/operationsService';
 import { useLanguage } from '../lib/i18n';
 import type {
+  PaymentMethod,
   PublicBusinessProductSummary,
   PublicBusinessRecord,
   PublicBusinessServiceSummary,
+  PublicGalleryItemSummary,
   PublicOfferRecord,
   PublicReviewRecord,
   PublicSlotLockRecord,
@@ -153,9 +163,11 @@ export function StorefrontDetailView({
   onReviewFlagged,
 }: StorefrontDetailViewProps) {
   const { t } = useLanguage();
+  void t;
   const [storeTab, setStoreTab] = useState<StoreTab>(initialSubpage);
   const [serviceCatFilter, setServiceCatFilter] = useState<string>('all');
   const [productCatFilter, setProductCatFilter] = useState<string>('all');
+  const [galleryCatFilter, setGalleryCatFilter] = useState<string>('all');
   const [offers, setOffers] = useState<PublicOfferRecord[]>([]);
   const [qrOpen, setQrOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -164,6 +176,16 @@ export function StorefrontDetailView({
   const [cartName, setCartName] = useState(custName);
   const [cartPhone, setCartPhone] = useState(custPhone);
   const [cartNote, setCartNote] = useState('');
+  const [cartFulfillment, setCartFulfillment] = useState<'pickup' | 'delivery'>('pickup');
+  const [cartAddress, setCartAddress] = useState('');
+  const [cartPayment, setCartPayment] = useState<PaymentMethod>('mtn_momo');
+  const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderConfirmation, setOrderConfirmation] = useState<{
+    orderCode: string;
+    subtotalRwf: number;
+    summaryLines: string[];
+  } | null>(null);
   const [msgName, setMsgName] = useState(custName);
   const [msgPhone, setMsgPhone] = useState(custPhone);
   const [msgBody, setMsgBody] = useState('');
@@ -173,21 +195,73 @@ export function StorefrontDetailView({
   const [logoFailed, setLogoFailed] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
+  const websiteConfig = useMemo(
+    () => resolveWebsiteConfig(business.websiteConfig, business.category, business.brandColor),
+    [business.websiteConfig, business.category, business.brandColor],
+  );
   const accent =
-    business.brandColor && /^#[0-9a-fA-F]{6}$/.test(business.brandColor)
-      ? business.brandColor
-      : '#006e51';
+    websiteConfig.accentColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.accentColor)
+      ? websiteConfig.accentColor
+      : business.brandColor && /^#[0-9a-fA-F]{6}$/.test(business.brandColor)
+        ? business.brandColor
+        : '#006e51';
+  const primaryColor =
+    websiteConfig.primaryColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.primaryColor)
+      ? websiteConfig.primaryColor
+      : '#0b1526';
+  const secondaryBg =
+    websiteConfig.secondaryColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.secondaryColor)
+      ? websiteConfig.secondaryColor
+      : '#fdf4ee';
+  const pageBg =
+    websiteConfig.bgColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.bgColor)
+      ? websiteConfig.bgColor
+      : '#ffffff';
+  const btnRadius = getButtonRadiusClass(websiteConfig.buttonStyle);
+  const cardCls = getCardStyleClass(websiteConfig.cardStyle);
+  const fontCls = getFontClass(websiteConfig.fontPairing);
+  const siteTitle = websiteConfig.websiteTitle?.trim() || business.name;
+  const effectiveLogo = business.logoUrl;
+  const effectiveCover = business.coverImageUrl;
 
   const settings = business.storefrontSettings;
   const products = useMemo(() => business.products ?? [], [business.products]);
-  const gallery = useMemo(() => business.galleryUrls ?? [], [business.galleryUrls]);
+  const galleryEntries = useMemo<PublicGalleryItemSummary[]>(() => {
+    if (business.galleryItems && business.galleryItems.length > 0) {
+      return [...business.galleryItems].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    }
+    return (business.galleryUrls ?? []).map((url, idx) => ({
+      id: `legacy_${idx}`,
+      imageUrl: url,
+      category: 'Portfolio',
+      featured: idx === 0,
+      sortOrder: idx,
+    }));
+  }, [business.galleryItems, business.galleryUrls]);
   const showPrices = settings?.showPricesPublicly !== false;
   const showStaff = settings?.showStaffPublicly !== false && business.staffNames.length > 0;
-  const showGallery = settings?.showGalleryPublicly !== false && gallery.length > 0;
+  const showGallery = settings?.showGalleryPublicly !== false && galleryEntries.length > 0;
   const showProducts = settings?.showProductsPublicly !== false && products.length > 0;
   const showReviews = settings?.showReviewsPublicly !== false;
   const showOffers = settings?.showOffersPublicly !== false;
   const requireStaff = Boolean(settings?.requireStaffSelection && business.staffNames.length > 0);
+
+  const galleryCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of galleryEntries) {
+      const cat = item.category || 'Portfolio';
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return Array.from(counts.entries());
+  }, [galleryEntries]);
+
+  const filteredGallery = useMemo(
+    () =>
+      galleryCatFilter === 'all'
+        ? galleryEntries
+        : galleryEntries.filter((g) => (g.category || 'Portfolio') === galleryCatFilter),
+    [galleryEntries, galleryCatFilter],
+  );
 
   useEffect(() => {
     setStoreTab(initialSubpage);
@@ -196,6 +270,8 @@ export function StorefrontDetailView({
   useEffect(() => {
     setLogoFailed(false);
     setCoverFailed(false);
+    setOrderConfirmation(null);
+    setOrderError(null);
     if (!showOffers) {
       setOffers([]);
       return;
@@ -214,16 +290,19 @@ export function StorefrontDetailView({
   }, [business.businessId, showOffers]);
 
   useEffect(() => {
-    if (lightboxIdx === null) return;
+    if (lightboxIdx === null || filteredGallery.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxIdx(null);
-      if (e.key === 'ArrowRight') setLightboxIdx((i) => (i === null ? null : (i + 1) % gallery.length));
+      if (e.key === 'ArrowRight')
+        setLightboxIdx((i) => (i === null ? null : (i + 1) % filteredGallery.length));
       if (e.key === 'ArrowLeft')
-        setLightboxIdx((i) => (i === null ? null : (i - 1 + gallery.length) % gallery.length));
+        setLightboxIdx((i) =>
+          i === null ? null : (i - 1 + filteredGallery.length) % filteredGallery.length,
+        );
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxIdx, gallery.length]);
+  }, [lightboxIdx, filteredGallery.length]);
 
   const switchTab = (next: StoreTab) => {
     setStoreTab(next);
@@ -251,21 +330,31 @@ export function StorefrontDetailView({
         ? `Open today · ${todayHours.open}–${todayHours.close}`
         : 'Hours listed inside';
 
+  const branchServices = useMemo(() => {
+    const activeBranchId = selectedBranch?.id;
+    return business.services.filter((svc) => {
+      if (!svc.availableBranchIds || svc.availableBranchIds.length === 0 || !activeBranchId) {
+        return true;
+      }
+      return svc.availableBranchIds.includes(activeBranchId);
+    });
+  }, [business.services, selectedBranch?.id]);
+
   const serviceCategories = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const svc of business.services) {
+    for (const svc of branchServices) {
       const cat = svc.category || 'Services';
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
     }
     return Array.from(counts.entries());
-  }, [business.services]);
+  }, [branchServices]);
 
   const filteredServices = useMemo(
     () =>
       serviceCatFilter === 'all'
-        ? business.services
-        : business.services.filter((s) => (s.category || 'Services') === serviceCatFilter),
-    [business.services, serviceCatFilter],
+        ? branchServices
+        : branchServices.filter((s) => (s.category || 'Services') === serviceCatFilter),
+    [branchServices, serviceCatFilter],
   );
 
   const productCategories = useMemo(() => {
@@ -380,19 +469,70 @@ export function StorefrontDetailView({
     setBookingDrawerOpen(true);
   };
 
-  const handleWhatsAppCartOrder = () => {
-    if (!waDigits || cartItems.length === 0) return;
-    const lines = [
-      `Hello ${business.name}, I would like to order:`,
-      ...cartItems.map(
+  const handlePlaceOrder = async () => {
+    if (cartItems.length === 0) return;
+    if (!cartName.trim()) {
+      setOrderError('Enter your name to place this order.');
+      return;
+    }
+    if (!cartPhone.trim()) {
+      setOrderError('Enter your phone or WhatsApp number so the salon can confirm.');
+      return;
+    }
+    if (cartFulfillment === 'delivery' && !cartAddress.trim()) {
+      setOrderError('Enter a delivery address or switch to pickup.');
+      return;
+    }
+    setOrderSubmitting(true);
+    setOrderError(null);
+    try {
+      const summaryLines = cartItems.map(
         ({ product, qty }) => `• ${qty}× ${product.name} — ${formatRwf(product.priceRwf * qty)}`,
-      ),
-      `Total: ${formatRwf(cartTotalRwf)}`,
+      );
+      const res = await createProductOrder(business.businessId, {
+        customerName: cartName.trim(),
+        customerPhone: cartPhone.trim(),
+        customerUid: user?.uid ?? '',
+        items: cartItems.map(({ product, qty }) => ({
+          productId: product.id,
+          name: product.name,
+          unitPriceRwf: product.priceRwf,
+          qty,
+          lineTotalRwf: product.priceRwf * qty,
+        })),
+        paymentMethod: cartPayment,
+        fulfillmentType: cartFulfillment,
+        deliveryAddress: cartFulfillment === 'delivery' ? cartAddress.trim() : undefined,
+        notes: cartNote.trim() || undefined,
+      });
+      setOrderConfirmation({
+        orderCode: res.orderCode,
+        subtotalRwf: res.subtotalRwf,
+        summaryLines,
+      });
+      setCart({});
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
+    } finally {
+      setOrderSubmitting(false);
+    }
+  };
+
+  const handleWhatsAppCartFollowUp = (orderCode: string, subtotal: number, lines: string[]) => {
+    if (!waDigits) return;
+    const text = [
+      `Hello ${business.name}, I placed product order ${orderCode}:`,
+      ...lines,
+      `Total: ${formatRwf(subtotal)}`,
+      `Fulfillment: ${cartFulfillment === 'delivery' ? `Delivery (${cartAddress.trim()})` : 'Branch pickup'}`,
+      `Payment preference: ${cartPayment.replace('_', ' ')}`,
       cartName.trim() ? `Name: ${cartName.trim()}` : '',
       cartPhone.trim() ? `Phone: ${cartPhone.trim()}` : '',
       cartNote.trim() ? `Note: ${cartNote.trim()}` : '',
-    ].filter(Boolean);
-    window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noreferrer');
+    ]
+      .filter(Boolean)
+      .join('\n');
+    window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
   };
 
   const handleWhatsAppContactForm = (e: React.FormEvent) => {
@@ -409,28 +549,47 @@ export function StorefrontDetailView({
     window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
   };
 
-  const navItems: Array<{ id: StoreTab; label: string }> = [
-    { id: 'home', label: 'Home' },
-    { id: 'services', label: 'Services' },
-    ...(showProducts ? [{ id: 'products' as const, label: 'Products' }] : []),
-    ...(showGallery ? [{ id: 'gallery' as const, label: 'Our work' }] : []),
-    ...(showStaff ? [{ id: 'team' as const, label: 'Team' }] : []),
-    ...(showOffers && offers.length > 0 ? [{ id: 'offers' as const, label: 'Offers' }] : []),
-    ...(showReviews && storeReviews.length > 0 ? [{ id: 'reviews' as const, label: 'Reviews' }] : []),
-    { id: 'contact', label: 'Contact us' },
-  ];
+  const navItems: Array<{ id: StoreTab; label: string }> = useMemo(() => {
+    const allowed: Record<StoreTab, boolean> = {
+      home: true,
+      services: true,
+      products: showProducts,
+      gallery: showGallery,
+      team: showStaff,
+      offers: showOffers && offers.length > 0,
+      reviews: showReviews && storeReviews.length > 0,
+      contact: true,
+    };
+    const seen = new Set<StoreTab>();
+    const out: Array<{ id: StoreTab; label: string }> = [];
+    for (const item of websiteConfig.navigation) {
+      if (item.page === 'about') continue;
+      const pageId = item.page as StoreTab;
+      if (!(pageId in allowed) || seen.has(pageId)) continue;
+      const mandatory = MANDATORY_STORE_PAGES.includes(item.page);
+      if (!mandatory && !item.visible) continue;
+      if (!allowed[pageId]) continue;
+      seen.add(pageId);
+      out.push({ id: pageId, label: item.label?.trim() || pageId });
+    }
+    if (!seen.has('home')) out.unshift({ id: 'home', label: 'Home' });
+    if (!seen.has('services')) out.push({ id: 'services', label: 'Services' });
+    if (!seen.has('contact')) out.push({ id: 'contact', label: 'Contact us' });
+    return out;
+  }, [websiteConfig.navigation, showProducts, showGallery, showStaff, showOffers, offers.length, showReviews, storeReviews.length]);
 
   const renderServiceCard = (svc: PublicBusinessServiceSummary) => {
     const picked = selectedServiceIds.includes(svc.id);
+    const priceLabel = formatServicePrice(svc);
     return (
       <article
         key={svc.id}
-        className={`group rounded-2xl bg-white border overflow-hidden flex flex-col transition-all hover:shadow-md ${
-          picked ? 'border-2 shadow-sm' : 'border-slate-200/90'
+        className={`group overflow-hidden flex flex-col transition-all hover:shadow-md ${cardCls} ${
+          picked ? 'ring-2 ring-offset-1' : ''
         }`}
-        style={picked ? { borderColor: accent } : undefined}
+        style={picked ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}33` } : undefined}
       >
-        <div className="relative aspect-[4/4.3] bg-[#fdf4ee] overflow-hidden">
+        <div className="relative aspect-[4/4.3] overflow-hidden" style={{ backgroundColor: secondaryBg }}>
           {svc.imageUrl ? (
             <img
               src={svc.imageUrl}
@@ -439,7 +598,7 @@ export function StorefrontDetailView({
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
             />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center bg-gradient-to-br from-[#fdf4ee] via-[#f8fafc] to-[#eef2f6]">
+            <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center">
               <Scissors className="w-8 h-8 mb-2 opacity-50" style={{ color: accent }} />
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 {svc.category || business.category.replace('_', ' ')}
@@ -447,21 +606,34 @@ export function StorefrontDetailView({
             </div>
           )}
           <span
-            className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-white text-[11px] font-bold shadow-xs"
+            className={`absolute top-3 left-3 px-2.5 py-1 text-white text-[11px] font-bold shadow-xs ${btnRadius}`}
             style={{ backgroundColor: accent }}
           >
             {formatDurationLabel(svc.durationMinutes)}
           </span>
+          {svc.isPackage && (
+            <span
+              className={`absolute top-3 right-3 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white ${btnRadius}`}
+              style={{ backgroundColor: primaryColor }}
+            >
+              Package
+            </span>
+          )}
         </div>
 
         <div className="p-4 flex-1 flex flex-col justify-between gap-3">
           <div>
-            <h3 className="font-display text-[15px] font-extrabold text-[#0b1526] leading-snug line-clamp-2">
+            <h3 className={`${fontCls} text-[15px] font-extrabold leading-snug line-clamp-2`} style={{ color: primaryColor }}>
               {svc.name}
             </h3>
             {svc.description && (
               <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                 {svc.description}
+              </p>
+            )}
+            {svc.preparationNote && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1 mt-2 line-clamp-2">
+                {svc.preparationNote}
               </p>
             )}
           </div>
@@ -470,14 +642,16 @@ export function StorefrontDetailView({
             {showPrices ? (
               <div className="min-w-0">
                 <p
-                  className="font-display text-base font-extrabold tabular-nums leading-none"
+                  className={`${fontCls} text-sm font-extrabold tabular-nums leading-tight`}
                   style={{ color: accent }}
                 >
-                  {svc.priceRwf.toLocaleString('en-US')}
+                  {priceLabel}
                 </p>
-                <p className="text-[10px] font-extrabold uppercase tracking-wider mt-0.5" style={{ color: accent }}>
-                  RWF
-                </p>
+                {svc.options && svc.options.length > 0 && (
+                  <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                    +{svc.options.length} option{svc.options.length > 1 ? 's' : ''}
+                  </p>
+                )}
               </div>
             ) : (
               <span className="text-xs text-slate-400">Ask price</span>
@@ -486,8 +660,8 @@ export function StorefrontDetailView({
             <button
               type="button"
               onClick={() => openBookingWithService(svc, branchAppointments ? 'book' : 'queue')}
-              className="px-3.5 py-2 rounded-full text-white text-xs font-bold inline-flex items-center gap-1 transition-transform active:scale-[0.97] cursor-pointer shrink-0"
-              style={{ backgroundColor: picked ? accent : '#0b1526' }}
+              className={`px-3.5 py-2 text-white text-xs font-bold inline-flex items-center gap-1 transition-transform active:scale-[0.97] cursor-pointer shrink-0 ${btnRadius}`}
+              style={{ backgroundColor: picked ? accent : primaryColor }}
             >
               <span>{branchAppointments ? 'Book' : 'Queue'}</span>
               <ArrowRight className="w-3 h-3" />
@@ -587,7 +761,10 @@ export function StorefrontDetailView({
   };
 
   return (
-    <div className={standalone ? 'min-h-screen bg-white text-[#0b1526] pb-28 md:pb-0' : 'space-y-6'}>
+    <div
+      className={standalone ? 'min-h-screen pb-16 md:pb-0' : 'space-y-6'}
+      style={{ backgroundColor: pageBg, color: primaryColor }}
+    >
       {/* Dedicated Salon Website Sticky Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
@@ -601,20 +778,23 @@ export function StorefrontDetailView({
                 className="w-10 h-10 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center text-white font-display font-extrabold text-sm shrink-0"
                 style={{ backgroundColor: accent }}
               >
-                {business.logoUrl && !logoFailed ? (
+                {effectiveLogo && !logoFailed ? (
                   <img
-                    src={business.logoUrl}
-                    alt={`${business.name} logo`}
+                    src={effectiveLogo}
+                    alt={`${siteTitle} logo`}
                     referrerPolicy="no-referrer"
                     onError={() => setLogoFailed(true)}
                     className="w-full h-full object-cover bg-white"
                   />
                 ) : (
-                  business.name.slice(0, 2).toUpperCase()
+                  siteTitle.slice(0, 2).toUpperCase()
                 )}
               </div>
-              <span className="font-display font-extrabold text-base text-[#0b1526] truncate max-w-[180px] sm:max-w-[220px]">
-                {business.name}
+              <span
+                className={`${fontCls} font-extrabold text-base truncate max-w-[180px] sm:max-w-[220px]`}
+                style={{ color: primaryColor }}
+              >
+                {siteTitle}
               </span>
             </button>
           </div>
@@ -743,238 +923,429 @@ export function StorefrontDetailView({
         </div>
       )}
 
-      {/* PAGE: HOME */}
+      {/* PAGE: HOME — ordered & customized via Storefront -> Website Editor */}
       {storeTab === 'home' && (
         <div>
-          <section className="bg-[#fdf4ee] border-b border-slate-200/70">
-            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-              <div className="lg:col-span-6 space-y-5">
-                <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
-                  {openStatusLabel} · {selectedBranch?.district || business.primaryDistrict}
-                </p>
+          {websiteConfig.sections
+            .filter((s) => s.enabled)
+            .map((sec) => {
+              if (sec.id === 'hero') {
+                return (
+                  <section
+                    key="hero"
+                    className="border-b border-slate-200/70"
+                    style={{ backgroundColor: secondaryBg }}
+                  >
+                    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                      <div className="lg:col-span-6 space-y-5">
+                        <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
+                          {openStatusLabel} · {selectedBranch?.district || business.primaryDistrict}
+                        </p>
 
-                <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#0b1526] leading-[1.05] tracking-[-0.03em]">
-                  {business.name}
-                </h1>
+                        <h1
+                          className={`${fontCls} text-4xl sm:text-5xl font-extrabold leading-[1.05]`}
+                          style={{ color: primaryColor }}
+                        >
+                          {sec.title?.trim() || siteTitle}
+                        </h1>
 
-                {business.description && (
-                  <p className="text-base text-slate-600 leading-relaxed max-w-[52ch]">
-                    {business.description}
-                  </p>
-                )}
+                        {(sec.subtitle?.trim() || business.description) && (
+                          <p className="text-base text-slate-600 leading-relaxed max-w-[52ch]">
+                            {sec.subtitle?.trim() || business.description}
+                          </p>
+                        )}
 
-                {business.branches.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {business.branches.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => onChangeBranch(b.id)}
-                        className={`px-3.5 py-2 rounded-full border text-xs font-bold cursor-pointer ${
-                          selectedBranch?.id === b.id
-                            ? 'text-white border-transparent'
-                            : 'bg-white border-slate-300 text-slate-700'
-                        }`}
-                        style={selectedBranch?.id === b.id ? { backgroundColor: accent } : undefined}
-                      >
-                        {b.name} · {b.district}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                        {business.branches.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {business.branches.map((b) => (
+                              <button
+                                key={b.id}
+                                type="button"
+                                onClick={() => onChangeBranch(b.id)}
+                                className={`px-3.5 py-2 border text-xs font-bold cursor-pointer ${btnRadius} ${
+                                  selectedBranch?.id === b.id
+                                    ? 'text-white border-transparent'
+                                    : 'bg-white border-slate-300 text-slate-700'
+                                }`}
+                                style={selectedBranch?.id === b.id ? { backgroundColor: accent } : undefined}
+                              >
+                                {b.name} · {b.district}
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {branchAppointments && (
-                    <button
-                      type="button"
-                      onClick={() => openBookingWithService(undefined, 'book')}
-                      disabled={isTemporarilyClosed}
-                      className="px-6 py-3.5 rounded-full text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-sm hover:opacity-95 disabled:opacity-45 cursor-pointer"
-                      style={{ backgroundColor: accent }}
-                    >
-                      <CalendarClock className="w-4 h-4" />
-                      Book an appointment
-                    </button>
-                  )}
-                  {branchWalkIns && (
-                    <button
-                      type="button"
-                      onClick={() => openBookingWithService(undefined, 'queue')}
-                      disabled={isTemporarilyClosed}
-                      className="px-6 py-3.5 rounded-full bg-[#0b1526] text-white text-sm font-extrabold inline-flex items-center gap-2 hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
-                    >
-                      <Ticket className="w-4 h-4" />
-                      Join walk-in queue
-                    </button>
-                  )}
-                  {showProducts && (
-                    <button
-                      type="button"
-                      onClick={() => switchTab('products')}
-                      className="px-5 py-3.5 rounded-full bg-white border border-slate-300 text-[#0b1526] text-sm font-bold inline-flex items-center gap-2 hover:border-[#0b1526] cursor-pointer"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      Shop products
-                    </button>
-                  )}
-                </div>
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          {branchAppointments && (
+                            <button
+                              type="button"
+                              onClick={() => openBookingWithService(undefined, 'book')}
+                              disabled={isTemporarilyClosed}
+                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-sm hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                              style={{ backgroundColor: accent }}
+                            >
+                              <CalendarClock className="w-4 h-4" />
+                              Book an appointment
+                            </button>
+                          )}
+                          {branchWalkIns && (
+                            <button
+                              type="button"
+                              onClick={() => openBookingWithService(undefined, 'queue')}
+                              disabled={isTemporarilyClosed}
+                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                              style={{ backgroundColor: primaryColor }}
+                            >
+                              <Ticket className="w-4 h-4" />
+                              Join walk-in queue
+                            </button>
+                          )}
+                          {showProducts && (
+                            <button
+                              type="button"
+                              onClick={() => switchTab('products')}
+                              className={`px-5 py-3.5 bg-white border border-slate-300 text-sm font-bold inline-flex items-center gap-2 hover:border-slate-500 cursor-pointer ${btnRadius}`}
+                              style={{ color: primaryColor }}
+                            >
+                              <ShoppingBag className="w-4 h-4" />
+                              Shop products
+                            </button>
+                          )}
+                        </div>
 
-                {avgRating && (
-                  <p className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 pt-1">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
-                    <span className="font-bold text-[#0b1526]">{avgRating}</span>
-                    <span>from {storeReviews.length} verified reviews</span>
-                  </p>
-                )}
-              </div>
+                        {avgRating && (
+                          <p className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 pt-1">
+                            <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                            <span className="font-bold" style={{ color: primaryColor }}>{avgRating}</span>
+                            <span>from {storeReviews.length} verified reviews</span>
+                          </p>
+                        )}
+                      </div>
 
-              <div className="lg:col-span-6">
-                <div className="aspect-[16/11] rounded-3xl overflow-hidden border border-slate-200/80 shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]">
-                  {business.coverImageUrl && !coverFailed ? (
-                    <img
-                      src={business.coverImageUrl}
-                      alt={business.name}
-                      referrerPolicy="no-referrer"
-                      onError={() => setCoverFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : gallery[0] ? (
-                    <img
-                      src={gallery[0]}
-                      alt={`${business.name} work`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-white">
-                      <Scissors className="w-12 h-12 mb-3 opacity-80" />
-                      <p className="font-display text-2xl font-extrabold">{business.name}</p>
-                      <p className="text-sm text-white/75 mt-1 capitalize">
-                        {business.category.replace('_', ' ')} · {selectedBranch?.district || business.primaryDistrict}
-                      </p>
+                      <div className="lg:col-span-6">
+                        <div className="aspect-[16/11] rounded-3xl overflow-hidden border border-slate-200/80 shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]">
+                          {effectiveCover && !coverFailed ? (
+                            <img
+                              src={effectiveCover}
+                              alt={siteTitle}
+                              referrerPolicy="no-referrer"
+                              onError={() => setCoverFailed(true)}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : galleryEntries[0]?.imageUrl ? (
+                            <img
+                              src={galleryEntries[0].imageUrl}
+                              alt={`${siteTitle} work`}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-white">
+                              <Scissors className="w-12 h-12 mb-3 opacity-80" />
+                              <p className={`${fontCls} text-2xl font-extrabold`}>{siteTitle}</p>
+                              <p className="text-sm text-white/75 mt-1 capitalize">
+                                {business.category.replace('_', ' ')} · {selectedBranch?.district || business.primaryDistrict}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
+                  </section>
+                );
+              }
 
-          {/* Featured Services Preview */}
-          {business.services.length > 0 && (
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
-              <div className="flex items-end justify-between gap-4">
-                <div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0b1526]">
-                    Popular <span style={{ color: accent }}>services</span>
-                  </h2>
-                  <p className="text-sm text-slate-500 mt-1">Clear prices in RWF before you book or walk in.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => switchTab('services')}
-                  className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
-                  style={{ color: accent }}
-                >
-                  View all ({business.services.length})
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                {business.services.slice(0, 5).map(renderServiceCard)}
-              </div>
-            </section>
-          )}
+              if (sec.id === 'intro' || sec.id === 'custom_info') {
+                return (
+                  <section key={sec.id} className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+                    <div className={`p-6 sm:p-8 ${cardCls}`}>
+                      <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                        {sec.title?.trim() || (sec.id === 'intro' ? `About ${siteTitle}` : 'Good to know')}
+                      </h2>
+                      {(sec.body?.trim() || sec.subtitle?.trim() || business.description) && (
+                        <p className="text-sm sm:text-base text-slate-600 mt-3 max-w-3xl leading-relaxed">
+                          {sec.body?.trim() || sec.subtitle?.trim() || business.description}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                );
+              }
 
-          {/* Retail Products Preview */}
-          {showProducts && (
-            <section className="bg-[#fdf4ee]/60 border-y border-slate-200/70">
-              <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
-                <div className="flex items-end justify-between gap-4">
-                  <div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0b1526]">
-                      Salon <span style={{ color: accent }}>products</span>
+              if (sec.id === 'services' && branchServices.length > 0) {
+                return (
+                  <section key="services" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
+                    <div className="flex items-end justify-between gap-4">
+                      <div>
+                        <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                          {sec.title?.trim() || 'Popular services'}
+                        </h2>
+                        <p className="text-sm text-slate-500 mt-1">
+                          {sec.subtitle?.trim() || 'Clear prices in RWF before you book or walk in.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('services')}
+                        className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                        style={{ color: accent }}
+                      >
+                        View all ({branchServices.length})
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                      {branchServices.slice(0, 5).map(renderServiceCard)}
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'products' && showProducts) {
+                return (
+                  <section key="products" className="border-y border-slate-200/70" style={{ backgroundColor: `${secondaryBg}99` }}>
+                    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
+                      <div className="flex items-end justify-between gap-4">
+                        <div>
+                          <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                            {sec.title?.trim() || 'Salon products'}
+                          </h2>
+                          <p className="text-sm text-slate-500 mt-1">
+                            {sec.subtitle?.trim() || 'Order directly for pickup or delivery.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => switchTab('products')}
+                          className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                          style={{ color: accent }}
+                        >
+                          Shop all ({products.length})
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {products.slice(0, 4).map(renderProductCard)}
+                      </div>
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'gallery' && showGallery) {
+                const featuredFirst = [...galleryEntries].sort(
+                  (a, b) => Number(b.featured) - Number(a.featured) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+                );
+                return (
+                  <section key="gallery" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
+                    <div className="flex items-end justify-between gap-4">
+                      <div>
+                        <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                          {sec.title?.trim() || 'Our work'}
+                        </h2>
+                        {sec.subtitle && <p className="text-sm text-slate-500 mt-1">{sec.subtitle}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('gallery')}
+                        className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                        style={{ color: accent }}
+                      >
+                        Full gallery ({galleryEntries.length})
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {featuredFirst.slice(0, 4).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            const idx = filteredGallery.findIndex((g) => g.id === item.id);
+                            if (idx >= 0) setLightboxIdx(idx);
+                            else {
+                              setGalleryCatFilter('all');
+                              const allIdx = galleryEntries.findIndex((g) => g.id === item.id);
+                              setLightboxIdx(allIdx >= 0 ? allIdx : 0);
+                            }
+                          }}
+                          className="group relative aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer text-left"
+                        >
+                          <img
+                            src={item.imageUrl}
+                            alt={item.title || item.category || `${siteTitle} work`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          {(item.title || item.serviceName) && (
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3">
+                              <p className="text-xs font-bold text-white truncate">
+                                {item.title || item.serviceName}
+                              </p>
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'team' && showStaff) {
+                return (
+                  <section key="team" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-5">
+                    <div className="flex items-end justify-between gap-4">
+                      <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                        {sec.title?.trim() || 'Meet our team'}
+                      </h2>
+                      <button type="button" onClick={() => switchTab('team')} className="text-xs font-bold hover:underline cursor-pointer" style={{ color: accent }}>
+                        All specialists
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {business.staffNames.slice(0, 4).map((name) => (
+                        <div key={name} className={`p-4 flex items-center gap-3 ${cardCls}`}>
+                          <div className="w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0" style={{ backgroundColor: accent }}>
+                            {name.slice(0, 2).toUpperCase()}
+                          </div>
+                          <span className="text-sm font-bold truncate" style={{ color: primaryColor }}>{name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'offers' && showOffers && offers.length > 0) {
+                return (
+                  <section key="offers" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-4">
+                    <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                      {sec.title?.trim() || 'Current offers'}
                     </h2>
-                    <p className="text-sm text-slate-500 mt-1">Order directly from the salon via WhatsApp.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => switchTab('products')}
-                    className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
-                    style={{ color: accent }}
-                  >
-                    Shop all ({products.length})
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {products.slice(0, 4).map(renderProductCard)}
-                </div>
-              </div>
-            </section>
-          )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {offers.slice(0, 2).map((offer) => (
+                        <div key={offer.id} className={`p-5 ${cardCls} space-y-2`}>
+                          <p className="text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>{offer.discountLabel}</p>
+                          <p className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>{offer.title}</p>
+                          {offer.description && <p className="text-xs text-slate-600">{offer.description}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
 
-          {/* Gallery Preview */}
-          {showGallery && (
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
-              <div className="flex items-end justify-between gap-4">
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0b1526]">
-                  Our <span style={{ color: accent }}>work</span>
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => switchTab('gallery')}
-                  className="text-xs sm:text-sm font-bold inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
-                  style={{ color: accent }}
-                >
-                  Full gallery ({gallery.length})
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {gallery.slice(0, 4).map((url, idx) => (
-                  <button
-                    key={`${url}-${idx}`}
-                    type="button"
-                    onClick={() => setLightboxIdx(idx)}
-                    className="aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer"
-                  >
-                    <img
-                      src={url}
-                      alt={`${business.name} work ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+              if (sec.id === 'reviews' && showReviews && storeReviews.length > 0) {
+                return (
+                  <section key="reviews" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-5">
+                    <div className="flex items-end justify-between gap-4">
+                      <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                        {sec.title?.trim() || 'Verified reviews'}
+                      </h2>
+                      <button type="button" onClick={() => switchTab('reviews')} className="text-xs font-bold hover:underline cursor-pointer" style={{ color: accent }}>
+                        Read all ({storeReviews.length})
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {storeReviews.slice(0, 3).map((rev) => (
+                        <article key={rev.id} className={`p-5 ${cardCls} space-y-2`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold" style={{ color: primaryColor }}>{rev.authorName}</span>
+                            <span className="inline-flex items-center gap-0.5 text-xs font-mono font-bold text-amber-600">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                              {rev.rating}.0
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 line-clamp-3">{rev.comment}</p>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
+
+              if ((sec.id === 'hours' || sec.id === 'location' || sec.id === 'contact') && selectedBranch) {
+                return (
+                  <section key={sec.id} className="max-w-[1280px] mx-auto px-4 sm:px-6 py-6">
+                    <div className={`p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}>
+                      <div className="space-y-1">
+                        <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
+                          {sec.title?.trim() || (sec.id === 'hours' ? 'Opening hours' : sec.id === 'location' ? 'Visit us' : 'Get in touch')}
+                        </h3>
+                        <p className="text-xs text-slate-600">
+                          {sec.id === 'hours'
+                            ? openStatusLabel
+                            : sec.id === 'location'
+                              ? [selectedBranch.name, selectedBranch.address, selectedBranch.district].filter(Boolean).join(' · ')
+                              : [contactPhone, selectedBranch.district || business.primaryDistrict].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('contact')}
+                        className={`px-4 py-2 text-xs font-bold text-white cursor-pointer shrink-0 ${btnRadius}`}
+                        style={{ backgroundColor: accent }}
+                      >
+                        Hours &amp; Contact
+                      </button>
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'socials' && (business.instagramUrl || business.facebookUrl || business.tiktokUrl)) {
+                return (
+                  <section key="socials" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center gap-3">
+                    {business.instagramUrl && (
+                      <a href={business.instagramUrl} target="_blank" rel="noreferrer" className={`px-4 py-2 border border-slate-200 bg-white text-xs font-bold inline-flex items-center gap-1.5 ${btnRadius}`}>
+                        <Instagram className="w-4 h-4" /> Instagram
+                      </a>
+                    )}
+                    {business.facebookUrl && (
+                      <a href={business.facebookUrl} target="_blank" rel="noreferrer" className={`px-4 py-2 border border-slate-200 bg-white text-xs font-bold inline-flex items-center gap-1.5 ${btnRadius}`}>
+                        <ExternalLink className="w-3.5 h-3.5" /> Facebook
+                      </a>
+                    )}
+                    {business.tiktokUrl && (
+                      <a href={business.tiktokUrl} target="_blank" rel="noreferrer" className={`px-4 py-2 border border-slate-200 bg-white text-xs font-bold inline-flex items-center gap-1.5 ${btnRadius}`}>
+                        <ExternalLink className="w-3.5 h-3.5" /> TikTok
+                      </a>
+                    )}
+                  </section>
+                );
+              }
+
+              return null;
+            })}
         </div>
       )}
 
       {/* PAGE: SERVICES */}
       {storeTab === 'services' && (
         <div>
-          <section className="bg-[#fdf4ee] border-b border-slate-200/70">
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
             <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-4">
               <p className="text-xs text-slate-500 font-medium">
                 <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
                   Home
                 </button>{' '}
-                / <span className="text-[#0b1526] font-semibold">Services</span>
+                / <span className="font-semibold" style={{ color: primaryColor }}>Services</span>
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#0b1526] tracking-[-0.03em]">
-                Our <span style={{ color: accent }}>services</span>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.services?.title?.trim() || (
+                  <>Our <span style={{ color: accent }}>services</span></>
+                )}
               </h1>
               <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
-                Every service comes with a clear price in RWF and duration. Book online or join the live walk-in queue.
+                {websiteConfig.pageHeaders?.services?.subtitle?.trim() ||
+                  'Every service comes with a clear price in RWF and duration. Book online or join the live walk-in queue.'}
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
-                  className="px-6 py-3 rounded-full text-white text-sm font-extrabold shadow-xs cursor-pointer"
+                  className={`px-6 py-3 text-white text-sm font-extrabold shadow-xs cursor-pointer ${btnRadius}`}
                   style={{ backgroundColor: accent }}
                 >
                   {branchAppointments ? 'Book an appointment' : 'Join walk-in queue'}
@@ -989,20 +1360,22 @@ export function StorefrontDetailView({
                 <button
                   type="button"
                   onClick={() => setServiceCatFilter('all')}
-                  className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer ${
-                    serviceCatFilter === 'all' ? 'bg-[#0b1526] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  className={`px-4 py-2 text-xs font-bold cursor-pointer ${btnRadius} ${
+                    serviceCatFilter === 'all' ? 'text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
+                  style={serviceCatFilter === 'all' ? { backgroundColor: primaryColor } : undefined}
                 >
-                  All ({business.services.length})
+                  All ({branchServices.length})
                 </button>
                 {serviceCategories.map(([cat, count]) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setServiceCatFilter(cat)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold cursor-pointer ${
-                      serviceCatFilter === cat ? 'bg-[#0b1526] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    className={`px-4 py-2 text-xs font-bold cursor-pointer ${btnRadius} ${
+                      serviceCatFilter === cat ? 'text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
+                    style={serviceCatFilter === cat ? { backgroundColor: primaryColor } : undefined}
                   >
                     {cat} ({count})
                   </button>
@@ -1026,19 +1399,22 @@ export function StorefrontDetailView({
       {/* PAGE: PRODUCTS SHOP */}
       {storeTab === 'products' && (
         <div>
-          <section className="bg-[#fdf4ee] border-b border-slate-200/70">
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
             <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
               <p className="text-xs text-slate-500 font-medium">
                 <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
                   Home
                 </button>{' '}
-                / <span className="text-[#0b1526] font-semibold">Products</span>
+                / <span className="font-semibold" style={{ color: primaryColor }}>Products</span>
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#0b1526] tracking-[-0.03em]">
-                Shop <span style={{ color: accent }}>products</span>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.products?.title?.trim() || (
+                  <>Shop <span style={{ color: accent }}>products</span></>
+                )}
               </h1>
               <p className="text-base text-slate-600 max-w-2xl">
-                Add items to your bag and send your complete order directly to {business.name} on WhatsApp.
+                {websiteConfig.pageHeaders?.products?.subtitle?.trim() ||
+                  `Add items to your bag and place an order directly with ${siteTitle}. Confirm pickup or delivery directly with the salon.`}
               </p>
             </div>
           </section>
@@ -1100,42 +1476,122 @@ export function StorefrontDetailView({
       {/* PAGE: GALLERY / OUR WORK */}
       {storeTab === 'gallery' && (
         <div>
-          <section className="bg-[#fdf4ee] border-b border-slate-200/70">
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
             <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
               <p className="text-xs text-slate-500 font-medium">
                 <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
                   Home
                 </button>{' '}
-                / <span className="text-[#0b1526] font-semibold">Our work</span>
+                / <span className="font-semibold" style={{ color: primaryColor }}>Our work</span>
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#0b1526] tracking-[-0.03em]">
-                Our <span style={{ color: accent }}>work</span>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.gallery?.title?.trim() || (
+                  <>Our <span style={{ color: accent }}>work</span></>
+                )}
               </h1>
+              <p className="text-base text-slate-600 max-w-2xl">
+                {websiteConfig.pageHeaders?.gallery?.subtitle?.trim() ||
+                  'Real transformations by our team. Tap any look to see details or book the exact service.'}
+              </p>
             </div>
           </section>
 
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
-            {gallery.length === 0 ? (
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-6">
+            {galleryCategories.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGalleryCatFilter('all')}
+                  className={`px-4 py-2 text-xs font-bold cursor-pointer ${btnRadius} ${
+                    galleryCatFilter === 'all' ? 'text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                  style={galleryCatFilter === 'all' ? { backgroundColor: primaryColor } : undefined}
+                >
+                  All ({galleryEntries.length})
+                </button>
+                {galleryCategories.map(([cat, count]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setGalleryCatFilter(cat)}
+                    className={`px-4 py-2 text-xs font-bold cursor-pointer ${btnRadius} ${
+                      galleryCatFilter === cat ? 'text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                    style={galleryCatFilter === cat ? { backgroundColor: primaryColor } : undefined}
+                  >
+                    {cat} ({count})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredGallery.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-sm text-slate-500">
                 <ImageIcon className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                No portfolio photos uploaded yet.
+                No portfolio photos published yet.
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                {gallery.map((url, idx) => (
-                  <button
-                    key={`${url}-${idx}`}
-                    type="button"
-                    onClick={() => setLightboxIdx(idx)}
-                    className="aspect-[4/4.3] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer hover:shadow-md transition-shadow"
-                  >
-                    <img
-                      src={url}
-                      alt={`${business.name} portfolio ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
-                  </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {filteredGallery.map((item, idx) => (
+                  <article key={item.id} className={`overflow-hidden flex flex-col ${cardCls}`}>
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIdx(idx)}
+                      className="relative aspect-[4/4.3] bg-slate-100 overflow-hidden cursor-pointer text-left"
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title || item.caption || `${siteTitle} portfolio`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                      />
+                      <span
+                        className={`absolute top-3 left-3 px-2.5 py-1 text-[10px] font-bold text-white ${btnRadius}`}
+                        style={{ backgroundColor: `${primaryColor}cc` }}
+                      >
+                        {item.category}
+                      </span>
+                      {item.featured && (
+                        <span
+                          className={`absolute top-3 right-3 px-2 py-0.5 text-[10px] font-extrabold text-white inline-flex items-center gap-1 ${btnRadius}`}
+                          style={{ backgroundColor: accent }}
+                        >
+                          <Star className="w-3 h-3 fill-white" /> Featured
+                        </span>
+                      )}
+                    </button>
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                      <div>
+                        {(item.title || item.serviceName) && (
+                          <p className="text-sm font-extrabold line-clamp-1" style={{ color: primaryColor }}>
+                            {item.title || item.serviceName}
+                          </p>
+                        )}
+                        {item.caption && (
+                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{item.caption}</p>
+                        )}
+                        {(item.staffName || item.branchName) && (
+                          <p className="text-[11px] text-slate-400 mt-1 truncate">
+                            {[item.staffName ? `By ${item.staffName}` : '', item.branchName].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      {item.serviceId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const matched = business.services.find((s) => s.id === item.serviceId);
+                            if (item.staffName) onChangeStaff(item.staffName);
+                            openBookingWithService(matched, branchAppointments ? 'book' : 'queue');
+                          }}
+                          className={`w-full py-2 text-xs font-bold text-white cursor-pointer ${btnRadius}`}
+                          style={{ backgroundColor: accent }}
+                        >
+                          Book this service
+                        </button>
+                      )}
+                    </div>
+                  </article>
                 ))}
               </div>
             )}
@@ -1281,17 +1737,24 @@ export function StorefrontDetailView({
       {/* PAGE: CONTACT US */}
       {storeTab === 'contact' && (
         <div>
-          <section className="bg-[#fdf4ee] border-b border-slate-200/70">
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
             <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
               <p className="text-xs text-slate-500 font-medium">
                 <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
                   Home
                 </button>{' '}
-                / <span className="text-[#0b1526] font-semibold">Contact us</span>
+                / <span className="font-semibold" style={{ color: primaryColor }}>Contact us</span>
               </p>
-              <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#0b1526] tracking-[-0.03em]">
-                Contact <span style={{ color: accent }}>us</span>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.contact?.title?.trim() || (
+                  <>Contact <span style={{ color: accent }}>us</span></>
+                )}
               </h1>
+              {websiteConfig.pageHeaders?.contact?.subtitle?.trim() && (
+                <p className="text-base text-slate-600 max-w-2xl">
+                  {websiteConfig.pageHeaders.contact.subtitle}
+                </p>
+              )}
             </div>
           </section>
 
@@ -1516,47 +1979,132 @@ export function StorefrontDetailView({
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {cartItems.length === 0 ? (
+              {orderConfirmation ? (
+                <div className="p-5 rounded-2xl bg-[#ecfdf5] border border-[#a7f3d0] text-center space-y-3">
+                  <CheckCircle2 className="w-10 h-10 text-[#006e51] mx-auto" />
+                  <p className="font-display text-lg font-extrabold text-[#0b1526]">Order received</p>
+                  <p className="font-mono text-2xl font-extrabold tracking-wider text-[#006e51]">
+                    {orderConfirmation.orderCode}
+                  </p>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Your order for <strong>{formatRwf(orderConfirmation.subtotalRwf)}</strong> has been sent to {business.name}. The salon will confirm availability and payment directly before fulfillment.
+                  </p>
+                  {waDigits && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleWhatsAppCartFollowUp(
+                          orderConfirmation.orderCode,
+                          orderConfirmation.subtotalRwf,
+                          orderConfirmation.summaryLines,
+                        )
+                      }
+                      className={`w-full py-3 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer ${btnRadius}`}
+                      style={{ backgroundColor: accent }}
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      Notify salon on WhatsApp
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderConfirmation(null);
+                      setCartOpen(false);
+                    }}
+                    className={`w-full py-2.5 border border-slate-300 bg-white text-xs font-bold text-[#0b1526] cursor-pointer ${btnRadius}`}
+                  >
+                    Done
+                  </button>
+                </div>
+              ) : cartItems.length === 0 ? (
                 <div className="text-center py-12 text-sm text-slate-500">
                   <ShoppingBag className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                   Your bag is empty.
                 </div>
               ) : (
-                cartItems.map(({ product, qty }) => (
-                  <div key={product.id} className="flex gap-3 p-3 rounded-2xl border border-slate-200">
-                    {product.imageUrl ? (
-                      <img src={product.imageUrl} alt={product.name} referrerPolicy="no-referrer" className="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-100" />
-                    ) : (
-                      <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 text-slate-300">
-                        <ShoppingBag className="w-6 h-6" />
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm text-[#0b1526] truncate">{product.name}</p>
-                      <p className="text-xs font-mono font-bold mt-0.5" style={{ color: accent }}>
-                        {formatRwf(product.priceRwf * qty)}
-                      </p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <button type="button" onClick={() => setCartQty(product.id, qty - 1)} className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center cursor-pointer"><Minus className="w-3 h-3" /></button>
-                        <span className="font-mono text-xs font-bold tabular-nums w-5 text-center">{qty}</span>
-                        <button type="button" onClick={() => addToCart(product.id, product.stockQty)} disabled={qty >= product.stockQty} className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center disabled:opacity-40 cursor-pointer"><Plus className="w-3 h-3" /></button>
-                        <button type="button" onClick={() => setCartQty(product.id, 0)} className="ml-auto p-1 text-slate-400 hover:text-red-600 cursor-pointer" aria-label="Remove"><Trash2 className="w-4 h-4" /></button>
+                <>
+                  {cartItems.map(({ product, qty }) => (
+                    <div key={product.id} className="flex gap-3 p-3 rounded-2xl border border-slate-200">
+                      {product.imageUrl ? (
+                        <img src={product.imageUrl} alt={product.name} referrerPolicy="no-referrer" className="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-100" />
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 text-slate-300">
+                          <ShoppingBag className="w-6 h-6" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="font-bold text-sm text-[#0b1526] truncate">{product.name}</p>
+                        <p className="text-xs font-mono font-bold mt-0.5" style={{ color: accent }}>
+                          {formatRwf(product.priceRwf * qty)}
+                        </p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <button type="button" onClick={() => setCartQty(product.id, qty - 1)} className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center cursor-pointer"><Minus className="w-3 h-3" /></button>
+                          <span className="font-mono text-xs font-bold tabular-nums w-5 text-center">{qty}</span>
+                          <button type="button" onClick={() => addToCart(product.id, product.stockQty)} disabled={qty >= product.stockQty} className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center disabled:opacity-40 cursor-pointer"><Plus className="w-3 h-3" /></button>
+                          <button type="button" onClick={() => setCartQty(product.id, 0)} className="ml-auto p-1 text-slate-400 hover:text-red-600 cursor-pointer" aria-label="Remove"><Trash2 className="w-4 h-4" /></button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))}
 
-              {cartItems.length > 0 && (
-                <div className="space-y-3 pt-3 border-t border-slate-200">
-                  <input type="text" value={cartName} onChange={(e) => setCartName(e.target.value)} placeholder="Your name" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                  <input type="tel" value={cartPhone} onChange={(e) => setCartPhone(e.target.value)} placeholder="Phone number" className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl" />
-                  <input type="text" value={cartNote} onChange={(e) => setCartNote(e.target.value)} placeholder="Pickup or delivery note (optional)" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
-                </div>
+                  <div className="space-y-3 pt-3 border-t border-slate-200">
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => setCartFulfillment('pickup')}
+                        className={`py-2 rounded-lg text-xs font-bold cursor-pointer ${
+                          cartFulfillment === 'pickup' ? 'bg-white shadow-xs text-[#0b1526]' : 'text-slate-600'
+                        }`}
+                      >
+                        Branch pickup
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCartFulfillment('delivery')}
+                        className={`py-2 rounded-lg text-xs font-bold cursor-pointer ${
+                          cartFulfillment === 'delivery' ? 'bg-white shadow-xs text-[#0b1526]' : 'text-slate-600'
+                        }`}
+                      >
+                        Delivery
+                      </button>
+                    </div>
+
+                    <input type="text" value={cartName} onChange={(e) => setCartName(e.target.value)} placeholder="Your full name *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                    <input type="tel" value={cartPhone} onChange={(e) => setCartPhone(e.target.value)} placeholder="Phone / WhatsApp *" className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl" />
+
+                    {cartFulfillment === 'delivery' && (
+                      <input type="text" value={cartAddress} onChange={(e) => setCartAddress(e.target.value)} placeholder="Delivery address / landmark *" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+                    )}
+
+                    <label className="block">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Preferred payment</span>
+                      <select
+                        value={cartPayment}
+                        onChange={(e) => setCartPayment(e.target.value as PaymentMethod)}
+                        className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                      >
+                        <option value="mtn_momo">MTN MoMo (confirm with salon)</option>
+                        <option value="airtel_money">Airtel Money (confirm with salon)</option>
+                        <option value="cash">Cash on pickup / delivery</option>
+                        <option value="card">Card in person</option>
+                        <option value="bank_transfer">Bank transfer</option>
+                      </select>
+                    </label>
+
+                    <input type="text" value={cartNote} onChange={(e) => setCartNote(e.target.value)} placeholder="Notes (optional)" className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl" />
+
+                    {orderError && (
+                      <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                        {orderError}
+                      </p>
+                    )}
+                  </div>
+                </>
               )}
             </div>
 
-            {cartItems.length > 0 && (
+            {!orderConfirmation && cartItems.length > 0 && (
               <div className="p-5 border-t border-slate-200 space-y-3 bg-slate-50 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-slate-600">Total</span>
@@ -1566,13 +2114,13 @@ export function StorefrontDetailView({
                 </div>
                 <button
                   type="button"
-                  disabled={!waDigits}
-                  onClick={handleWhatsAppCartOrder}
-                  className="w-full py-3.5 rounded-full text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 cursor-pointer"
+                  disabled={orderSubmitting}
+                  onClick={() => void handlePlaceOrder()}
+                  className={`w-full py-3.5 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
                   style={{ backgroundColor: accent }}
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>{waDigits ? 'Order via WhatsApp' : 'Add WhatsApp number in settings'}</span>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>{orderSubmitting ? 'Placing order...' : 'Place order'}</span>
                 </button>
               </div>
             )}
@@ -1803,19 +2351,27 @@ export function StorefrontDetailView({
         document.body,
       )}
 
-      {/* Lightbox Modal */}
-      {lightboxIdx !== null && gallery[lightboxIdx] && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0b1526]/90 backdrop-blur-xs" onClick={() => setLightboxIdx(null)}>
-          <button type="button" onClick={() => setLightboxIdx(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer" aria-label="Close gallery">
+      {/* Lightbox Modal with attribution & Book This Service */}
+      {lightboxIdx !== null && filteredGallery[lightboxIdx] && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0b1526]/92 backdrop-blur-xs"
+          onClick={() => setLightboxIdx(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxIdx(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+            aria-label="Close gallery"
+          >
             <X className="w-6 h-6" />
           </button>
-          {gallery.length > 1 && (
+          {filteredGallery.length > 1 && (
             <>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setLightboxIdx((lightboxIdx - 1 + gallery.length) % gallery.length);
+                  setLightboxIdx((lightboxIdx - 1 + filteredGallery.length) % filteredGallery.length);
                 }}
                 className="absolute left-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
                 aria-label="Previous photo"
@@ -1826,7 +2382,7 @@ export function StorefrontDetailView({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setLightboxIdx((lightboxIdx + 1) % gallery.length);
+                  setLightboxIdx((lightboxIdx + 1) % filteredGallery.length);
                 }}
                 className="absolute right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
                 aria-label="Next photo"
@@ -1835,13 +2391,67 @@ export function StorefrontDetailView({
               </button>
             </>
           )}
-          <img
-            src={gallery[lightboxIdx]}
-            alt={`Gallery ${lightboxIdx + 1}`}
-            referrerPolicy="no-referrer"
+          <div
+            className="max-w-3xl w-full flex flex-col items-center gap-4"
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[85vh] rounded-2xl object-contain"
-          />
+          >
+            <img
+              src={filteredGallery[lightboxIdx].imageUrl}
+              alt={filteredGallery[lightboxIdx].title || `Gallery ${lightboxIdx + 1}`}
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[68vh] rounded-2xl object-contain bg-black/20"
+            />
+            <div className="w-full max-w-xl bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">
+                  {filteredGallery[lightboxIdx].category}
+                </p>
+                {(filteredGallery[lightboxIdx].title || filteredGallery[lightboxIdx].serviceName) && (
+                  <p className="font-display text-base font-extrabold truncate">
+                    {filteredGallery[lightboxIdx].title || filteredGallery[lightboxIdx].serviceName}
+                  </p>
+                )}
+                {filteredGallery[lightboxIdx].caption && (
+                  <p className="text-xs text-white/80 mt-0.5 line-clamp-2">
+                    {filteredGallery[lightboxIdx].caption}
+                  </p>
+                )}
+                {(filteredGallery[lightboxIdx].staffName || filteredGallery[lightboxIdx].branchName) && (
+                  <p className="text-[11px] text-white/65 mt-1">
+                    {[
+                      filteredGallery[lightboxIdx].staffName
+                        ? `By ${filteredGallery[lightboxIdx].staffName}`
+                        : '',
+                      filteredGallery[lightboxIdx].branchName,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </div>
+              {(() => {
+                const item = filteredGallery[lightboxIdx];
+                const matchedSvc = item.serviceId
+                  ? business.services.find((s) => s.id === item.serviceId)
+                  : undefined;
+                if (!matchedSvc && !item.serviceId) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (item.staffName) onChangeStaff(item.staffName);
+                      setLightboxIdx(null);
+                      openBookingWithService(matchedSvc, branchAppointments ? 'book' : 'queue');
+                    }}
+                    className={`px-4 py-2.5 text-xs font-extrabold text-white shrink-0 cursor-pointer ${btnRadius}`}
+                    style={{ backgroundColor: accent }}
+                  >
+                    Book This Service
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
         </div>,
         document.body,
       )}

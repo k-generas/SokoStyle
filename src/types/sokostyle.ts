@@ -177,6 +177,71 @@ export interface StorefrontSettings {
   requireStaffSelection: boolean;
 }
 
+export type WebsiteTemplateId =
+  | 'modern_salon'
+  | 'luxury_beauty'
+  | 'barbershop'
+  | 'nail_studio'
+  | 'independent_stylist';
+
+export type WebsiteSectionId =
+  | 'hero'
+  | 'intro'
+  | 'services'
+  | 'products'
+  | 'gallery'
+  | 'team'
+  | 'reviews'
+  | 'offers'
+  | 'hours'
+  | 'location'
+  | 'contact'
+  | 'socials'
+  | 'custom_info';
+
+export type StorePageKey =
+  | 'home'
+  | 'services'
+  | 'products'
+  | 'gallery'
+  | 'about'
+  | 'team'
+  | 'offers'
+  | 'reviews'
+  | 'contact';
+
+export interface WebsiteSectionConfig {
+  id: WebsiteSectionId;
+  enabled: boolean;
+  title?: string;
+  subtitle?: string;
+  body?: string;
+  imageUrl?: string;
+}
+
+export interface WebsiteNavItemConfig {
+  page: StorePageKey;
+  label: string;
+  visible: boolean;
+}
+
+export interface WebsiteConfig {
+  templateId: WebsiteTemplateId;
+  websiteTitle?: string;
+  faviconUrl?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  bgColor?: string;
+  fontPairing?: 'modern' | 'editorial' | 'minimal' | 'bold';
+  buttonStyle?: 'pill' | 'rounded' | 'sharp';
+  cardStyle?: 'soft' | 'bordered' | 'flat';
+  sections: WebsiteSectionConfig[];
+  navigation: WebsiteNavItemConfig[];
+  pageHeaders?: Partial<Record<StorePageKey, { title?: string; subtitle?: string }>>;
+  publishedAt?: string;
+}
+
 export interface BusinessRecord {
   id: string;
   ownerId: string;
@@ -201,7 +266,11 @@ export interface BusinessRecord {
   announcement?: string;
   bookingPolicy?: string;
   galleryUrls?: string[];
+  galleryCategories?: string[];
+  serviceCategories?: string[];
   storefrontSettings?: StorefrontSettings;
+  websiteConfig?: WebsiteConfig;
+  websiteDraft?: WebsiteConfig;
   hostSalonName?: string;
   hostSalonSlug?: string;
   chairRentalNote?: string;
@@ -235,6 +304,29 @@ export interface BranchRecord {
   updatedAt?: Timestamp | null;
 }
 
+export type ServicePricingModel =
+  | 'fixed'
+  | 'starting_from'
+  | 'range'
+  | 'variable'
+  | 'consultation'
+  | 'custom_quote';
+
+export type ServiceStatus =
+  | 'active'
+  | 'inactive'
+  | 'draft'
+  | 'unavailable'
+  | 'archived';
+
+export interface ServiceOption {
+  id: string;
+  group: string;
+  label: string;
+  priceDeltaRwf: number;
+  durationDeltaMinutes: number;
+}
+
 export interface ServiceRecord {
   id: string;
   businessId: string;
@@ -242,12 +334,23 @@ export interface ServiceRecord {
   category: string;
   description?: string;
   imageUrl?: string;
+  additionalImageUrls?: string[];
   durationMinutes: number;
   bufferMinutes: number;
   priceRwf: number;
+  priceMaxRwf?: number;
+  pricingModel?: ServicePricingModel;
+  options?: ServiceOption[];
+  preparationNote?: string;
+  bookingPolicyNote?: string;
+  availableBranchIds?: string[];
+  availableStaffIds?: string[];
+  sortOrder?: number;
+  isPackage?: boolean;
+  includedServiceNames?: string[];
   requiresResource: boolean;
   resourceType: ResourceType;
-  status: 'active' | 'archived';
+  status: ServiceStatus;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -262,6 +365,74 @@ export interface ProductRecord {
   priceRwf: number;
   stockQty: number;
   status: 'active' | 'archived';
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type GalleryStatus = 'draft' | 'pending_review' | 'published' | 'private';
+
+export interface GalleryItemRecord {
+  id: string;
+  businessId: string;
+  imageUrl: string;
+  title?: string;
+  caption?: string;
+  category: string;
+  serviceId?: string;
+  serviceName?: string;
+  staffId?: string;
+  staffName?: string;
+  branchId?: string;
+  branchName?: string;
+  status: GalleryStatus;
+  featured: boolean;
+  customerConsentConfirmed: boolean;
+  sortOrder: number;
+  uploadedByUid: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface PublicGalleryItemSummary {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  caption?: string;
+  category: string;
+  serviceId?: string;
+  serviceName?: string;
+  staffName?: string;
+  branchId?: string;
+  branchName?: string;
+  featured: boolean;
+  sortOrder: number;
+  publishedAt?: string;
+}
+
+export type OrderStatus = 'pending' | 'confirmed' | 'ready' | 'completed' | 'cancelled';
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  unitPriceRwf: number;
+  qty: number;
+  lineTotalRwf: number;
+}
+
+export interface ProductOrderRecord {
+  id: string;
+  businessId: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  customerUid: string;
+  items: OrderItem[];
+  subtotalRwf: number;
+  paymentMethod: PaymentMethod;
+  fulfillmentType: 'pickup' | 'delivery';
+  deliveryAddress?: string;
+  notes?: string;
+  status: OrderStatus;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -312,6 +483,10 @@ export interface AuditLogRecord {
     | 'template'
     | 'member'
     | 'service'
+    | 'product'
+    | 'gallery'
+    | 'order'
+    | 'website'
     | 'resource'
     | 'queue'
     | 'appointment'
@@ -473,8 +648,19 @@ export interface PublicBusinessServiceSummary {
   category: string;
   description?: string;
   imageUrl?: string;
+  additionalImageUrls?: string[];
   durationMinutes: number;
   priceRwf: number;
+  priceMaxRwf?: number;
+  pricingModel?: ServicePricingModel;
+  options?: ServiceOption[];
+  preparationNote?: string;
+  bookingPolicyNote?: string;
+  availableBranchIds?: string[];
+  availableStaffIds?: string[];
+  sortOrder?: number;
+  isPackage?: boolean;
+  includedServiceNames?: string[];
 }
 
 export interface PublicBusinessProductSummary {
@@ -513,13 +699,18 @@ export interface PublicBusinessRecord {
   announcement?: string;
   bookingPolicy?: string;
   galleryUrls?: string[];
+  galleryItems?: PublicGalleryItemSummary[];
+  galleryCategories?: string[];
+  serviceCategories?: string[];
   storefrontSettings?: StorefrontSettings;
+  websiteConfig?: WebsiteConfig;
   hostSalonName?: string;
   hostSalonSlug?: string;
   branches: PublicBusinessBranchSummary[];
   services: PublicBusinessServiceSummary[];
   products?: PublicBusinessProductSummary[];
   staffNames: string[];
+  staffProfiles?: Array<{ id: string; name: string; role: BusinessRole; serviceIds: string[]; branchIds: string[] }>;
   updatedAt?: Timestamp | null;
 }
 

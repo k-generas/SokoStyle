@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Plus, Archive, Pencil, Check, X, ShoppingBag } from 'lucide-react';
+import { Plus, Archive, Pencil, Check, X, ShoppingBag, Copy, ArrowUp, ArrowDown } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
+import {
+  DEFAULT_SERVICE_CATEGORIES,
+  formatServicePrice,
+  getPricingModelLabel,
+} from '../data/websiteDefaults';
 import {
   createProduct,
   createResource,
   createService,
   loadProducts,
+  updateBusinessIdentity,
   updateProduct,
   updateResourceStatus,
   updateService,
@@ -17,7 +23,10 @@ import type {
   ProductRecord,
   ResourceRecord,
   ResourceType,
+  ServiceOption,
+  ServicePricingModel,
   ServiceRecord,
+  ServiceStatus,
 } from '../types/sokostyle';
 
 interface ServicesAndResourcesViewProps {
@@ -42,13 +51,22 @@ export function ServicesAndResourcesView({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const serviceCategories =
+    business.serviceCategories && business.serviceCategories.length > 0
+      ? business.serviceCategories
+      : DEFAULT_SERVICE_CATEGORIES[business.category] ?? ['General', 'Styling', 'Packages'];
+  const [newSvcCat, setNewSvcCat] = useState('');
+
   // Add service form
   const [svcName, setSvcName] = useState('');
-  const [svcCategory, setSvcCategory] = useState('Styling');
+  const [svcCategory, setSvcCategory] = useState(serviceCategories[0] ?? 'Styling');
   const [svcImageUrl, setSvcImageUrl] = useState('');
   const [svcDuration, setSvcDuration] = useState(30);
   const [svcBuffer, setSvcBuffer] = useState(5);
   const [svcPrice, setSvcPrice] = useState(5000);
+  const [svcPriceMax, setSvcPriceMax] = useState(0);
+  const [svcPricingModel, setSvcPricingModel] = useState<ServicePricingModel>('fixed');
+  const [svcStatus, setSvcStatus] = useState<ServiceStatus>('active');
   const [svcReqResource, setSvcReqResource] = useState(true);
   const [svcResType, setSvcResType] = useState<ResourceType>('chair');
 
@@ -61,6 +79,17 @@ export function ServicesAndResourcesView({
   const [editDuration, setEditDuration] = useState(30);
   const [editBuffer, setEditBuffer] = useState(5);
   const [editPrice, setEditPrice] = useState(0);
+  const [editPriceMax, setEditPriceMax] = useState(0);
+  const [editPricingModel, setEditPricingModel] = useState<ServicePricingModel>('fixed');
+  const [editStatus, setEditStatus] = useState<ServiceStatus>('active');
+  const [editPrepNote, setEditPrepNote] = useState('');
+  const [editIsPackage, setEditIsPackage] = useState(false);
+  const [editOptions, setEditOptions] = useState<ServiceOption[]>([]);
+  const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
+  const [optGroup, setOptGroup] = useState('Add-on');
+  const [optLabel, setOptLabel] = useState('');
+  const [optPriceDelta, setOptPriceDelta] = useState(0);
+  const [optDurDelta, setOptDurDelta] = useState(0);
   const [editReqResource, setEditReqResource] = useState(true);
   const [editResType, setEditResType] = useState<ResourceType>('chair');
 
@@ -120,11 +149,16 @@ export function ServicesAndResourcesView({
         durationMinutes: svcDuration,
         bufferMinutes: svcBuffer,
         priceRwf: svcPrice,
+        ...(svcPricingModel === 'range' && svcPriceMax > svcPrice ? { priceMaxRwf: svcPriceMax } : {}),
+        pricingModel: svcPricingModel,
+        status: svcStatus,
+        sortOrder: services.length,
         requiresResource: svcReqResource,
         resourceType: svcReqResource ? svcResType : 'none',
       });
       setSvcName('');
       setSvcImageUrl('');
+      setSvcPriceMax(0);
       await onRefresh();
       showToast('Service added to shared business catalogue.');
     } catch (err) {
@@ -143,6 +177,13 @@ export function ServicesAndResourcesView({
     setEditDuration(svc.durationMinutes);
     setEditBuffer(svc.bufferMinutes);
     setEditPrice(svc.priceRwf);
+    setEditPriceMax(svc.priceMaxRwf ?? 0);
+    setEditPricingModel(svc.pricingModel ?? 'fixed');
+    setEditStatus(svc.status);
+    setEditPrepNote(svc.preparationNote ?? '');
+    setEditIsPackage(Boolean(svc.isPackage));
+    setEditOptions(svc.options ?? []);
+    setEditBranchIds(svc.availableBranchIds ?? []);
     setEditReqResource(svc.requiresResource);
     setEditResType(svc.resourceType === 'none' ? 'chair' : svc.resourceType);
     setError(null);
@@ -160,19 +201,95 @@ export function ServicesAndResourcesView({
       await updateService(user, business.id, editingService, {
         name: editName.trim().slice(0, 100),
         category: (editCategory.trim() || 'Styling').slice(0, 60),
-        description: editDescription.trim().slice(0, 300),
+        description: editDescription.trim().slice(0, 400),
         imageUrl: editImageUrl.trim().slice(0, 400),
         durationMinutes: Math.max(5, Math.min(600, Math.round(editDuration))),
         bufferMinutes: Math.max(0, Math.min(120, Math.round(editBuffer))),
         priceRwf: Math.max(0, Math.round(editPrice)),
+        priceMaxRwf: editPricingModel === 'range' ? Math.max(editPrice, Math.round(editPriceMax)) : 0,
+        pricingModel: editPricingModel,
+        status: editStatus,
+        preparationNote: editPrepNote.trim().slice(0, 300),
+        isPackage: editIsPackage,
+        options: editOptions.slice(0, 30),
+        availableBranchIds: editBranchIds,
         requiresResource: editReqResource,
         resourceType: editReqResource ? editResType : 'none',
       });
       setEditingService(null);
       await onRefresh();
-      showToast(`Saved changes to "${editName.trim()}".`);
+      showToast(`Saved changes to "${editName.trim()}". Historical bookings keep their original price.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save service.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDuplicateService = async (svc: ServiceRecord) => {
+    setSaving(true);
+    try {
+      await createService(user, business.id, {
+        name: `${svc.name} (Copy)`.slice(0, 100),
+        category: svc.category,
+        description: svc.description,
+        imageUrl: svc.imageUrl,
+        durationMinutes: svc.durationMinutes,
+        bufferMinutes: svc.bufferMinutes,
+        priceRwf: svc.priceRwf,
+        priceMaxRwf: svc.priceMaxRwf,
+        pricingModel: svc.pricingModel,
+        options: svc.options,
+        preparationNote: svc.preparationNote,
+        availableBranchIds: svc.availableBranchIds,
+        isPackage: svc.isPackage,
+        requiresResource: svc.requiresResource,
+        resourceType: svc.resourceType,
+        status: 'draft',
+        sortOrder: services.length,
+      });
+      await onRefresh();
+      showToast(`Duplicated "${svc.name}" as Draft.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to duplicate service.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMoveService = async (idx: number, dir: -1 | 1) => {
+    const ordered = [...services].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= ordered.length) return;
+    setSaving(true);
+    try {
+      await Promise.all([
+        updateService(user, business.id, ordered[idx], { sortOrder: targetIdx }),
+        updateService(user, business.id, ordered[targetIdx], { sortOrder: idx }),
+      ]);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reorder services.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddServiceCategory = async () => {
+    const clean = newSvcCat.trim().slice(0, 60);
+    if (!clean || serviceCategories.includes(clean)) return;
+    setSaving(true);
+    try {
+      await updateBusinessIdentity(
+        user,
+        business,
+        { serviceCategories: [...serviceCategories, clean].slice(0, 30) },
+        `Added service category "${clean}".`,
+      );
+      setNewSvcCat('');
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add category.');
     } finally {
       setSaving(false);
     }
@@ -366,6 +483,49 @@ export function ServicesAndResourcesView({
                 Calendar block: <strong className="font-mono text-neutral-800">{svcDuration + svcBuffer} min</strong>
               </span>
             </div>
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Pricing model</span>
+                <select
+                  value={svcPricingModel}
+                  onChange={(e) => setSvcPricingModel(e.target.value as ServicePricingModel)}
+                  className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white"
+                >
+                  <option value="fixed">Fixed price</option>
+                  <option value="starting_from">Starting from</option>
+                  <option value="range">Price range (min–max)</option>
+                  <option value="variable">Variable by options</option>
+                  <option value="consultation">Consultation required</option>
+                  <option value="custom_quote">Custom quotation</option>
+                </select>
+              </label>
+              {svcPricingModel === 'range' && (
+                <label className="block">
+                  <span className="text-xs font-medium text-neutral-700">Max price (RWF)</span>
+                  <input
+                    type="number"
+                    min={svcPrice}
+                    step={500}
+                    value={svcPriceMax}
+                    onChange={(e) => setSvcPriceMax(Number(e.target.value) || 0)}
+                    className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg"
+                  />
+                </label>
+              )}
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Publication status</span>
+                <select
+                  value={svcStatus}
+                  onChange={(e) => setSvcStatus(e.target.value as ServiceStatus)}
+                  className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white"
+                >
+                  <option value="active">Active (Bookable &amp; Public)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                  <option value="inactive">Inactive (Hidden)</option>
+                  <option value="unavailable">Temporarily unavailable</option>
+                </select>
+              </label>
+            </div>
             <div className="mt-3">
               <input
                 type="url"
@@ -377,8 +537,8 @@ export function ServicesAndResourcesView({
               />
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-neutral-400 mr-1">Quick categories:</span>
-              {['Haircut', 'Beard', 'Braids', 'Nails', 'Facial', 'Massage', 'Styling'].map((cat) => (
+              <span className="text-[11px] text-neutral-400 mr-1">Categories:</span>
+              {serviceCategories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -392,6 +552,23 @@ export function ServicesAndResourcesView({
                   {cat}
                 </button>
               ))}
+              <div className="inline-flex items-center gap-1 ml-1">
+                <input
+                  type="text"
+                  value={newSvcCat}
+                  onChange={(e) => setNewSvcCat(e.target.value)}
+                  placeholder="New category..."
+                  className="w-28 px-2 py-0.5 text-[11px] border border-slate-200 rounded-md"
+                />
+                <button
+                  type="button"
+                  disabled={!newSvcCat.trim() || saving}
+                  onClick={() => void handleAddServiceCategory()}
+                  className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
             </div>
           </div>
 
@@ -514,6 +691,180 @@ export function ServicesAndResourcesView({
                   )}
                 </div>
               </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Pricing model</span>
+                    <select
+                      value={editPricingModel}
+                      onChange={(e) => setEditPricingModel(e.target.value as ServicePricingModel)}
+                      className="mt-1 w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="fixed">Fixed price</option>
+                      <option value="starting_from">Starting from</option>
+                      <option value="range">Price range</option>
+                      <option value="variable">Variable by options</option>
+                      <option value="consultation">Consultation required</option>
+                      <option value="custom_quote">Custom quotation</option>
+                    </select>
+                  </label>
+                  {editPricingModel === 'range' && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-slate-700">Max price (RWF)</span>
+                      <input
+                        type="number"
+                        min={editPrice}
+                        step={500}
+                        value={editPriceMax}
+                        onChange={(e) => setEditPriceMax(Number(e.target.value) || 0)}
+                        className="mt-1 w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                      />
+                    </label>
+                  )}
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">Availability status</span>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as ServiceStatus)}
+                      className="mt-1 w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="active">Active (Bookable &amp; Public)</option>
+                      <option value="draft">Draft (Hidden)</option>
+                      <option value="inactive">Inactive (Hidden)</option>
+                      <option value="unavailable">Temporarily unavailable</option>
+                      <option value="archived">Archived</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Preparation instructions (shown before booking)</span>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={editPrepNote}
+                    onChange={(e) => setEditPrepNote(e.target.value)}
+                    placeholder="e.g. Please arrive with clean, detangled hair."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editIsPackage}
+                    onChange={(e) => setEditIsPackage(e.target.checked)}
+                    className="accent-[#006e51]"
+                  />
+                  Mark as service package / combo
+                </label>
+
+                {branches.length > 1 && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-700 block">Available branches (leave all unchecked for every branch)</span>
+                    <div className="flex flex-wrap gap-2">
+                      {branches.filter((b) => b.status !== 'archived').map((br) => {
+                        const checked = editBranchIds.includes(br.id);
+                        return (
+                          <label key={br.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setEditBranchIds((prev) =>
+                                  checked ? prev.filter((id) => id !== br.id) : [...prev, br.id],
+                                )
+                              }
+                            />
+                            {br.name}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Add-ons & Variable Options Builder */}
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
+                  <p className="text-xs font-bold text-slate-800">Options &amp; Add-ons (length, style, extensions, extras)</p>
+                  {editOptions.length > 0 && (
+                    <div className="space-y-1.5">
+                      {editOptions.map((opt) => (
+                        <div key={opt.id} className="flex items-center justify-between text-xs bg-slate-50 rounded-lg px-2.5 py-1.5">
+                          <span>
+                            <strong>{opt.group}:</strong> {opt.label}{' '}
+                            <span className="font-mono text-[#006e51]">+{formatRwf(opt.priceDeltaRwf)}</span>
+                            {opt.durationDeltaMinutes > 0 && (
+                              <span className="text-slate-500"> · +{opt.durationDeltaMinutes}m</span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEditOptions((prev) => prev.filter((o) => o.id !== opt.id))}
+                            className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Group (e.g. Length)"
+                      value={optGroup}
+                      onChange={(e) => setOptGroup(e.target.value)}
+                      className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Option (e.g. Waist)"
+                      value={optLabel}
+                      onChange={(e) => setOptLabel(e.target.value)}
+                      className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      type="number"
+                      placeholder="+RWF"
+                      step={500}
+                      min={0}
+                      value={optPriceDelta}
+                      onChange={(e) => setOptPriceDelta(Number(e.target.value) || 0)}
+                      className="px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      type="number"
+                      placeholder="+min"
+                      min={0}
+                      value={optDurDelta}
+                      onChange={(e) => setOptDurDelta(Number(e.target.value) || 0)}
+                      className="px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      disabled={!optLabel.trim()}
+                      onClick={() => {
+                        setEditOptions((prev) => [
+                          ...prev,
+                          {
+                            id: `opt_${Date.now().toString(36)}`,
+                            group: optGroup.trim() || 'Option',
+                            label: optLabel.trim(),
+                            priceDeltaRwf: Math.max(0, Math.round(optPriceDelta)),
+                            durationDeltaMinutes: Math.max(0, Math.round(optDurDelta)),
+                          },
+                        ]);
+                        setOptLabel('');
+                        setOptPriceDelta(0);
+                        setOptDurDelta(0);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#0b1526] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      + Option
+                    </button>
+                  </div>
+                </div>
+
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -553,7 +904,9 @@ export function ServicesAndResourcesView({
                     </tr>
                   </thead>
                   <tbody>
-                    {services.map((svc) => (
+                    {[...services]
+                      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+                      .map((svc, idx, arr) => (
                       <tr key={svc.id} className="border-b border-neutral-100 hover:bg-neutral-50/70">
                         <td className="py-3 px-4 font-medium text-neutral-950">
                           <div className="flex items-center gap-2.5">
@@ -565,7 +918,19 @@ export function ServicesAndResourcesView({
                                 className="w-8 h-8 rounded-lg object-cover border border-neutral-200 shrink-0"
                               />
                             )}
-                            <span>{svc.name}</span>
+                            <div>
+                              <span className="inline-flex items-center gap-1.5">
+                                {svc.name}
+                                {svc.isPackage && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">Package</span>
+                                )}
+                              </span>
+                              <span className="block text-[10px] text-neutral-400">
+                                {getPricingModelLabel(svc.pricingModel)}
+                                {svc.options && svc.options.length > 0 ? ` · ${svc.options.length} option(s)` : ''}
+                                {svc.status !== 'active' ? ` · ${svc.status}` : ''}
+                              </span>
+                            </div>
                           </div>
                         </td>
                         <td className="py-3 px-4 text-neutral-600">{svc.category}</td>
@@ -582,9 +947,35 @@ export function ServicesAndResourcesView({
                           {svc.bufferMinutes} min
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
-                          {formatRwf(svc.priceRwf)}
+                          {formatServicePrice(svc)}
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || saving}
+                            onClick={() => void handleMoveService(idx, -1)}
+                            className="p-1 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 cursor-pointer"
+                            title="Move up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5 inline" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === arr.length - 1 || saving}
+                            onClick={() => void handleMoveService(idx, 1)}
+                            className="p-1 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 cursor-pointer"
+                            title="Move down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5 inline" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDuplicateService(svc)}
+                            className="inline-flex items-center gap-1 text-xs text-neutral-600 hover:text-neutral-950 cursor-pointer"
+                            title="Duplicate as draft"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => startEditService(svc)}
