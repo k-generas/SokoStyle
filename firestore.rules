@@ -238,7 +238,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'name', 'category', 'status', 'description', 'phone',
           'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
-          'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+          'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+          'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
           'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
           'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
@@ -258,8 +259,11 @@ service cloud.firestore {
         && isOptString(data, 'website', 200)
         && isOptString(data, 'logoUrl', 400)
         && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'brandColor', 16)
+        && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'instagramUrl', 200)
         && isOptString(data, 'facebookUrl', 200)
+        && isOptString(data, 'tiktokUrl', 200)
         && isOptString(data, 'announcement', 280)
         && isOptString(data, 'bookingPolicy', 500)
         && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
@@ -287,10 +291,11 @@ service cloud.firestore {
           'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
           'description', 'primaryDistrict', 'currency', 'acceptsWalkIns',
           'acceptsAppointments', 'phone', 'whatsappPhone', 'email', 'website',
-          'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+          'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+          'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
           'hostSalonName', 'hostSalonSlug',
-          'branches', 'services', 'staffNames', 'updatedAt'
+          'branches', 'services', 'products', 'staffNames', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -309,8 +314,11 @@ service cloud.firestore {
         && isOptString(data, 'website', 200)
         && isOptString(data, 'logoUrl', 400)
         && isOptString(data, 'coverImageUrl', 400)
+        && isOptString(data, 'brandColor', 16)
+        && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'instagramUrl', 200)
         && isOptString(data, 'facebookUrl', 200)
+        && isOptString(data, 'tiktokUrl', 200)
         && isOptString(data, 'announcement', 280)
         && isOptString(data, 'bookingPolicy', 500)
         && (!('galleryUrls' in data) || isStringList(data.galleryUrls, 12))
@@ -319,6 +327,7 @@ service cloud.firestore {
         && isOptString(data, 'hostSalonSlug', 100)
         && isBoundedList(data.branches, 30)
         && isBoundedList(data.services, 80)
+        && (!('products' in data) || isBoundedList(data.products, 80))
         && isStringList(data.staffNames, 50)
         && data.updatedAt is timestamp;
     }
@@ -361,7 +370,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'name', 'category', 'description', 'durationMinutes',
+          'businessId', 'name', 'category', 'description', 'imageUrl', 'durationMinutes',
           'bufferMinutes', 'priceRwf', 'requiresResource', 'resourceType',
           'status', 'createdAt', 'updatedAt'
         ])
@@ -369,11 +378,33 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
         && isOptString(data, 'description', 300)
+        && isOptString(data, 'imageUrl', 400)
         && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600
         && data.bufferMinutes is int && data.bufferMinutes >= 0 && data.bufferMinutes <= 120
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
         && data.requiresResource is bool
         && data.resourceType in ['none', 'chair', 'station', 'room', 'equipment']
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'category', 'priceRwf', 'stockQty',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'category', 'description', 'imageUrl',
+          'priceRwf', 'stockQty', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isOptString(data, 'description', 300)
+        && isOptString(data, 'imageUrl', 400)
+        && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000
         && data.status in ['active', 'archived']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -1081,7 +1112,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'category', 'status', 'description', 'phone', 'whatsappPhone', 'email',
               'country', 'currency', 'timezone', 'website',
-              'logoUrl', 'coverImageUrl', 'instagramUrl', 'facebookUrl',
+              'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+              'instagramUrl', 'facebookUrl', 'tiktokUrl',
               'announcement', 'bookingPolicy', 'galleryUrls', 'storefrontSettings',
               'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
               'onboardingStep', 'onboardingCompleted', 'updatedAt'
@@ -1191,8 +1223,30 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'category', 'description', 'durationMinutes', 'bufferMinutes',
+            'name', 'category', 'description', 'imageUrl', 'durationMinutes', 'bufferMinutes',
             'priceRwf', 'requiresResource', 'resourceType', 'status', 'updatedAt'
+          ])
+          && hasBusinessPermission(businessId, 'manage_services');
+        allow delete: if false;
+      }
+
+      match /products/{productId} {
+        allow get: if isSignedIn() && isValidId(businessId) && isValidId(productId)
+          && isBusinessReader(businessId);
+        allow list: if isSignedIn() && isBusinessReader(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(productId)
+          && isValidProduct(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasBusinessPermission(businessId, 'manage_services');
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(productId)
+          && isValidProduct(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'description', 'imageUrl', 'priceRwf',
+            'stockQty', 'status', 'updatedAt'
           ])
           && hasBusinessPermission(businessId, 'manage_services');
         allow delete: if false;

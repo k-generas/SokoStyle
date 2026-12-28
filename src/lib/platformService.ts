@@ -33,6 +33,7 @@ import type {
   EntryMethod,
   FavoriteBusinessRecord,
   MemberRecord,
+  ProductRecord,
   PublicBookingLookup,
   PublicBusinessRecord,
   PublicOfferRecord,
@@ -78,6 +79,7 @@ export async function syncPublicBusiness(
   branches: BranchRecord[],
   services: ServiceRecord[],
   members: MemberRecord[],
+  products?: ProductRecord[],
 ): Promise<string> {
   const slug = toBusinessSlug(business.name, business.id);
   const path = `publicBusinesses/${slug}`;
@@ -89,6 +91,27 @@ export async function syncPublicBusiness(
 
     const published = business.storefrontSettings?.published !== false;
     const effectiveStatus: BusinessStatus = published ? business.status : 'setup';
+
+    let resolvedProducts = products;
+    if (!resolvedProducts) {
+      try {
+        const prodSnap = await getDocs(query(collection(db, `businesses/${business.id}/products`), limit(80)));
+        resolvedProducts = prodSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ProductRecord, 'id'>),
+        }));
+      } catch {
+        resolvedProducts = [];
+      }
+    }
+
+    const normalizedDomain = (business.customDomain ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/.*$/, '')
+      .slice(0, 160);
 
     await setDoc(doc(db, 'publicBusinesses', slug), {
       businessId: business.id,
@@ -108,8 +131,11 @@ export async function syncPublicBusiness(
       ...(business.website ? { website: business.website.slice(0, 200) } : {}),
       ...(business.logoUrl ? { logoUrl: business.logoUrl.slice(0, 400) } : {}),
       ...(business.coverImageUrl ? { coverImageUrl: business.coverImageUrl.slice(0, 400) } : {}),
+      ...(business.brandColor ? { brandColor: business.brandColor.slice(0, 16) } : {}),
+      ...(normalizedDomain ? { customDomain: normalizedDomain } : {}),
       ...(business.instagramUrl ? { instagramUrl: business.instagramUrl.slice(0, 200) } : {}),
       ...(business.facebookUrl ? { facebookUrl: business.facebookUrl.slice(0, 200) } : {}),
+      ...(business.tiktokUrl ? { tiktokUrl: business.tiktokUrl.slice(0, 200) } : {}),
       ...(business.announcement ? { announcement: business.announcement.slice(0, 280) } : {}),
       ...(business.bookingPolicy ? { bookingPolicy: business.bookingPolicy.slice(0, 500) } : {}),
       ...(business.galleryUrls && business.galleryUrls.length > 0
@@ -142,8 +168,21 @@ export async function syncPublicBusiness(
           name: s.name,
           category: s.category,
           ...(s.description ? { description: s.description.slice(0, 300) } : {}),
+          ...(s.imageUrl ? { imageUrl: s.imageUrl.slice(0, 400) } : {}),
           durationMinutes: s.durationMinutes,
           priceRwf: s.priceRwf,
+        })),
+      products: resolvedProducts
+        .filter((p) => p.status === 'active')
+        .slice(0, 80)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          ...(p.description ? { description: p.description.slice(0, 300) } : {}),
+          ...(p.imageUrl ? { imageUrl: p.imageUrl.slice(0, 400) } : {}),
+          priceRwf: p.priceRwf,
+          stockQty: p.stockQty,
         })),
       staffNames: members
         .filter((m) => m.status === 'active' && (m.role === 'staff' || m.role === 'branch_manager' || m.role === 'owner'))
@@ -179,6 +218,30 @@ export async function loadPublicBusinessBySlug(slug: string): Promise<PublicBusi
     return snap.exists() ? (snap.data() as PublicBusinessRecord) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function loadPublicBusinessByCustomDomain(
+  hostname: string,
+): Promise<PublicBusinessRecord | null> {
+  const clean = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .replace(/:\d+$/, '');
+  if (!clean) return null;
+  const path = 'publicBusinesses';
+  try {
+    const q = query(
+      collection(db, path),
+      where('customDomain', '==', clean),
+      where('status', '==', 'active'),
+      limit(1),
+    );
+    const snap = await getDocs(q);
+    return snap.empty ? null : (snap.docs[0].data() as PublicBusinessRecord);
+  } catch {
+    return null;
   }
 }
 

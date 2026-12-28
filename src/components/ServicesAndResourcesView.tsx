@@ -1,16 +1,20 @@
-import { useState } from 'react';
-import { Plus, Archive, Pencil, Check, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Archive, Pencil, Check, X, ShoppingBag } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
 import {
+  createProduct,
   createResource,
   createService,
+  loadProducts,
+  updateProduct,
   updateResourceStatus,
   updateService,
 } from '../lib/firestoreService';
 import type {
   BranchRecord,
   BusinessRecord,
+  ProductRecord,
   ResourceRecord,
   ResourceType,
   ServiceRecord,
@@ -33,7 +37,7 @@ export function ServicesAndResourcesView({
   resourcesByBranch,
   onRefresh,
 }: ServicesAndResourcesViewProps) {
-  const [tab, setTab] = useState<'services' | 'resources'>('services');
+  const [tab, setTab] = useState<'services' | 'products' | 'resources'>('services');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +45,7 @@ export function ServicesAndResourcesView({
   // Add service form
   const [svcName, setSvcName] = useState('');
   const [svcCategory, setSvcCategory] = useState('Styling');
+  const [svcImageUrl, setSvcImageUrl] = useState('');
   const [svcDuration, setSvcDuration] = useState(30);
   const [svcBuffer, setSvcBuffer] = useState(5);
   const [svcPrice, setSvcPrice] = useState(5000);
@@ -52,11 +57,41 @@ export function ServicesAndResourcesView({
   const [editName, setEditName] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
   const [editDuration, setEditDuration] = useState(30);
   const [editBuffer, setEditBuffer] = useState(5);
   const [editPrice, setEditPrice] = useState(0);
   const [editReqResource, setEditReqResource] = useState(true);
   const [editResType, setEditResType] = useState<ResourceType>('chair');
+
+  // Retail products shop state
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [prodName, setProdName] = useState('');
+  const [prodCategory, setProdCategory] = useState('Hair care');
+  const [prodDesc, setProdDesc] = useState('');
+  const [prodPrice, setProdPrice] = useState(15000);
+  const [prodStock, setProdStock] = useState(10);
+  const [prodImageUrl, setProdImageUrl] = useState('');
+  const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setProductsLoading(true);
+    void loadProducts(business.id)
+      .then((list) => {
+        if (active) setProducts(list);
+      })
+      .catch(() => {
+        if (active) setProducts([]);
+      })
+      .finally(() => {
+        if (active) setProductsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [business.id]);
 
   // Add resource form
   const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id ?? '');
@@ -81,6 +116,7 @@ export function ServicesAndResourcesView({
       await createService(user, business.id, {
         name: svcName,
         category: svcCategory,
+        ...(svcImageUrl.trim() ? { imageUrl: svcImageUrl.trim().slice(0, 400) } : {}),
         durationMinutes: svcDuration,
         bufferMinutes: svcBuffer,
         priceRwf: svcPrice,
@@ -88,6 +124,7 @@ export function ServicesAndResourcesView({
         resourceType: svcReqResource ? svcResType : 'none',
       });
       setSvcName('');
+      setSvcImageUrl('');
       await onRefresh();
       showToast('Service added to shared business catalogue.');
     } catch (err) {
@@ -102,6 +139,7 @@ export function ServicesAndResourcesView({
     setEditName(svc.name);
     setEditCategory(svc.category);
     setEditDescription(svc.description ?? '');
+    setEditImageUrl(svc.imageUrl ?? '');
     setEditDuration(svc.durationMinutes);
     setEditBuffer(svc.bufferMinutes);
     setEditPrice(svc.priceRwf);
@@ -123,6 +161,7 @@ export function ServicesAndResourcesView({
         name: editName.trim().slice(0, 100),
         category: (editCategory.trim() || 'Styling').slice(0, 60),
         description: editDescription.trim().slice(0, 300),
+        imageUrl: editImageUrl.trim().slice(0, 400),
         durationMinutes: Math.max(5, Math.min(600, Math.round(editDuration))),
         bufferMinutes: Math.max(0, Math.min(120, Math.round(editBuffer))),
         priceRwf: Math.max(0, Math.round(editPrice)),
@@ -191,7 +230,7 @@ export function ServicesAndResourcesView({
           </h2>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-200/70 rounded-lg">
           <button
             type="button"
             onClick={() => setTab('services')}
@@ -199,7 +238,17 @@ export function ServicesAndResourcesView({
               tab === 'services' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
             }`}
           >
-            Service Catalogue ({services.filter((s) => s.status === 'active').length})
+            Services ({services.filter((s) => s.status === 'active').length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('products')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer ${
+              tab === 'products' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            Products Shop ({products.filter((p) => p.status === 'active').length})
           </button>
           <button
             type="button"
@@ -208,7 +257,7 @@ export function ServicesAndResourcesView({
               tab === 'resources' ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600'
             }`}
           >
-            Chairs, Rooms &amp; Stations
+            Chairs &amp; Rooms
           </button>
         </div>
       </div>
@@ -317,6 +366,16 @@ export function ServicesAndResourcesView({
                 Calendar block: <strong className="font-mono text-neutral-800">{svcDuration + svcBuffer} min</strong>
               </span>
             </div>
+            <div className="mt-3">
+              <input
+                type="url"
+                maxLength={400}
+                value={svcImageUrl}
+                onChange={(e) => setSvcImageUrl(e.target.value)}
+                placeholder="Optional service photo URL (https://...) shown on your salon website"
+                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-neutral-400 mr-1">Quick categories:</span>
               {['Haircut', 'Beard', 'Braids', 'Nails', 'Facial', 'Massage', 'Styling'].map((cat) => (
@@ -410,6 +469,17 @@ export function ServicesAndResourcesView({
                     className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                 </label>
+                <label className="md:col-span-2 block">
+                  <span className="text-xs font-medium text-slate-700">Service photo URL (https://...)</span>
+                  <input
+                    type="url"
+                    maxLength={400}
+                    value={editImageUrl}
+                    onChange={(e) => setEditImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
                 <div className="flex flex-wrap items-center gap-3 pt-4">
                   <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
                     <span>Buffer:</span>
@@ -485,7 +555,19 @@ export function ServicesAndResourcesView({
                   <tbody>
                     {services.map((svc) => (
                       <tr key={svc.id} className="border-b border-neutral-100 hover:bg-neutral-50/70">
-                        <td className="py-3 px-4 font-medium text-neutral-950">{svc.name}</td>
+                        <td className="py-3 px-4 font-medium text-neutral-950">
+                          <div className="flex items-center gap-2.5">
+                            {svc.imageUrl && (
+                              <img
+                                src={svc.imageUrl}
+                                alt={svc.name}
+                                referrerPolicy="no-referrer"
+                                className="w-8 h-8 rounded-lg object-cover border border-neutral-200 shrink-0"
+                              />
+                            )}
+                            <span>{svc.name}</span>
+                          </div>
+                        </td>
                         <td className="py-3 px-4 text-neutral-600">{svc.category}</td>
                         <td className="py-3 px-4 text-neutral-600 capitalize">
                           {svc.requiresResource ? svc.resourceType : 'None'}
@@ -518,6 +600,273 @@ export function ServicesAndResourcesView({
                           >
                             <Archive className="w-3.5 h-3.5" />
                             {svc.status === 'active' ? 'Archive' : 'Restore'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'products' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-semibold text-neutral-950">
+                  {editingProduct ? `Edit product — ${editingProduct.name}` : 'Add retail product'}
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Published automatically on your salon website at <span className="font-mono">/products</span> with WhatsApp cart checkout.
+                </p>
+              </div>
+              {editingProduct && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setProdName('');
+                    setProdDesc('');
+                    setProdImageUrl('');
+                  }}
+                  className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+                  aria-label="Cancel edit"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+              <label className="md:col-span-2 block">
+                <span className="text-xs font-medium text-neutral-700">Product name *</span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={prodName}
+                  onChange={(e) => setProdName(e.target.value)}
+                  placeholder="e.g. Argan Oil Serum"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Category</span>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={prodCategory}
+                  onChange={(e) => setProdCategory(e.target.value)}
+                  placeholder="Extensions, Wigs..."
+                  className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Price (RWF)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={prodPrice}
+                  onChange={(e) => setProdPrice(Number(e.target.value) || 0)}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono tabular-nums border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Stock qty</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={prodStock}
+                  onChange={(e) => setProdStock(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono tabular-nums border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  if (prodName.trim().length < 2) {
+                    setError('Enter a product name.');
+                    return;
+                  }
+                  setSaving(true);
+                  setError(null);
+                  try {
+                    if (editingProduct) {
+                      await updateProduct(user, business.id, editingProduct, {
+                        name: prodName.trim().slice(0, 100),
+                        category: (prodCategory.trim() || 'Hair care').slice(0, 60),
+                        description: prodDesc.trim().slice(0, 300),
+                        imageUrl: prodImageUrl.trim().slice(0, 400),
+                        priceRwf: Math.max(0, Math.round(prodPrice)),
+                        stockQty: Math.max(0, Math.round(prodStock)),
+                      });
+                      setEditingProduct(null);
+                      showToast(`Updated "${prodName.trim()}" and synced shop.`);
+                    } else {
+                      await createProduct(user, business.id, {
+                        name: prodName,
+                        category: prodCategory,
+                        description: prodDesc,
+                        imageUrl: prodImageUrl,
+                        priceRwf: prodPrice,
+                        stockQty: prodStock,
+                      });
+                      showToast(`Added "${prodName.trim()}" to your retail shop.`);
+                    }
+                    setProdName('');
+                    setProdDesc('');
+                    setProdImageUrl('');
+                    setProducts(await loadProducts(business.id));
+                    await onRefresh();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Unable to save product.');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-neutral-950 rounded-lg hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {editingProduct ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {editingProduct ? 'Save' : 'Add product'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input
+                type="text"
+                maxLength={300}
+                value={prodDesc}
+                onChange={(e) => setProdDesc(e.target.value)}
+                placeholder="Short description (size, texture, care tip...)"
+                className="px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+              <input
+                type="url"
+                maxLength={400}
+                value={prodImageUrl}
+                onChange={(e) => setProdImageUrl(e.target.value)}
+                placeholder="Product photo URL (https://...)"
+                className="px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-neutral-400 mr-1">Quick categories:</span>
+              {['Extensions', 'Wigs', 'Hair care', 'Styling', 'Beard care', 'Nails', 'Skincare'].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setProdCategory(cat)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                    prodCategory === cat
+                      ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#006e51]'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+            {productsLoading ? (
+              <p className="p-8 text-sm text-neutral-500 text-center">Loading products...</p>
+            ) : products.length === 0 ? (
+              <p className="p-8 text-sm text-neutral-500 text-center">
+                No retail products added yet. Add wigs, oils, extensions, or grooming products above to activate your online shop.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#f6f7f8] border-b border-neutral-200 text-xs text-neutral-500">
+                    <tr>
+                      <th className="py-3 px-4 font-medium">Product</th>
+                      <th className="py-3 px-4 font-medium">Category</th>
+                      <th className="py-3 px-4 font-medium text-right">Stock</th>
+                      <th className="py-3 px-4 font-medium text-right">Price</th>
+                      <th className="py-3 px-4 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((prod) => (
+                      <tr key={prod.id} className="border-b border-neutral-100 hover:bg-neutral-50/70">
+                        <td className="py-3 px-4 font-medium text-neutral-950">
+                          <div className="flex items-center gap-2.5">
+                            {prod.imageUrl ? (
+                              <img
+                                src={prod.imageUrl}
+                                alt={prod.name}
+                                referrerPolicy="no-referrer"
+                                className="w-9 h-9 rounded-lg object-cover border border-neutral-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                                <ShoppingBag className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate">{prod.name}</p>
+                              {prod.status === 'archived' && (
+                                <span className="text-[10px] text-amber-700 font-semibold">Archived</span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-neutral-600">{prod.category}</td>
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-700">
+                          {prod.stockQty}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
+                          {formatRwf(prod.priceRwf)}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProduct(prod);
+                              setProdName(prod.name);
+                              setProdCategory(prod.category);
+                              setProdDesc(prod.description ?? '');
+                              setProdPrice(prod.priceRwf);
+                              setProdStock(prod.stockQty);
+                              setProdImageUrl(prod.imageUrl ?? '');
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#006e51] hover:underline cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setSaving(true);
+                              try {
+                                await updateProduct(user, business.id, prod, {
+                                  status: prod.status === 'active' ? 'archived' : 'active',
+                                });
+                                setProducts(await loadProducts(business.id));
+                                await onRefresh();
+                                showToast(
+                                  prod.status === 'active'
+                                    ? `Archived "${prod.name}".`
+                                    : `Restored "${prod.name}".`,
+                                );
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : 'Unable to update product.');
+                              } finally {
+                                setSaving(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 text-xs text-neutral-600 hover:text-neutral-950 cursor-pointer"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            {prod.status === 'active' ? 'Archive' : 'Restore'}
                           </button>
                         </td>
                       </tr>

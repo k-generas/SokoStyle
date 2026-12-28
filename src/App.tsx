@@ -54,6 +54,7 @@ import {
 import {
   createSupportTicket,
   isVerifiedPlatformAdmin,
+  loadPublicBusinessByCustomDomain,
   syncPublicBusiness,
 } from './lib/platformService';
 import { resolveEffectiveConfig, validateConfiguration } from './lib/configEngine';
@@ -91,6 +92,7 @@ import { StylistChairView } from './components/StylistChairView';
 import { MobileBottomNav, type MobileNavItem } from './components/MobileBottomNav';
 import { QuickActionsSheet, type QuickActionItem } from './components/QuickActionsSheet';
 import { SokoAssistant } from './components/SokoAssistant';
+import type { StoreTab } from './components/StorefrontDetailView';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
 
@@ -234,30 +236,77 @@ const NAV_ITEMS: Array<{
   { id: 'support', label: 'Support', group: 'MANAGEMENT', icon: LifeBuoy },
 ];
 
+const VALID_STORE_SUBPAGES = new Set<StoreTab>([
+  'home',
+  'services',
+  'products',
+  'gallery',
+  'team',
+  'offers',
+  'reviews',
+  'contact',
+]);
+
+function parseStoreSubpage(raw?: string | null): StoreTab {
+  const clean = (raw ?? '').toLowerCase() as StoreTab;
+  return VALID_STORE_SUBPAGES.has(clean) ? clean : 'home';
+}
+
+function isPlatformHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h === 'localhost' ||
+    h === '127.0.0.1' ||
+    h === 'sokostyle.vercel.app' ||
+    h.endsWith('.run.app') ||
+    h.endsWith('.vercel.app') ||
+    h.endsWith('.web.app') ||
+    h.endsWith('.firebaseapp.com')
+  );
+}
+
 function parseRoute(pathname: string): {
   mode: AppMode;
   slug: string | null;
+  subpage: StoreTab;
   businessId: string | null;
 } {
   if (pathname.startsWith('/shops/')) {
-    return { mode: 'customer', slug: pathname.slice(7).split('/')[0] || null, businessId: null };
+    const parts = pathname.slice(7).split('/');
+    return {
+      mode: 'customer',
+      slug: parts[0] || null,
+      subpage: parseStoreSubpage(parts[1]),
+      businessId: null,
+    };
   }
   if (pathname.startsWith('/b/')) {
-    return { mode: 'customer', slug: pathname.slice(3).split('/')[0] || null, businessId: null };
+    const parts = pathname.slice(3).split('/');
+    return {
+      mode: 'customer',
+      slug: parts[0] || null,
+      subpage: parseStoreSubpage(parts[1]),
+      businessId: null,
+    };
   }
   if (pathname === '/app' || pathname.startsWith('/app/')) {
-    return { mode: 'customer', slug: null, businessId: null };
+    return { mode: 'customer', slug: null, subpage: 'home', businessId: null };
   }
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return { mode: 'admin', slug: null, businessId: null };
+    return { mode: 'admin', slug: null, subpage: 'home', businessId: null };
   }
   if (pathname === '/account' || pathname.startsWith('/account/')) {
-    return { mode: 'account', slug: null, businessId: null };
+    return { mode: 'account', slug: null, subpage: 'home', businessId: null };
   }
   if (pathname.startsWith('/business/')) {
-    return { mode: 'business', slug: null, businessId: pathname.slice(10).split('/')[0] || null };
+    return {
+      mode: 'business',
+      slug: null,
+      subpage: 'home',
+      businessId: pathname.slice(10).split('/')[0] || null,
+    };
   }
-  return { mode: 'hub', slug: null, businessId: null };
+  return { mode: 'hub', slug: null, subpage: 'home', businessId: null };
 }
 
 function SokoStyleWorkspace() {
@@ -279,9 +328,28 @@ function SokoStyleWorkspace() {
     return params.get('mode') === 'signup' ? 'signup' : 'signin';
   });
   const [routeSlug, setRouteSlug] = useState<string | null>(initialRoute.slug);
+  const [routeSubpage, setRouteSubpage] = useState<StoreTab>(initialRoute.subpage);
+  const [customDomainSlug, setCustomDomainSlug] = useState<string | null>(null);
   const [appMode, setAppMode] = useState<AppMode>(
     initialRoute.slug ? 'customer' : initialRoute.mode,
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isPlatformHost(window.location.hostname)) return;
+    let active = true;
+    void loadPublicBusinessByCustomDomain(window.location.hostname).then((biz) => {
+      if (!active || !biz) return;
+      setCustomDomainSlug(biz.slug);
+      setRouteSlug(biz.slug);
+      setRouteSubpage(parseStoreSubpage(window.location.pathname.replace(/^\//, '').split('/')[0]));
+      setGuestCustomerView(true);
+      setAppMode('customer');
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [businesses, setBusinesses] = useState<BusinessRecord[]>([]);
   const [memberships, setMemberships] = useState<UserMembershipRecord[]>([]);
@@ -354,6 +422,7 @@ function SokoStyleWorkspace() {
       else if (params.get('mode') === 'login') setLoginMode('signin');
       const r = parseRoute(pathname);
       setRouteSlug(r.slug);
+      setRouteSubpage(r.subpage);
       setAppMode(r.mode);
       if (r.businessId) setSelectedBusinessId(r.businessId);
       setGuestCustomerView(r.mode === 'customer' || Boolean(r.slug));
@@ -683,30 +752,37 @@ function SokoStyleWorkspace() {
     },
   ];
 
-  // Account-free Customer Portal entry (/app or /b/:slug)
+  // Account-free Customer Portal & Standalone Salon Website (/app, /shops/:slug, /b/:slug, or Custom Domain)
   if (!user && guestCustomerView) {
+    const isStandaloneStore = Boolean(routeSlug);
     return (
-      <div className="pb-28 md:pb-0">
+      <div className={isStandaloneStore ? '' : 'pb-28 md:pb-0'}>
         <CustomerPortalView
           user={null}
           initialSlug={routeSlug}
+          initialSubpage={routeSubpage}
+          isCustomDomain={Boolean(customDomainSlug)}
           onSignInPrompt={() => openAuthModal('signin')}
-          onBackToLanding={() => navigatePublic('/')}
+          onBackToLanding={customDomainSlug ? undefined : () => navigatePublic('/')}
         />
-        <MobileBottomNav items={publicBottomNavItems} />
-        <QuickActionsSheet
-          subtitle="Explore salons or launch your shop"
-          actions={publicQuickActions}
-        />
-        <SokoAssistant
-          contextLabel={routeSlug ? `Salon storefront /b/${routeSlug}` : 'Guest salon discovery'}
-          suggestions={[
-            'How do I join a walk-in queue?',
-            'Do I need an account to book?',
-            'Nshaka gufungura salon yanjye kuri SokoStyle',
-            'Compare SokoStyle plans in RWF',
-          ]}
-        />
+        {!isStandaloneStore && (
+          <>
+            <MobileBottomNav items={publicBottomNavItems} />
+            <QuickActionsSheet
+              subtitle="Explore salons or launch your shop"
+              actions={publicQuickActions}
+            />
+            <SokoAssistant
+              contextLabel="Guest salon discovery"
+              suggestions={[
+                'How do I join a walk-in queue?',
+                'Do I need an account to book?',
+                'Nshaka gufungura salon yanjye kuri SokoStyle',
+                'Compare SokoStyle plans in RWF',
+              ]}
+            />
+          </>
+        )}
         {authModalOpen && (
           <AuthModal
             initialTab={authModalTab}
@@ -1116,6 +1192,8 @@ function SokoStyleWorkspace() {
         <CustomerPortalView
           user={user}
           initialSlug={routeSlug}
+          initialSubpage={routeSubpage}
+          isCustomDomain={Boolean(customDomainSlug)}
           onSignInPrompt={() => openAuthModal('signin')}
         />
         <MobileBottomNav items={customerNavItems} />

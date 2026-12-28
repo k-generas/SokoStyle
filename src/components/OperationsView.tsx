@@ -41,6 +41,7 @@ const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = {
   showPricesPublicly: true,
   showStaffPublicly: true,
   showGalleryPublicly: true,
+  showProductsPublicly: true,
   showReviewsPublicly: true,
   showOffersPublicly: true,
   requireStaffSelection: false,
@@ -77,8 +78,11 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
   const [whatsappPhone, setWhatsappPhone] = useState(business.whatsappPhone ?? '');
   const [logoUrl, setLogoUrl] = useState(business.logoUrl ?? '');
   const [coverImageUrl, setCoverImageUrl] = useState(business.coverImageUrl ?? '');
+  const [brandColor, setBrandColor] = useState(business.brandColor ?? '#006e51');
+  const [customDomain, setCustomDomain] = useState(business.customDomain ?? '');
   const [instagramUrl, setInstagramUrl] = useState(business.instagramUrl ?? '');
   const [facebookUrl, setFacebookUrl] = useState(business.facebookUrl ?? '');
+  const [tiktokUrl, setTiktokUrl] = useState(business.tiktokUrl ?? '');
   const [announcement, setAnnouncement] = useState(business.announcement ?? '');
   const [bookingPolicy, setBookingPolicy] = useState(business.bookingPolicy ?? '');
   const [galleryUrls, setGalleryUrls] = useState<string[]>(business.galleryUrls ?? []);
@@ -114,8 +118,11 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
     setWhatsappPhone(business.whatsappPhone ?? '');
     setLogoUrl(business.logoUrl ?? '');
     setCoverImageUrl(business.coverImageUrl ?? '');
+    setBrandColor(business.brandColor ?? '#006e51');
+    setCustomDomain(business.customDomain ?? '');
     setInstagramUrl(business.instagramUrl ?? '');
     setFacebookUrl(business.facebookUrl ?? '');
+    setTiktokUrl(business.tiktokUrl ?? '');
     setAnnouncement(business.announcement ?? '');
     setBookingPolicy(business.bookingPolicy ?? '');
     setGalleryUrls(business.galleryUrls ?? []);
@@ -186,8 +193,17 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
           whatsappPhone,
           logoUrl,
           coverImageUrl,
+          brandColor: /^#[0-9a-fA-F]{6}$/.test(brandColor.trim()) ? brandColor.trim() : '#006e51',
+          customDomain: customDomain
+            .trim()
+            .toLowerCase()
+            .replace(/^https?:\/\//, '')
+            .replace(/^www\./, '')
+            .replace(/\/.*$/, '')
+            .slice(0, 160),
           instagramUrl,
           facebookUrl,
+          tiktokUrl,
           announcement,
           bookingPolicy,
           galleryUrls: galleryUrls.map((u) => u.trim()).filter(Boolean).slice(0, 12),
@@ -601,6 +617,90 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
               </div>
             </div>
 
+            {/* Direct Website Page Links */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-neutral-500 font-semibold">Direct pages:</span>
+              {(['services', 'products', 'gallery', 'contact'] as const).map((sub) => (
+                <a
+                  key={sub}
+                  href={`/shops/${storefrontSlug}/${sub}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2.5 py-1 rounded-md bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-mono text-[11px] font-semibold"
+                >
+                  /{sub}
+                </a>
+              ))}
+            </div>
+
+            {/* Custom Domain Connection & DNS Guide */}
+            <div className="p-4 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <label className="block">
+                  <span className="text-xs font-semibold text-neutral-900">
+                    Custom domain (optional)
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={customDomain}
+                    onChange={(e) => setCustomDomain(e.target.value)}
+                    placeholder="e.g. ngabofashionhairsaloon.com"
+                    className="mt-1.5 w-full px-3.5 py-2 text-sm font-mono border border-neutral-300 rounded-lg bg-white"
+                  />
+                </label>
+                <div className="text-[11px] text-neutral-600 leading-relaxed">
+                  Point your domain in DNS: <strong className="font-mono text-neutral-900">A</strong> record{' '}
+                  <strong className="font-mono text-neutral-900">@ → 76.76.21.21</strong> and{' '}
+                  <strong className="font-mono text-neutral-900">CNAME</strong>{' '}
+                  <strong className="font-mono text-neutral-900">www → cname.vercel-dns.com</strong>, then add it in Vercel Domains.
+                </div>
+              </div>
+            </div>
+
+            {/* Brand Accent Color Picker */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-neutral-900">
+                Website accent color
+              </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {[
+                  { hex: '#006e51', label: 'Emerald' },
+                  { hex: '#e11d48', label: 'Rose' },
+                  { hex: '#702b50', label: 'Plum' },
+                  { hex: '#b45309', label: 'Gold' },
+                  { hex: '#0b1526', label: 'Midnight' },
+                ].map((preset) => (
+                  <button
+                    key={preset.hex}
+                    type="button"
+                    onClick={() => setBrandColor(preset.hex)}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      brandColor.toLowerCase() === preset.hex
+                        ? 'border-neutral-900 bg-neutral-100 text-neutral-950'
+                        : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50'
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-black/10"
+                      style={{ backgroundColor: preset.hex }}
+                    />
+                    {preset.label}
+                  </button>
+                ))}
+                <label className="inline-flex items-center gap-2 text-xs text-neutral-600">
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#006e51'}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    className="w-8 h-8 rounded cursor-pointer border border-neutral-200"
+                    aria-label="Custom brand color"
+                  />
+                  <span className="font-mono text-[11px]">{brandColor}</span>
+                </label>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <label className="block">
                 <span className="text-xs font-medium text-neutral-700">WhatsApp number</span>
@@ -634,6 +734,18 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
                   value={facebookUrl}
                   onChange={(e) => setFacebookUrl(e.target.value)}
                   placeholder="https://facebook.com/yourstudio"
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">TikTok URL</span>
+                <input
+                  type="url"
+                  maxLength={200}
+                  value={tiktokUrl}
+                  onChange={(e) => setTiktokUrl(e.target.value)}
+                  placeholder="https://tiktok.com/@yourstudio"
                   className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg"
                 />
               </label>
@@ -751,7 +863,8 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
                     ['marketplaceVisible', 'Show in SokoStyle Discover directory'],
                     ['showPricesPublicly', 'Display RWF service prices publicly'],
                     ['showStaffPublicly', 'Show Team / professionals tab'],
-                    ['showGalleryPublicly', 'Show Gallery / portfolio tab'],
+                    ['showGalleryPublicly', 'Show Our work / Gallery page'],
+                    ['showProductsPublicly', 'Show Retail Products shop (/products)'],
                     ['showReviewsPublicly', 'Show verified customer reviews'],
                     ['showOffersPublicly', 'Show active offers & promotions'],
                     ['requireStaffSelection', 'Require customer to pick a professional'],
@@ -763,7 +876,7 @@ export function OperationsView({ user, business, onRefresh }: OperationsViewProp
                   >
                     <input
                       type="checkbox"
-                      checked={sfSettings[key]}
+                      checked={key === 'showProductsPublicly' ? sfSettings[key] !== false : Boolean(sfSettings[key])}
                       onChange={(e) =>
                         setSfSettings((prev) => ({ ...prev, [key]: e.target.checked }))
                       }

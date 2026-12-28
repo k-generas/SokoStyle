@@ -171,6 +171,7 @@ export interface StorefrontSettings {
   showPricesPublicly: boolean;
   showStaffPublicly: boolean;
   showGalleryPublicly: boolean;
+  showProductsPublicly?: boolean;
   showReviewsPublicly: boolean;
   showOffersPublicly: boolean;
   requireStaffSelection: boolean;
@@ -192,8 +193,11 @@ export interface BusinessRecord {
   website?: string;
   logoUrl?: string;
   coverImageUrl?: string;
+  brandColor?: string;
+  customDomain?: string;
   instagramUrl?: string;
   facebookUrl?: string;
+  tiktokUrl?: string;
   announcement?: string;
   bookingPolicy?: string;
   galleryUrls?: string[];
@@ -237,11 +241,26 @@ export interface ServiceRecord {
   name: string;
   category: string;
   description?: string;
+  imageUrl?: string;
   durationMinutes: number;
   bufferMinutes: number;
   priceRwf: number;
   requiresResource: boolean;
   resourceType: ResourceType;
+  status: 'active' | 'archived';
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface ProductRecord {
+  id: string;
+  businessId: string;
+  name: string;
+  category: string;
+  description?: string;
+  imageUrl?: string;
+  priceRwf: number;
+  stockQty: number;
   status: 'active' | 'archived';
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -453,8 +472,19 @@ export interface PublicBusinessServiceSummary {
   name: string;
   category: string;
   description?: string;
+  imageUrl?: string;
   durationMinutes: number;
   priceRwf: number;
+}
+
+export interface PublicBusinessProductSummary {
+  id: string;
+  name: string;
+  category: string;
+  description?: string;
+  imageUrl?: string;
+  priceRwf: number;
+  stockQty: number;
 }
 
 export interface PublicBusinessRecord {
@@ -475,8 +505,11 @@ export interface PublicBusinessRecord {
   website?: string;
   logoUrl?: string;
   coverImageUrl?: string;
+  brandColor?: string;
+  customDomain?: string;
   instagramUrl?: string;
   facebookUrl?: string;
+  tiktokUrl?: string;
   announcement?: string;
   bookingPolicy?: string;
   galleryUrls?: string[];
@@ -485,6 +518,7 @@ export interface PublicBusinessRecord {
   hostSalonSlug?: string;
   branches: PublicBusinessBranchSummary[];
   services: PublicBusinessServiceSummary[];
+  products?: PublicBusinessProductSummary[];
   staffNames: string[];
   updatedAt?: Timestamp | null;
 }

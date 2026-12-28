@@ -14,7 +14,7 @@ import {
 import type { User } from 'firebase/auth';
 import { BUSINESS_CATEGORIES, formatRwf, RWANDA_DISTRICTS } from '../data/templates';
 import { SokoLogo } from './SokoLogo';
-import { StorefrontDetailView } from './StorefrontDetailView';
+import { StorefrontDetailView, type StoreTab } from './StorefrontDetailView';
 import {
   generateAvailableSlots,
   getKigaliTodayKey,
@@ -53,6 +53,8 @@ import type {
 interface CustomerPortalViewProps {
   user: User | null;
   initialSlug?: string | null;
+  initialSubpage?: StoreTab;
+  isCustomDomain?: boolean;
   onSignInPrompt: () => void;
   onBackToLanding?: () => void;
 }
@@ -73,6 +75,8 @@ type CustomerTab = 'discover' | 'track' | 'activity' | 'favorites' | 'support';
 export function CustomerPortalView({
   user,
   initialSlug,
+  initialSubpage = 'home',
+  isCustomDomain = false,
   onSignInPrompt,
   onBackToLanding,
 }: CustomerPortalViewProps) {
@@ -469,6 +473,85 @@ export function CustomerPortalView({
   const branchAppointments = selectedBranch
     ? selectedBranch.acceptsAppointments
     : selectedBiz?.acceptsAppointments ?? false;
+
+  if (tab === 'discover' && selectedBiz) {
+    return (
+      <StorefrontDetailView
+        user={user}
+        business={selectedBiz}
+        isFavorite={favSet.has(selectedBiz.businessId)}
+        onToggleFavorite={() => void handleToggleFav(selectedBiz)}
+        standalone
+        isCustomDomain={isCustomDomain}
+        initialSubpage={initialSubpage}
+        onSubpageChange={(nextSub) => {
+          if (typeof window === 'undefined') return;
+          const nextPath = isCustomDomain
+            ? nextSub === 'home'
+              ? '/'
+              : `/${nextSub}`
+            : nextSub === 'home'
+              ? `/shops/${selectedBiz.slug}`
+              : `/shops/${selectedBiz.slug}/${nextSub}`;
+          if (window.location.pathname !== nextPath) {
+            window.history.pushState({}, '', nextPath);
+          }
+        }}
+        onBack={
+          isCustomDomain
+            ? undefined
+            : () => {
+                setSelectedBiz(null);
+                if (typeof window !== 'undefined' && window.location.pathname !== '/app') {
+                  window.history.pushState({}, '', '/app');
+                }
+              }
+        }
+        selectedBranchId={selectedBranchId}
+        onChangeBranch={(nextId) => {
+          setSelectedBranchId(nextId);
+          const br = selectedBiz.branches.find((b) => b.id === nextId);
+          if (br) {
+            if (flowMode === 'book' && !br.acceptsAppointments && br.acceptsWalkIns) {
+              setFlowMode('queue');
+            } else if (flowMode === 'queue' && !br.acceptsWalkIns && br.acceptsAppointments) {
+              setFlowMode('book');
+            }
+          }
+        }}
+        selectedServiceIds={selectedServiceIds}
+        onToggleService={toggleServiceSelection}
+        preferredStaff={preferredStaff}
+        onChangeStaff={setPreferredStaff}
+        custName={custName}
+        onChangeCustName={setCustName}
+        custPhone={custPhone}
+        onChangeCustPhone={setCustPhone}
+        bookingDate={bookingDate}
+        onChangeBookingDate={setBookingDate}
+        bookingTime={bookingTime}
+        onChangeBookingTime={setBookingTime}
+        slotLocks={slotLocks}
+        slotsLoading={slotsLoading}
+        flowMode={flowMode}
+        onChangeFlowMode={setFlowMode}
+        submitting={submitting}
+        createdCode={createdCode}
+        onSubmit={() => void handleSubmitQueueOrBooking()}
+        onTrackCode={(code) => {
+          setTab('track');
+          setSelectedBiz(null);
+          void handleTrackLookup(code);
+        }}
+        storeReviews={storeReviews}
+        onReviewFlagged={(reviewId) =>
+          setStoreReviews((prev) =>
+            prev.map((item) => (item.id === reviewId ? { ...item, flagged: true } : item)),
+          )
+        }
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-[#0b1526]">

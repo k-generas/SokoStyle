@@ -35,6 +35,7 @@ import type {
   OperationalConfig,
   PaymentRecord,
   PermissionKey,
+  ProductRecord,
   PublicReviewRecord,
   QueueTicketRecord,
   ResourceRecord,
@@ -391,8 +392,11 @@ export async function updateBusinessIdentity(
     website: string;
     logoUrl: string;
     coverImageUrl: string;
+    brandColor: string;
+    customDomain: string;
     instagramUrl: string;
     facebookUrl: string;
+    tiktokUrl: string;
     announcement: string;
     bookingPolicy: string;
     galleryUrls: string[];
@@ -718,6 +722,7 @@ export async function createService(
     name: string;
     category: string;
     description?: string;
+    imageUrl?: string;
     durationMinutes: number;
     bufferMinutes: number;
     priceRwf: number;
@@ -734,6 +739,7 @@ export async function createService(
       name: input.name.trim().slice(0, 100),
       category: input.category.trim().slice(0, 60) || 'General',
       description: (input.description ?? '').trim().slice(0, 300),
+      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 400) } : {}),
       durationMinutes: Math.max(5, Math.min(600, Math.round(input.durationMinutes))),
       bufferMinutes: Math.max(0, Math.min(120, Math.round(input.bufferMinutes))),
       priceRwf: Math.max(0, Math.round(input.priceRwf)),
@@ -776,6 +782,7 @@ export async function updateService(
     name: string;
     category: string;
     description: string;
+    imageUrl: string;
     durationMinutes: number;
     bufferMinutes: number;
     priceRwf: number;
@@ -805,6 +812,112 @@ export async function updateService(
         : `Updated service "${updates.name ?? service.name}".`,
       effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
       previousValues: { priceRwf: service.priceRwf, status: service.status },
+      newValues: sanitizeAuditPayload(updates as Record<string, unknown>),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadProducts(businessId: string): Promise<ProductRecord[]> {
+  const path = `businesses/${businessId}/products`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<ProductRecord, 'id'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createProduct(
+  user: User,
+  businessId: string,
+  input: {
+    name: string;
+    category: string;
+    description?: string;
+    imageUrl?: string;
+    priceRwf: number;
+    stockQty: number;
+  },
+): Promise<string> {
+  const productId = makeSlugId('prd');
+  const path = `businesses/${businessId}/products/${productId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'products', productId), {
+      businessId,
+      name: input.name.trim().slice(0, 100),
+      category: input.category.trim().slice(0, 60) || 'Hair care',
+      description: (input.description ?? '').trim().slice(0, 300),
+      ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 400) } : {}),
+      priceRwf: Math.max(0, Math.round(input.priceRwf)),
+      stockQty: Math.max(0, Math.round(input.stockQty)),
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'service',
+      scopeId: productId,
+      scopeName: input.name.trim().slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: `Added retail product "${input.name.trim()}" (${input.priceRwf.toLocaleString('en-US')} RWF).`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {},
+      newValues: { name: input.name.trim(), priceRwf: input.priceRwf, stockQty: input.stockQty },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return productId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateProduct(
+  user: User,
+  businessId: string,
+  product: ProductRecord,
+  updates: Partial<{
+    name: string;
+    category: string;
+    description: string;
+    imageUrl: string;
+    priceRwf: number;
+    stockQty: number;
+    status: 'active' | 'archived';
+  }>,
+): Promise<void> {
+  const path = `businesses/${businessId}/products/${product.id}`;
+  try {
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
+      if (updates[k] !== undefined) patch[k] = updates[k];
+    });
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', businessId, 'products', product.id), patch);
+    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
+      businessId,
+      scope: 'service',
+      scopeId: product.id,
+      scopeName: (updates.name ?? product.name).slice(0, 120),
+      version: 1,
+      changedByUid: user.uid,
+      changedByName: actorName(user),
+      summary: updates.status === 'archived'
+        ? `Archived product "${product.name}".`
+        : `Updated product "${updates.name ?? product.name}".`,
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: { priceRwf: product.priceRwf, stockQty: product.stockQty, status: product.status },
       newValues: sanitizeAuditPayload(updates as Record<string, unknown>),
       createdAt: serverTimestamp(),
     });
