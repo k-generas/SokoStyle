@@ -41,7 +41,10 @@ export type OverviewTargetTab =
   | 'my_chair'
   | 'queue'
   | 'bookings'
+  | 'pos'
+  | 'inventory'
   | 'payments'
+  | 'finance'
   | 'customers'
   | 'closing'
   | 'services'
@@ -52,6 +55,7 @@ export type OverviewTargetTab =
   | 'storefront_settings'
   | 'branches'
   | 'offers'
+  | 'analytics'
   | 'team'
   | 'operations'
   | 'onboarding'
@@ -366,7 +370,7 @@ export function OwnerOverviewView({
           .join(', '),
         tone: 'rose',
         actionLabel: 'Restock',
-        target: 'products',
+        target: 'inventory',
       });
     }
     if (stats.activeServicesCount === 0 && canManageOps) {
@@ -437,11 +441,25 @@ export function OwnerOverviewView({
     }
     if (canViewSales) {
       items.push({
-        id: 'qa-sale',
-        label: 'Record Payment',
-        hint: 'Cash, MoMo, card',
+        id: 'qa-pos',
+        label: 'POS Checkout',
+        hint: 'Services & retail',
         icon: Banknote,
-        target: 'payments',
+        target: 'pos',
+      });
+    }
+    if (
+      activeRole === 'owner' ||
+      activeRole === 'business_manager' ||
+      activeRole === 'branch_manager' ||
+      activeRole === 'accountant'
+    ) {
+      items.push({
+        id: 'qa-finance',
+        label: 'Finance & P&L',
+        hint: 'Expenses & exports',
+        icon: Package,
+        target: 'finance',
       });
     }
     if (activeRole !== 'accountant') {
@@ -791,7 +809,7 @@ export function OwnerOverviewView({
           {canViewCommerce && stats.activeProductsCount > 0 && (
             <button
               type="button"
-              onClick={() => onNavigate('products')}
+              onClick={() => onNavigate('inventory')}
               className={`border rounded-2xl p-5 text-left transition-colors cursor-pointer flex flex-col justify-between ${
                 stats.lowStockProducts.length > 0
                   ? 'bg-rose-50/60 border-rose-200 hover:border-rose-300'

@@ -896,3 +896,117 @@ export interface PublicReviewRecord {
 }
 
 export type SubscriptionPlanId = 'free' | 'starter' | 'growth' | 'multi_branch' | 'enterprise';
+
+export type ExpenseCategory =
+  | 'rent'
+  | 'utilities'
+  | 'supplies'
+  | 'salaries'
+  | 'marketing'
+  | 'maintenance'
+  | 'transport'
+  | 'other';
+
+export interface ExpenseRecord {
+  id: string;
+  businessId: string;
+  branchId?: string;
+  branchName?: string;
+  category: ExpenseCategory;
+  description: string;
+  amountRwf: number;
+  paymentMethod: PaymentMethod;
+  incurredDate: string; // YYYY-MM-DD
+  recordedByUid: string;
+  recordedByName: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface SupplierRecord {
+  id: string;
+  businessId: string;
+  name: string;
+  contactName?: string;
+  phone: string;
+  email?: string;
+  category: string;
+  notes?: string;
+  status: 'active' | 'archived';
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type StockMovementType = 'in' | 'sale' | 'adjustment' | 'damaged';
+
+export interface StockMovementRecord {
+  id: string;
+  businessId: string;
+  productId: string;
+  productName: string;
+  type: StockMovementType;
+  qtyDelta: number;
+  resultingQty: number;
+  supplierName?: string;
+  note?: string;
+  recordedByUid: string;
+  recordedByName: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface PosSaleItem {
+  kind: 'service' | 'product';
+  refId: string;
+  name: string;
+  unitPriceRwf: number;
+  qty: number;
+}
+
+export interface PosSaleRecord {
+  id: string;
+  businessId: string;
+  branchId: string;
+  branchName: string;
+  receiptCode: string;
+  customerName: string;
+  customerPhone: string;
+  staffName: string;
+  items: PosSaleItem[];
+  subtotalRwf: number;
+  discountRwf: number;
+  totalRwf: number;
+  paymentMethod: PaymentMethod;
+  status: 'completed' | 'refunded';
+  paymentId?: string;
+  cashierUid: string;
+  cashierName: string;
+  notes?: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface CommissionRuleRecord {
+  id: string; // memberId or 'default'
+  businessId: string;
+  memberId: string;
+  memberName: string;
+  serviceRatePercent: number;
+  productRatePercent: number;
+  updatedAt?: Timestamp | null;
+}
+
+export interface MarketingCampaignRecord {
+  id: string;
+  businessId: string;
+  title: string;
+  channel: 'whatsapp' | 'announcement' | 'qr';
+  audience: 'all' | 'returning' | 'inactive';
+  message: string;
+  discountCode?: string;
+  status: 'draft' | 'active' | 'sent';
+  recipientCount: number;
+  createdByUid: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+

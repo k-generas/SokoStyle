@@ -3,6 +3,8 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   AlertTriangle,
   Banknote,
+  BarChart3,
+  Boxes,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -27,6 +29,7 @@ import {
   MoreHorizontal,
   Package,
   Plus,
+  Receipt,
   Scissors,
   ShieldCheck,
   ShoppingBag,
@@ -35,6 +38,7 @@ import {
   Store,
   Tag,
   Ticket,
+  TrendingUp,
   UserCheck,
   UserCog,
   Users,
@@ -99,6 +103,10 @@ import { MobileBottomNav, type MobileNavItem } from './components/MobileBottomNa
 import { QuickActionsSheet, type QuickActionItem } from './components/QuickActionsSheet';
 import { SokoAssistant } from './components/SokoAssistant';
 import { OwnerOverviewView } from './components/OwnerOverviewView';
+import { PosSalesView } from './components/PosSalesView';
+import { InventorySuppliersView } from './components/InventorySuppliersView';
+import { FinanceReportsView } from './components/FinanceReportsView';
+import { GrowthAnalyticsView } from './components/GrowthAnalyticsView';
 import type { StoreTab } from './components/StorefrontDetailView';
 
 type AppMode = 'hub' | 'business' | 'customer' | 'admin' | 'account';
@@ -109,7 +117,10 @@ type WorkspaceTab =
   | 'queue'
   | 'bookings'
   | 'orders'
+  | 'pos'
+  | 'inventory'
   | 'payments'
+  | 'finance'
   | 'customers'
   | 'closing'
   | 'onboarding'
@@ -123,6 +134,7 @@ type WorkspaceTab =
   | 'team'
   | 'audit'
   | 'offers'
+  | 'analytics'
   | 'billing'
   | 'support';
 
@@ -221,6 +233,13 @@ const NAV_ITEMS: Array<{
     roles: ['owner', 'business_manager'],
   },
   {
+    id: 'pos',
+    label: 'POS & Sales',
+    group: 'COMMERCE',
+    icon: Receipt,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
+  },
+  {
     id: 'products',
     label: 'Products & Stock',
     group: 'COMMERCE',
@@ -235,11 +254,25 @@ const NAV_ITEMS: Array<{
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
   },
   {
+    id: 'inventory',
+    label: 'Inventory & Suppliers',
+    group: 'COMMERCE',
+    icon: Boxes,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
+  },
+  {
     id: 'payments',
     label: 'Payments & Ledger',
     group: 'FINANCE & GROWTH',
     icon: Banknote,
     roles: ['owner', 'business_manager', 'branch_manager', 'receptionist', 'accountant'],
+  },
+  {
+    id: 'finance',
+    label: 'Finance & Expenses',
+    group: 'FINANCE & GROWTH',
+    icon: TrendingUp,
+    roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
   },
   {
     id: 'closing',
@@ -254,6 +287,13 @@ const NAV_ITEMS: Array<{
     group: 'FINANCE & GROWTH',
     icon: Tag,
     roles: ['owner'],
+  },
+  {
+    id: 'analytics',
+    label: 'Growth & Analytics',
+    group: 'FINANCE & GROWTH',
+    icon: BarChart3,
+    roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
   },
   {
     id: 'branches',
@@ -2002,6 +2042,36 @@ function SokoStyleWorkspace() {
               initialTab={tab === 'storefront_settings' ? 'storefront' : 'entry'}
               onRefresh={() => refreshWorkspace(activeBusiness.id)}
             />
+          ) : activeBusiness && tab === 'pos' ? (
+            <PosSalesView
+              user={user}
+              business={activeBusiness}
+              activeRole={activeRole}
+              branches={bundle.branches}
+              services={bundle.services}
+              members={bundle.members}
+              onRefresh={() => refreshWorkspace(activeBusiness.id)}
+            />
+          ) : activeBusiness && tab === 'inventory' ? (
+            <InventorySuppliersView
+              user={user}
+              business={activeBusiness}
+              onRefresh={() => refreshWorkspace(activeBusiness.id)}
+            />
+          ) : activeBusiness && tab === 'finance' ? (
+            <FinanceReportsView
+              user={user}
+              business={activeBusiness}
+              bundle={bundle}
+              activeRole={activeRole}
+            />
+          ) : activeBusiness && tab === 'analytics' ? (
+            <GrowthAnalyticsView
+              user={user}
+              business={activeBusiness}
+              bundle={bundle}
+              activeRole={activeRole}
+            />
           ) : activeBusiness && tab === 'orders' ? (
             <OrdersView user={user} business={activeBusiness} />
           ) : activeBusiness && tab === 'gallery' ? (
@@ -2083,12 +2153,14 @@ function SokoStyleWorkspace() {
                 label: isAccountant ? 'Closing' : 'Storefront',
                 icon: isAccountant ? DoorClosed : canEditWebsite ? LayoutTemplate : ImageIcon,
                 active: isAccountant
-                  ? tab === 'closing'
+                  ? tab === 'closing' || tab === 'finance' || tab === 'analytics'
                   : tab === 'website' ||
                     tab === 'gallery' ||
                     tab === 'products' ||
                     tab === 'services' ||
                     tab === 'orders' ||
+                    tab === 'pos' ||
+                    tab === 'inventory' ||
                     tab === 'storefront_settings',
                 onClick: () => setTab(isAccountant ? 'closing' : storefrontTarget),
               },
@@ -2161,11 +2233,40 @@ function SokoStyleWorkspace() {
               ...(activeRole !== 'staff'
                 ? [
                     {
+                      id: 'qa-pos',
+                      label: 'POS & Sales',
+                      description: 'Services + products checkout',
+                      icon: Receipt,
+                      tone: 'brand' as const,
+                      onClick: () => setTab('pos'),
+                    },
+                    {
                       id: 'qa-payments',
                       label: 'Payments',
                       description: 'Record MoMo, cash, card',
                       icon: Banknote,
                       onClick: () => setTab('payments'),
+                    },
+                  ]
+                : []),
+              ...(activeRole === 'owner' ||
+              activeRole === 'business_manager' ||
+              activeRole === 'branch_manager' ||
+              activeRole === 'accountant'
+                ? [
+                    {
+                      id: 'qa-finance',
+                      label: 'Finance & Expenses',
+                      description: 'P&L, commissions & CSV',
+                      icon: TrendingUp,
+                      onClick: () => setTab('finance'),
+                    },
+                    {
+                      id: 'qa-analytics',
+                      label: 'Growth & Analytics',
+                      description: 'Retention, VIPs & campaigns',
+                      icon: BarChart3,
+                      onClick: () => setTab('analytics'),
                     },
                   ]
                 : []),

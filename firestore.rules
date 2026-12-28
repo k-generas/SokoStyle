@@ -798,6 +798,149 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidExpense(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'category', 'description', 'amountRwf',
+          'paymentMethod', 'incurredDate', 'recordedByUid',
+          'recordedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'branchName', 'category', 'description',
+          'amountRwf', 'paymentMethod', 'incurredDate', 'recordedByUid',
+          'recordedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'branchName', 100)
+        && data.category in ['rent', 'utilities', 'supplies', 'salaries', 'marketing', 'maintenance', 'transport', 'other']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.amountRwf is int && data.amountRwf >= 0 && data.amountRwf <= 500000000
+        && data.paymentMethod in ['cash', 'mtn_momo', 'airtel_money', 'card', 'bank_transfer', 'other']
+        && data.incurredDate is string && data.incurredDate.size() >= 8 && data.incurredDate.size() <= 16
+        && data.recordedByUid is string && data.recordedByUid.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'name', 'phone', 'category', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'name', 'contactName', 'phone', 'email', 'category',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isOptString(data, 'contactName', 120)
+        && data.phone is string && data.phone.size() <= 40
+        && isOptString(data, 'email', 160)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && isOptString(data, 'notes', 400)
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockMovement(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'productId', 'productName', 'type', 'qtyDelta',
+          'resultingQty', 'recordedByUid', 'recordedByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'productId', 'productName', 'type', 'qtyDelta',
+          'resultingQty', 'supplierName', 'note', 'recordedByUid',
+          'recordedByName', 'createdAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.productId is string && data.productId.size() <= 128
+        && data.productName is string && data.productName.size() <= 120
+        && data.type in ['in', 'sale', 'adjustment', 'damaged']
+        && data.qtyDelta is int && data.qtyDelta >= -100000 && data.qtyDelta <= 100000
+        && data.resultingQty is int && data.resultingQty >= 0 && data.resultingQty <= 100000
+        && isOptString(data, 'supplierName', 120)
+        && isOptString(data, 'note', 240)
+        && data.recordedByUid is string && data.recordedByUid.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPosSale(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'branchId', 'branchName', 'receiptCode',
+          'customerName', 'customerPhone', 'staffName', 'items',
+          'subtotalRwf', 'discountRwf', 'totalRwf', 'paymentMethod',
+          'status', 'cashierUid', 'cashierName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'branchId', 'branchName', 'receiptCode',
+          'customerName', 'customerPhone', 'staffName', 'items',
+          'subtotalRwf', 'discountRwf', 'totalRwf', 'paymentMethod',
+          'status', 'paymentId', 'cashierUid', 'cashierName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.branchId is string && data.branchId.size() <= 128
+        && data.branchName is string && data.branchName.size() <= 100
+        && data.receiptCode is string && data.receiptCode.size() >= 3 && data.receiptCode.size() <= 32
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.staffName is string && data.staffName.size() <= 120
+        && isBoundedList(data.items, 40)
+        && data.subtotalRwf is int && data.subtotalRwf >= 0 && data.subtotalRwf <= 500000000
+        && data.discountRwf is int && data.discountRwf >= 0 && data.discountRwf <= 500000000
+        && data.totalRwf is int && data.totalRwf >= 0 && data.totalRwf <= 500000000
+        && data.paymentMethod in ['cash', 'mtn_momo', 'airtel_money', 'card', 'bank_transfer', 'other']
+        && data.status in ['completed', 'refunded']
+        && isOptString(data, 'paymentId', 128)
+        && data.cashierUid is string && data.cashierUid.size() <= 128
+        && data.cashierName is string && data.cashierName.size() <= 120
+        && isOptString(data, 'notes', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommissionRule(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'memberId', 'memberName',
+          'serviceRatePercent', 'productRatePercent', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'memberId', 'memberName',
+          'serviceRatePercent', 'productRatePercent', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.memberId is string && data.memberId.size() <= 128
+        && data.memberName is string && data.memberName.size() <= 120
+        && data.serviceRatePercent is int && data.serviceRatePercent >= 0 && data.serviceRatePercent <= 100
+        && data.productRatePercent is int && data.productRatePercent >= 0 && data.productRatePercent <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketingCampaign(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'title', 'channel', 'audience', 'message',
+          'status', 'recipientCount', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessId', 'title', 'channel', 'audience', 'message',
+          'discountCode', 'status', 'recipientCount', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessId is string && data.businessId == businessId
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.channel in ['whatsapp', 'announcement', 'qr']
+        && data.audience in ['all', 'returning', 'inactive']
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 600
+        && isOptString(data, 'discountCode', 40)
+        && data.status in ['draft', 'active', 'sent']
+        && data.recipientCount is int && data.recipientCount >= 0 && data.recipientCount <= 100000
+        && data.createdByUid is string && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidBusinessCustomer(data, businessId) {
       return data.keys().hasAll([
           'businessId', 'name', 'phone', 'preferredStaffName', 'preferencesNote',
@@ -1375,11 +1518,18 @@ service cloud.firestore {
           && incoming().businessId == existing().businessId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'category', 'description', 'imageUrl', 'priceRwf',
-            'stockQty', 'status', 'updatedAt'
-          ])
-          && hasBusinessPermission(businessId, 'manage_services');
+          && (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'category', 'description', 'imageUrl', 'priceRwf',
+                'stockQty', 'status', 'updatedAt'
+              ])
+              && hasBusinessPermission(businessId, 'manage_services')
+            ) || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['stockQty', 'updatedAt'])
+              && canRecordPayments(businessId)
+            )
+          );
         allow delete: if false;
       }
 
@@ -1600,6 +1750,95 @@ service cloud.firestore {
           && isBusinessReader(businessId);
         allow update: if false;
         allow delete: if false;
+      }
+      match /expenses/{expenseId} {
+        allow get, list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(expenseId)
+          && isValidExpense(incoming(), businessId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(expenseId)
+          && isValidExpense(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow delete: if isSignedIn() && isValidId(businessId) && isValidId(expenseId)
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'accountant']);
+      }
+
+      match /suppliers/{supplierId} {
+        allow get, list: if isSignedIn() && canManageAllOps(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), businessId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'receptionist']);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'receptionist']);
+        allow delete: if false;
+      }
+
+      match /stockMovements/{movementId} {
+        allow get, list: if isSignedIn() && (canManageAllOps(businessId) || hasRoleIn(businessId, ['accountant']));
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(movementId)
+          && isValidStockMovement(incoming(), businessId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (canManageAllOps(businessId) || canRecordPayments(businessId));
+        allow update, delete: if false;
+      }
+
+      match /posSales/{saleId} {
+        allow get, list: if isSignedIn() && canRecordPayments(businessId);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(saleId)
+          && isValidPosSale(incoming(), businessId)
+          && incoming().cashierUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canRecordPayments(businessId);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(saleId)
+          && isValidPosSale(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          && canRefundPayments(businessId);
+        allow delete: if false;
+      }
+
+      match /commissionRules/{ruleId} {
+        allow get, list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager', 'accountant']);
+        allow create, update: if isSignedIn() && isValidId(businessId) && isValidId(ruleId)
+          && isValidCommissionRule(incoming(), businessId)
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager', 'accountant']);
+        allow delete: if isSignedIn() && isValidId(businessId) && isValidId(ruleId)
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
+      }
+
+      match /campaigns/{campaignId} {
+        allow get, list: if isSignedIn() && hasRoleIn(businessId, ['owner', 'business_manager', 'branch_manager']);
+        allow create: if isSignedIn() && isValidId(businessId) && isValidId(campaignId)
+          && isValidMarketingCampaign(incoming(), businessId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
+        allow update: if isSignedIn() && isValidId(businessId) && isValidId(campaignId)
+          && isValidMarketingCampaign(incoming(), businessId)
+          && incoming().businessId == existing().businessId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
+        allow delete: if isSignedIn() && isValidId(businessId) && isValidId(campaignId)
+          && hasRoleIn(businessId, ['owner', 'business_manager']);
       }
     }
   }
