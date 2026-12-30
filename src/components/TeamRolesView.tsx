@@ -3,6 +3,8 @@ import { Plus, Check, Minus, Mail, UserX } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { PERMISSION_MATRIX, ROLE_META } from '../data/templates';
 import { createMember, updateMember } from '../lib/firestoreService';
+import { canAddStaffForPlan } from '../lib/planLimits';
+import { isVerifiedPlatformAdmin } from '../lib/platformService';
 import {
   createStaffInvitation,
   loadBusinessInvitations,
@@ -102,6 +104,12 @@ export function TeamRolesView({
   const handleAddMember = async () => {
     if (name.trim().length < 2) {
       setError('Enter the team member’s full name.');
+      return;
+    }
+    const activeStaffCount = members.filter((m) => m.status === 'active').length;
+    const planCheck = canAddStaffForPlan(business, activeStaffCount, isVerifiedPlatformAdmin(user));
+    if (!planCheck.allowed) {
+      setError(planCheck.reason || 'Team member limit reached for your current subscription plan.');
       return;
     }
     setSaving(true);

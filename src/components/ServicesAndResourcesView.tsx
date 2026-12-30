@@ -954,7 +954,7 @@ export function ServicesAndResourcesView({
                           {svc.bufferMinutes} min
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
-                          {formatServicePrice(svc)}
+                          {formatServicePrice(svc, business.currency)}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
                           <button

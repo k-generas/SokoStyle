@@ -242,12 +242,41 @@ export interface WebsiteConfig {
   publishedAt?: string;
 }
 
+export type PlanId = 'free' | 'starter' | 'growth' | 'multi_branch';
+export type PlanStatus = 'active' | 'trial' | 'pending_payment' | 'past_due';
+
+export interface PublicOrderLookup {
+  orderCode: string;
+  businessId: string;
+  businessName: string;
+  businessPhone?: string;
+  itemCount: number;
+  itemsSummary: string;
+  subtotalAmount: number;
+  currency: string;
+  fulfillmentType: 'pickup' | 'delivery';
+  status: OrderStatus;
+  updatedAt?: Timestamp | null;
+}
+
+export interface PlatformGlobalConfig {
+  id: string;
+  countryAvailability: Record<string, 'live' | 'beta' | 'coming_soon'>;
+  enabledLanguages: string[];
+  extraReservedSubdomains: string[];
+  updatedByUid?: string;
+  updatedAt?: Timestamp | null;
+}
+
 export interface BusinessRecord {
   id: string;
   ownerId: string;
   name: string;
   category: BusinessCategory;
   status: BusinessStatus;
+  planId?: PlanId;
+  planStatus?: PlanStatus;
+  planBillingNote?: string;
   description?: string;
   phone: string;
   whatsappPhone?: string;
@@ -442,6 +471,7 @@ export interface ProductOrderRecord {
   deliveryAddress?: string;
   notes?: string;
   status: OrderStatus;
+  stockDeducted?: boolean;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -746,7 +776,7 @@ export interface SupportTicketRecord {
 export interface CustomerActivityRecord {
   id: string;
   userId: string;
-  kind: 'queue' | 'booking';
+  kind: 'queue' | 'booking' | 'order';
   businessId: string;
   businessName: string;
   branchName: string;

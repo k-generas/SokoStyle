@@ -34,7 +34,8 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { User } from 'firebase/auth';
-import { formatRwf } from '../data/templates';
+import { formatCurrencyAmount, getCountryConfig } from '../lib/countriesConfig';
+import { buildWhatsAppUrl } from '../lib/integrations';
 import {
   generateAvailableSlots,
   getKigaliTodayKey,
@@ -206,6 +207,8 @@ export function StorefrontDetailView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPromo, setCopiedPromo] = useState<string | null>(null);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [selectedServiceDetail, setSelectedServiceDetail] = useState<PublicBusinessServiceSummary | null>(null);
+  const [selectedProName, setSelectedProName] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
@@ -554,11 +557,14 @@ export function StorefrontDetailView({
 
   const contactPhone = selectedBranch?.phone || business.phone || '';
   const waDigits = cleanWhatsAppDigits(business.whatsappPhone || contactPhone);
-  const waHref = waDigits
-    ? `https://wa.me/${waDigits}?text=${encodeURIComponent(`Hello ${business.name}, I saw your website and would like to inquire.`)}`
-    : null;
+  const waHref = buildWhatsAppUrl(
+    business.whatsappPhone || contactPhone,
+    `Hello ${business.name}, I saw your website and would like to inquire.`,
+  );
+  const countryName = getCountryConfig(business.countryCode).name;
+  const currencyLabel = business.currency || 'RWF';
   const mapsQuery = encodeURIComponent(
-    [business.name, selectedBranch?.address, selectedBranch?.district || business.primaryDistrict, 'Rwanda']
+    [business.name, selectedBranch?.address, selectedBranch?.district || business.primaryDistrict, countryName]
       .filter(Boolean)
       .join(', '),
   );
@@ -612,9 +618,12 @@ export function StorefrontDetailView({
     setOrderError(null);
     try {
       const summaryLines = cartItems.map(
-        ({ product, qty }) => `• ${qty}× ${product.name} — ${formatRwf(product.priceRwf * qty)}`,
+        ({ product, qty }) => `• ${qty}× ${product.name} — ${formatCurrencyAmount(product.priceRwf * qty, business.currency)}`,
       );
       const res = await createProductOrder(business.businessId, {
+        businessName: business.name,
+        businessPhone: business.whatsappPhone || contactPhone || undefined,
+        currency: business.currency || 'RWF',
         customerName: cartName.trim(),
         customerPhone: cartPhone.trim(),
         customerUid: user?.uid ?? '',
@@ -653,7 +662,7 @@ export function StorefrontDetailView({
     const text = [
       `Hello ${business.name}, I placed product order ${orderCode}:`,
       ...lines,
-      `Total: ${formatRwf(subtotal)}`,
+      `Total: ${formatCurrencyAmount(subtotal, business.currency)}`,
       `Fulfillment: ${cartFulfillment === 'delivery' ? `Delivery (${cartAddress.trim()})` : 'Branch pickup'}`,
       `Payment preference: ${cartPayment.replace('_', ' ')}`,
       cartName.trim() ? `Name: ${cartName.trim()}` : '',
@@ -662,7 +671,8 @@ export function StorefrontDetailView({
     ]
       .filter(Boolean)
       .join('\n');
-    window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
+    const url = buildWhatsAppUrl(business.whatsappPhone || contactPhone, text);
+    if (url) window.open(url, '_blank', 'noreferrer');
   };
 
   const handleWhatsAppContactForm = (e: React.FormEvent) => {
@@ -680,7 +690,8 @@ export function StorefrontDetailView({
       pagePath: `/shops/${business.slug}/contact`,
       itemName: 'WhatsApp enquiry',
     });
-    window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
+    const url = buildWhatsAppUrl(business.whatsappPhone || contactPhone, text);
+    if (url) window.open(url, '_blank', 'noreferrer');
   };
 
   const navItems: Array<{ id: StoreTab; label: string }> = useMemo(() => {
@@ -714,7 +725,7 @@ export function StorefrontDetailView({
 
   const renderServiceCard = (svc: PublicBusinessServiceSummary) => {
     const picked = selectedServiceIds.includes(svc.id);
-    const priceLabel = formatServicePrice(svc);
+    const priceLabel = formatServicePrice(svc, currencyLabel);
     return (
       <article
         key={svc.id}
@@ -757,14 +768,23 @@ export function StorefrontDetailView({
 
         <div className="p-4 flex-1 flex flex-col justify-between gap-3">
           <div>
-            <h3 className={`${fontCls} text-[15px] font-extrabold leading-snug line-clamp-2`} style={{ color: primaryColor }}>
-              {svc.name}
-            </h3>
-            {svc.description && (
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                {svc.description}
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={() => setSelectedServiceDetail(svc)}
+              className="text-left w-full group cursor-pointer"
+            >
+              <h3 className={`${fontCls} text-[15px] font-extrabold leading-snug line-clamp-2 group-hover:underline`} style={{ color: primaryColor }}>
+                {svc.name}
+              </h3>
+              {svc.description && (
+                <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                  {svc.description}
+                </p>
+              )}
+              <span className="inline-block text-[10px] font-bold mt-1" style={{ color: accent }}>
+                View details →
+              </span>
+            </button>
             {svc.preparationNote && (
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1 mt-2 line-clamp-2">
                 {svc.preparationNote}
@@ -850,7 +870,7 @@ export function StorefrontDetailView({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className={`${fontCls} text-base font-extrabold tabular-nums`} style={{ color: accent }}>
-                {formatRwf(prod.priceRwf)}
+                {formatCurrencyAmount(prod.priceRwf, business.currency)}
               </p>
               {outOfStock ? (
                 <span className="text-[10px] font-bold text-red-600">Out of stock</span>
@@ -1293,7 +1313,7 @@ export function StorefrontDetailView({
                           {sec.title?.trim() || 'Popular services'}
                         </h2>
                         <p className="text-sm text-slate-500 mt-1">
-                          {sec.subtitle?.trim() || 'Clear prices in RWF before you book or walk in.'}
+                          {sec.subtitle?.trim() || `Clear prices in ${currencyLabel} before you book or walk in.`}
                         </p>
                       </div>
                       <button
@@ -1611,6 +1631,42 @@ export function StorefrontDetailView({
                   </p>
                 </div>
               )}
+
+              <div className="space-y-3">
+                <h3 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                  Frequently Asked Questions
+                </h3>
+                <div className="space-y-2.5">
+                  <details className="group p-4 rounded-xl border border-slate-200 bg-white">
+                    <summary className="text-sm font-bold text-[#0b1526] cursor-pointer">
+                      How do I book an appointment or join the queue?
+                    </summary>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                      {branchAppointments && branchWalkIns
+                        ? `You can either book a scheduled time slot online or join our live walk-in queue from any service card. You will receive a tracking code immediately.`
+                        : branchAppointments
+                          ? `Select any service, choose your preferred professional and available time slot, and confirm. You will receive a booking code immediately.`
+                          : `Select a service and join our live walk-in queue to receive your queue ticket code before arriving.`}
+                    </p>
+                  </details>
+                  <details className="group p-4 rounded-xl border border-slate-200 bg-white">
+                    <summary className="text-sm font-bold text-[#0b1526] cursor-pointer">
+                      How can I pay for services or products?
+                    </summary>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                      Prices are shown in {business.currency || 'RWF'}. You can confirm your preferred payment method (mobile money, cash, or card) directly with {siteTitle} when completing your visit or order.
+                    </p>
+                  </details>
+                  <details className="group p-4 rounded-xl border border-slate-200 bg-white">
+                    <summary className="text-sm font-bold text-[#0b1526] cursor-pointer">
+                      How do I track my booking, queue ticket, or product order?
+                    </summary>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                      Use the confirmation code (BK-, SS-, or OR-) in the Track page on SokoStyle, or tap the ready-to-send WhatsApp button after confirming to message {siteTitle} directly.
+                    </p>
+                  </details>
+                </div>
+              </div>
             </div>
 
             <aside className="lg:col-span-5 space-y-5">
@@ -1707,7 +1763,7 @@ export function StorefrontDetailView({
               </h1>
               <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
                 {websiteConfig.pageHeaders?.services?.subtitle?.trim() ||
-                  'Every service comes with a clear price in RWF and duration. Book online or join the live walk-in queue.'}
+                  `Every service comes with a clear price in ${business.currency || 'RWF'} and duration. Book online or join the live walk-in queue.`}
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
                 <button
@@ -2082,6 +2138,14 @@ export function StorefrontDetailView({
                             style={{ backgroundColor: primaryColor }}
                           >
                             Book with {name.split(/\s+/)[0]}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProName(name)}
+                            className={`px-3.5 py-2.5 border border-slate-200 bg-white text-xs font-bold cursor-pointer hover:border-slate-400 ${btnRadius}`}
+                            style={{ color: primaryColor }}
+                          >
+                            Profile
                           </button>
                           {workSamples.length > 0 && (
                             <button
@@ -2467,7 +2531,7 @@ export function StorefrontDetailView({
             </div>
             <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
               {business.description ||
-                `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent RWF pricing.`}
+                `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent ${currencyLabel} pricing.`}
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {business.instagramUrl && (
@@ -2595,7 +2659,7 @@ export function StorefrontDetailView({
                     {orderConfirmation.orderCode}
                   </p>
                   <p className="text-xs text-slate-700 leading-relaxed">
-                    Your order for <strong>{formatRwf(orderConfirmation.subtotalRwf)}</strong> has been sent to {business.name}. The salon will confirm availability and payment directly before fulfillment.
+                    Your order for <strong>{formatCurrencyAmount(orderConfirmation.subtotalRwf, business.currency)}</strong> has been sent to {business.name}. The salon will confirm availability and payment directly before fulfillment.
                   </p>
                   {waDigits && (
                     <button
@@ -2644,7 +2708,7 @@ export function StorefrontDetailView({
                       <div className="flex-1 min-w-0">
                         <p className="font-bold text-sm text-[#0b1526] truncate">{product.name}</p>
                         <p className="text-xs font-mono font-bold mt-0.5" style={{ color: accent }}>
-                          {formatRwf(product.priceRwf * qty)}
+                          {formatCurrencyAmount(product.priceRwf * qty, business.currency)}
                         </p>
                         <div className="mt-2 flex items-center gap-2">
                           <button type="button" onClick={() => setCartQty(product.id, qty - 1)} className="w-7 h-7 rounded-full border border-slate-300 flex items-center justify-center cursor-pointer"><Minus className="w-3 h-3" /></button>
@@ -2717,7 +2781,7 @@ export function StorefrontDetailView({
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-slate-600">Total</span>
                   <span className="font-display text-xl font-extrabold tabular-nums text-[#0b1526]">
-                    {formatRwf(cartTotalRwf)}
+                    {formatCurrencyAmount(cartTotalRwf, business.currency)}
                   </span>
                 </div>
                 <button
@@ -2790,6 +2854,26 @@ export function StorefrontDetailView({
                   >
                     Track live status
                   </button>
+                  {(() => {
+                    const confirmWa = buildWhatsAppUrl(
+                      business.whatsappPhone || contactPhone,
+                      createdCode.kind === 'book'
+                        ? `Hello ${business.name}, I just booked appointment ${createdCode.code}${summary.combinedName ? ` for ${summary.combinedName}` : ''}${bookingDate ? ` on ${bookingDate}` : ''}${bookingTime ? ` at ${bookingTime}` : ''}${selectedBranch ? ` (${selectedBranch.name})` : ''}. Please confirm!`
+                        : `Hello ${business.name}, I just joined your walk-in queue with ticket ${createdCode.code}${summary.combinedName ? ` for ${summary.combinedName}` : ''}${selectedBranch ? ` (${selectedBranch.name})` : ''}.`,
+                    );
+                    if (!confirmWa) return null;
+                    return (
+                      <a
+                        href={confirmWa}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-3 rounded-full border border-[#a7f3d0] bg-white text-[#006e51] text-xs font-extrabold inline-flex items-center justify-center gap-2 hover:bg-emerald-50"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        Send confirmation on WhatsApp
+                      </a>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -2798,7 +2882,7 @@ export function StorefrontDetailView({
                     <p className="text-sm font-bold text-[#0b1526]">{summary.combinedName || 'Choose a service'}</p>
                     <p className="text-xs text-slate-500">
                       {formatDurationLabel(summary.totalDurationMinutes)}
-                      {showPrices ? ` · ${formatRwf(summary.totalPriceRwf)}` : ''}
+                      {showPrices ? ` · ${formatCurrencyAmount(summary.totalPriceRwf, business.currency)}` : ''}
                     </p>
                   </div>
 
@@ -3061,6 +3145,269 @@ export function StorefrontDetailView({
             </div>
           </div>
         </div>,
+        document.body,
+      )}
+
+      {/* Service Detail Modal */}
+      {selectedServiceDetail && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={selectedServiceDetail.name}>
+          <div className="fixed inset-0 bg-[#0b1526]/55 backdrop-blur-[2px]" onClick={() => setSelectedServiceDetail(null)} />
+          <div className="relative z-10 w-full max-w-lg bg-white rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+            {selectedServiceDetail.imageUrl && (
+              <div className="relative h-56 bg-slate-100 shrink-0">
+                <img
+                  src={selectedServiceDetail.imageUrl}
+                  alt={selectedServiceDetail.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedServiceDetail(null)}
+                  aria-label="Close service details"
+                  className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 text-[#0b1526] flex items-center justify-center shadow-md cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+            <div className="p-6 overflow-y-auto space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: accent }}>
+                    {selectedServiceDetail.category || 'Service'} · {formatDurationLabel(selectedServiceDetail.durationMinutes)}
+                  </p>
+                  <h3 className={`${fontCls} text-2xl font-extrabold mt-0.5`} style={{ color: primaryColor }}>
+                    {selectedServiceDetail.name}
+                  </h3>
+                </div>
+                {!selectedServiceDetail.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedServiceDetail(null)}
+                    aria-label="Close service details"
+                    className="p-2 rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {showPrices && (
+                <p className="font-display text-2xl font-extrabold tabular-nums" style={{ color: accent }}>
+                  {formatServicePrice(selectedServiceDetail, business.currency)}
+                </p>
+              )}
+
+              {selectedServiceDetail.description && (
+                <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                  {selectedServiceDetail.description}
+                </p>
+              )}
+
+              {selectedServiceDetail.includedServiceNames && selectedServiceDetail.includedServiceNames.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Package includes</p>
+                  <ul className="space-y-1 text-xs text-slate-700">
+                    {selectedServiceDetail.includedServiceNames.map((n) => (
+                      <li key={n} className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                        <span>{n}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {selectedServiceDetail.options && selectedServiceDetail.options.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Available options</p>
+                  <div className="space-y-1.5">
+                    {selectedServiceDetail.options.map((opt) => (
+                      <div key={opt.id} className="flex items-center justify-between text-xs px-3 py-2 rounded-xl border border-slate-200">
+                        <span className="font-semibold text-slate-800">{opt.label}</span>
+                        <span className="font-mono font-bold tabular-nums" style={{ color: accent }}>
+                          {opt.priceDeltaRwf
+                            ? `${opt.priceDeltaRwf > 0 ? '+' : ''}${formatCurrencyAmount(opt.priceDeltaRwf, business.currency)}`
+                            : 'Included'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedServiceDetail.preparationNote && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  <strong>Preparation note:</strong> {selectedServiceDetail.preparationNote}
+                </div>
+              )}
+
+              {selectedServiceDetail.bookingPolicyNote && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                  <strong>Policy:</strong> {selectedServiceDetail.bookingPolicyNote}
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const svc = selectedServiceDetail;
+                    setSelectedServiceDetail(null);
+                    openBookingWithService(svc, branchAppointments ? 'book' : 'queue');
+                  }}
+                  className={`flex-1 py-3 px-4 text-white text-xs font-extrabold cursor-pointer hover:opacity-90 ${btnRadius}`}
+                  style={{ backgroundColor: accent }}
+                >
+                  {branchAppointments ? 'Book this service' : 'Join queue for this service'}
+                </button>
+                {(() => {
+                  const askUrl = buildWhatsAppUrl(
+                    business.whatsappPhone || contactPhone,
+                    `Hello ${business.name}, I have a question about "${selectedServiceDetail.name}".`,
+                  );
+                  if (!askUrl) return null;
+                  return (
+                    <a
+                      href={askUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`py-3 px-4 border border-emerald-200 bg-emerald-50 text-[#006e51] text-xs font-bold inline-flex items-center gap-1.5 ${btnRadius}`}
+                    >
+                      <MessageCircle className="w-4 h-4" /> Ask
+                    </a>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* Professional Profile Modal */}
+      {selectedProName && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const profile = business.staffProfiles?.find((p) => p.name === selectedProName);
+          const roleLabel = profile?.role
+            ? profile.role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+            : 'Specialist';
+          const proServices = profile?.serviceIds?.length
+            ? business.services.filter((s) => profile.serviceIds.includes(s.id))
+            : business.services;
+          const proBranches = profile?.branchIds?.length
+            ? business.branches.filter((b) => profile.branchIds.includes(b.id))
+            : business.branches;
+          const workSamples = galleryEntries.filter(
+            (g) => g.staffName && g.staffName.toLowerCase() === selectedProName.toLowerCase(),
+          );
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={selectedProName}>
+              <div className="fixed inset-0 bg-[#0b1526]/55 backdrop-blur-[2px]" onClick={() => setSelectedProName(null)} />
+              <div className="relative z-10 w-full max-w-lg bg-white rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+                <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-4" style={{ backgroundColor: secondaryBg }}>
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div
+                      className="w-14 h-14 rounded-2xl text-white font-display font-extrabold text-xl flex items-center justify-center shadow-md shrink-0"
+                      style={{ backgroundColor: accent }}
+                    >
+                      {selectedProName
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() ?? '')
+                        .join('') || 'ST'}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className={`${fontCls} text-xl font-extrabold truncate`} style={{ color: primaryColor }}>
+                        {selectedProName}
+                      </h3>
+                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: accent }}>
+                        {roleLabel}
+                      </p>
+                      {proBranches.length > 0 && (
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {proBranches.map((b) => b.name).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProName(null)}
+                    aria-label="Close profile"
+                    className="p-2 rounded-full bg-white/80 text-slate-600 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto space-y-5">
+                  {proServices.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Services performed ({proServices.length})
+                      </p>
+                      <div className="space-y-1.5">
+                        {proServices.slice(0, 12).map((svc) => (
+                          <div key={svc.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                            <span className="font-semibold text-slate-800 truncate">{svc.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onChangeStaff(selectedProName);
+                                setSelectedProName(null);
+                                openBookingWithService(svc, branchAppointments ? 'book' : 'queue');
+                              }}
+                              className="font-bold shrink-0 cursor-pointer"
+                              style={{ color: accent }}
+                            >
+                              {branchAppointments ? 'Book →' : 'Queue →'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {workSamples.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Recent work ({workSamples.length})
+                      </p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {workSamples.slice(0, 6).map((g) => (
+                          <img
+                            key={g.id}
+                            src={g.imageUrl}
+                            alt={g.altText || g.title || `${selectedProName} work`}
+                            referrerPolicy="no-referrer"
+                            className="aspect-square rounded-xl object-cover bg-slate-100"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pro = selectedProName;
+                      setSelectedProName(null);
+                      onChangeStaff(pro);
+                      openBookingWithService(undefined, branchAppointments ? 'book' : 'queue');
+                    }}
+                    className={`w-full py-3 text-white text-xs font-extrabold cursor-pointer hover:opacity-90 ${btnRadius}`}
+                    style={{ backgroundColor: accent }}
+                  >
+                    {branchAppointments ? `Book with ${selectedProName.split(/\s+/)[0]}` : `Join queue with ${selectedProName.split(/\s+/)[0]}`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
         document.body,
       )}
     </div>

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -460,7 +461,12 @@ export async function submitVerifiedReview(input: {
   const id = `rev_${cleanCode}`;
   const path = `publicReviews/${id}`;
   try {
-    await setDoc(doc(db, 'publicReviews', id), {
+    const revRef = doc(db, 'publicReviews', id);
+    const existing = await getDoc(revRef);
+    if (existing.exists()) {
+      throw new Error('A verified review has already been submitted for this code.');
+    }
+    await setDoc(revRef, {
       businessId: input.businessId,
       slug: input.slug,
       branchName: input.branchName.slice(0, 100),
@@ -474,6 +480,9 @@ export async function submitVerifiedReview(input: {
     });
     return id;
   } catch (err) {
+    if (err instanceof Error && err.message.includes('already been submitted')) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }

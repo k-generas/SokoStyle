@@ -1151,30 +1151,90 @@ export async function updateProductOrderStatus(
   order: ProductOrderRecord,
   status: OrderStatus,
   notes?: string,
-): Promise<void> {
+): Promise<{ deductedItems: number }> {
   const path = `businesses/${businessId}/orders/${order.id}`;
+  const shouldAttemptDeduct =
+    (status === 'confirmed' || status === 'ready' || status === 'completed') && !order.stockDeducted;
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'businesses', businessId, 'orders', order.id), {
-      status,
-      ...(notes !== undefined ? { notes: notes.trim().slice(0, 300) } : {}),
-      updatedAt: serverTimestamp(),
+    let deductedItems = 0;
+    await runTransaction(db, async (tx) => {
+      const orderRef = doc(db, 'businesses', businessId, 'orders', order.id);
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('Order could not be found.');
+      }
+      const currentOrder = orderSnap.data() as Omit<ProductOrderRecord, 'id'>;
+      const alreadyDeducted = Boolean(currentOrder.stockDeducted);
+      const qtyByProduct = new Map<string, number>();
+
+      if (shouldAttemptDeduct && !alreadyDeducted) {
+        for (const item of currentOrder.items || []) {
+          if (!item.productId || !Number.isFinite(item.qty) || item.qty <= 0) continue;
+          qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + Math.floor(item.qty));
+        }
+      }
+
+      // Firestore transactions require all reads before any writes
+      const productUpdates: Array<{ ref: ReturnType<typeof doc>; nextStock: number; deducted: number }> = [];
+      for (const [productId, orderedQty] of qtyByProduct.entries()) {
+        const prodRef = doc(db, 'businesses', businessId, 'products', productId);
+        const prodSnap = await tx.get(prodRef);
+        if (!prodSnap.exists()) continue;
+        const currentStock = Number(prodSnap.data().stockQty ?? 0);
+        if (!Number.isFinite(currentStock)) continue;
+        const nextStock = Math.max(0, Math.floor(currentStock) - orderedQty);
+        productUpdates.push({ ref: prodRef, nextStock, deducted: orderedQty });
+      }
+
+      for (const upd of productUpdates) {
+        tx.update(upd.ref, {
+          stockQty: upd.nextStock,
+          updatedAt: serverTimestamp(),
+        });
+        deductedItems += upd.deducted;
+      }
+
+      const markDeducted = shouldAttemptDeduct && !alreadyDeducted;
+      tx.update(orderRef, {
+        status,
+        ...(notes !== undefined ? { notes: notes.trim().slice(0, 300) } : {}),
+        ...(markDeducted ? { stockDeducted: true } : {}),
+        updatedAt: serverTimestamp(),
+      });
+
+      const auditRef = doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log'));
+      tx.set(auditRef, {
+        businessId,
+        scope: 'order',
+        scopeId: order.id,
+        scopeName: order.orderCode.slice(0, 120),
+        version: 1,
+        changedByUid: user.uid,
+        changedByName: actorName(user),
+        summary: `Order ${order.orderCode} status changed from ${currentOrder.status} to ${status}${
+          deductedItems > 0 ? ` (deducted ${deductedItems} unit${deductedItems === 1 ? '' : 's'} from stock)` : ''
+        }.`,
+        effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+        previousValues: { status: currentOrder.status, stockDeducted: alreadyDeducted },
+        newValues: { status, stockDeducted: alreadyDeducted || markDeducted },
+        createdAt: serverTimestamp(),
+      });
     });
-    batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeSlugId('log')), {
-      businessId,
-      scope: 'order',
-      scopeId: order.id,
-      scopeName: order.orderCode.slice(0, 120),
-      version: 1,
-      changedByUid: user.uid,
-      changedByName: actorName(user),
-      summary: `Order ${order.orderCode} status changed from ${order.status} to ${status}.`,
-      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
-      previousValues: { status: order.status },
-      newValues: { status },
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
+
+    // Mirror status update to zero-PII public order tracking doc if it exists
+    try {
+      const pubRef = doc(db, 'publicOrders', order.orderCode);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        await updateDoc(pubRef, {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Legacy orders created before publicOrders existed simply skip mirroring
+    }
+    return { deductedItems };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }

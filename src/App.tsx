@@ -36,6 +36,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Store,
   Tag,
   Ticket,
@@ -104,6 +105,7 @@ import { OffersManagerView } from './components/OffersManagerView';
 import { GalleryManagerView } from './components/GalleryManagerView';
 import { WebsiteEditorView } from './components/WebsiteEditorView';
 import { OrdersView } from './components/OrdersView';
+import { ReviewsManagerView } from './components/ReviewsManagerView';
 import { PublicPageView } from './components/SolutionPageView';
 import { LoginPageView, type LoginMode } from './components/LoginPageView';
 import { StylistChairView } from './components/StylistChairView';
@@ -146,6 +148,7 @@ type WorkspaceTab =
   | 'team'
   | 'audit'
   | 'offers'
+  | 'reviews'
   | 'analytics'
   | 'seo'
   | 'billing'
@@ -289,10 +292,17 @@ const NAV_ITEMS: Array<{
   },
   {
     id: 'closing',
-    label: 'Closing & Reviews',
+    label: 'Closing Reports',
     group: 'FINANCE & GROWTH',
     icon: DoorClosed,
     roles: ['owner', 'business_manager', 'branch_manager', 'accountant'],
+  },
+  {
+    id: 'reviews',
+    label: 'Reviews',
+    group: 'FINANCE & GROWTH',
+    icon: Star,
+    roles: ['owner', 'business_manager', 'branch_manager', 'receptionist'],
   },
   {
     id: 'offers',
@@ -2189,11 +2199,15 @@ function SokoStyleWorkspace() {
               business={activeBusiness}
               branches={bundle.branches}
             />
+          ) : activeBusiness && tab === 'reviews' ? (
+            <ReviewsManagerView business={activeBusiness} />
           ) : activeBusiness && tab === 'billing' ? (
             <BillingView
               businessName={activeBusiness.name}
               activeBranchesCount={bundle.branches.filter((b) => b.status !== 'archived').length}
               activeStaffCount={bundle.members.filter((m) => m.status === 'active').length}
+              business={activeBusiness}
+              user={user}
             />
           ) : activeBusiness && tab === 'branches' ? (
             <BranchesView

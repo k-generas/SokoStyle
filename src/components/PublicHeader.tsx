@@ -51,7 +51,7 @@ export function PublicHeader({
   onSignIn,
   onGetStarted,
 }: PublicHeaderProps) {
-  const { lang, setLang, t } = useLanguage();
+  const { lang, setLang, enabledLanguages, t } = useLanguage();
   const [openMenu, setOpenMenu] = useState<'solutions' | 'resources' | 'lang' | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
@@ -310,7 +310,7 @@ export function PublicHeader({
                 role="listbox"
                 className="absolute right-0 top-full mt-2 w-40 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl z-30"
               >
-                {LANG_OPTIONS.map((item) => {
+                {LANG_OPTIONS.filter((item) => enabledLanguages.includes(item.code)).map((item) => {
                   const active = lang === item.code;
                   return (
                     <button
@@ -393,7 +393,7 @@ export function PublicHeader({
                   aria-label="Change language"
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 >
-                  {LANG_OPTIONS.map((item) => (
+                  {LANG_OPTIONS.filter((item) => enabledLanguages.includes(item.code)).map((item) => (
                     <option key={item.code} value={item.code}>
                       {item.label}
                     </option>

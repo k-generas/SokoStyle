@@ -22,7 +22,7 @@ export function PublicFooter({
   onSignIn,
   onGetStarted,
 }: PublicFooterProps) {
-  const { lang, setLang, countryCode, setCountryCode } = useLanguage();
+  const { lang, setLang, countryCode, setCountryCode, enabledLanguages } = useLanguage();
   const [langOpen, setLangOpen] = useState(false);
   const [countryOpen, setCountryOpen] = useState(false);
   const langRef = useRef<HTMLDivElement | null>(null);
@@ -320,7 +320,7 @@ export function PublicFooter({
                   role="listbox"
                   className="absolute right-0 bottom-full mb-2 w-40 rounded-xl border border-slate-700 bg-[#0f1c30] py-1.5 shadow-xl z-20"
                 >
-                  {LANG_OPTIONS.map((item) => {
+                  {LANG_OPTIONS.filter((item) => enabledLanguages.includes(item.code)).map((item) => {
                     const active = item.code === lang;
                     return (
                       <button

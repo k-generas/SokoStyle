@@ -9,10 +9,14 @@ import {
   CheckCircle2,
   ArrowLeft,
   Check,
+  MessageCircle,
+  ShoppingBag,
   Star,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BUSINESS_CATEGORIES, formatRwf, RWANDA_DISTRICTS } from '../data/templates';
+import { formatCurrencyAmount } from '../lib/countriesConfig';
+import { buildWhatsAppUrl } from '../lib/integrations';
 import { SokoLogo } from './SokoLogo';
 import { StorefrontDetailView, type StoreTab } from './StorefrontDetailView';
 import {
@@ -33,6 +37,7 @@ import {
   loadPublicBusinesses,
   loadPublicSlotLocks,
   lookupPublicBooking,
+  lookupPublicOrder,
   lookupPublicTicket,
   toggleFavoriteBusiness,
 } from '../lib/platformService';
@@ -45,6 +50,7 @@ import type {
   FavoriteBusinessRecord,
   PublicBookingLookup,
   PublicBusinessRecord,
+  PublicOrderLookup,
   PublicReviewRecord,
   PublicSlotLockRecord,
   PublicTicketLookup,
@@ -104,10 +110,11 @@ export function CustomerPortalView({
   const [createdCode, setCreatedCode] = useState<{ kind: 'queue' | 'book'; code: string; bizName: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Ticket & booking tracker + guest linking
+  // Ticket, booking & order tracker + guest linking
   const [trackCode, setTrackCode] = useState('');
   const [tracked, setTracked] = useState<PublicTicketLookup | null>(null);
   const [trackedBooking, setTrackedBooking] = useState<PublicBookingLookup | null>(null);
+  const [trackedOrder, setTrackedOrder] = useState<PublicOrderLookup | null>(null);
   const [trackNotFound, setTrackNotFound] = useState(false);
   const [claimCode, setClaimCode] = useState('');
   const [claimNotice, setClaimNotice] = useState<string | null>(null);
@@ -137,6 +144,10 @@ export function CustomerPortalView({
         try {
           if (item.kind === 'booking') {
             const live = await lookupPublicBooking(item.code);
+            return live ? ([item.code, live.status] as const) : null;
+          }
+          if (item.kind === 'order') {
+            const live = await lookupPublicOrder(item.code);
             return live ? ([item.code, live.status] as const) : null;
           }
           const live = await lookupPublicTicket(item.code);
@@ -390,8 +401,18 @@ export function CustomerPortalView({
     setTrackNotFound(false);
     setTracked(null);
     setTrackedBooking(null);
+    setTrackedOrder(null);
     setRevSent(false);
     if (!raw) return;
+    if (raw.startsWith('OR-')) {
+      const order = await lookupPublicOrder(raw);
+      if (order) {
+        setTrackedOrder(order);
+      } else {
+        setTrackNotFound(true);
+      }
+      return;
+    }
     if (raw.startsWith('BK-')) {
       const booking = await lookupPublicBooking(raw);
       if (booking) {
@@ -409,23 +430,57 @@ export function CustomerPortalView({
     const fallbackBooking = await lookupPublicBooking(raw);
     if (fallbackBooking) {
       setTrackedBooking(fallbackBooking);
+      return;
+    }
+    const fallbackOrder = await lookupPublicOrder(raw);
+    if (fallbackOrder) {
+      setTrackedOrder(fallbackOrder);
     } else {
       setTrackNotFound(true);
     }
   };
 
-  const handleSubmitReview = async () => {
-    if (!tracked) return;
+  const handleSubmitReview = async (target?: {
+    businessId: string;
+    branchName: string;
+    serviceName: string;
+    ticketCode: string;
+  }) => {
+    const resolved =
+      target ??
+      (tracked
+        ? {
+            businessId: tracked.businessId,
+            branchName: tracked.branchName,
+            serviceName: tracked.serviceName,
+            ticketCode: tracked.ticketCode,
+          }
+        : trackedBooking
+          ? {
+              businessId: trackedBooking.businessId,
+              branchName: trackedBooking.branchName,
+              serviceName: trackedBooking.serviceName,
+              ticketCode: trackedBooking.bookingCode,
+            }
+          : trackedOrder
+            ? {
+                businessId: trackedOrder.businessId,
+                branchName: trackedOrder.fulfillmentType === 'delivery' ? 'Delivery order' : 'Online shop pickup',
+                serviceName: (trackedOrder.itemsSummary || 'Product order').slice(0, 100),
+                ticketCode: trackedOrder.orderCode,
+              }
+            : null);
+    if (!resolved) return;
     setSubmitting(true);
     setError(null);
     try {
-      const bizMatch = businesses.find((b) => b.businessId === tracked.businessId);
+      const bizMatch = businesses.find((b) => b.businessId === resolved.businessId);
       await submitVerifiedReview({
-        businessId: tracked.businessId,
+        businessId: resolved.businessId,
         slug: bizMatch?.slug ?? '',
-        branchName: tracked.branchName,
-        serviceName: tracked.serviceName,
-        ticketCode: tracked.ticketCode,
+        branchName: resolved.branchName.slice(0, 100),
+        serviceName: resolved.serviceName.slice(0, 100),
+        ticketCode: resolved.ticketCode,
         authorName: revAuthor.trim() || user?.displayName || 'Verified customer',
         rating: revRating,
         comment: revComment,
@@ -433,11 +488,65 @@ export function CustomerPortalView({
       setRevSent(true);
       setRevComment('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit review for this ticket.');
+      setError(err instanceof Error ? err.message : 'Unable to submit review for this code.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const renderVerifiedReviewForm = (promptText: string, target: {
+    businessId: string;
+    branchName: string;
+    serviceName: string;
+    ticketCode: string;
+  }) => (
+    <div className="pt-3 mt-2 border-t border-neutral-200 space-y-2.5">
+      {revSent ? (
+        <p className="text-xs font-medium text-[#0f766e]">
+          Thank you! Your verified review has been published.
+        </p>
+      ) : (
+        <>
+          <p className="text-xs font-semibold text-neutral-900">{promptText}</p>
+          <div className="flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setRevRating(n)}
+                className={`p-1 cursor-pointer ${n <= revRating ? 'text-amber-500' : 'text-neutral-300'}`}
+                aria-label={`Rate ${n} stars`}
+              >
+                <Star className="w-5 h-5 fill-current" />
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            value={revAuthor}
+            onChange={(e) => setRevAuthor(e.target.value)}
+            placeholder="Your name (optional)"
+            className="w-full px-3 py-1.5 text-xs border border-neutral-300 rounded-lg bg-white"
+          />
+          <textarea
+            rows={2}
+            value={revComment}
+            onChange={(e) => setRevComment(e.target.value)}
+            placeholder="Share feedback about your experience..."
+            className="w-full px-3 py-1.5 text-xs border border-neutral-300 rounded-lg bg-white"
+          />
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleSubmitReview(target)}
+            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0f766e] rounded-lg cursor-pointer"
+          >
+            Submit verified review
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   const handleToggleFav = async (biz: PublicBusinessRecord) => {
     if (!user) {
@@ -617,7 +726,7 @@ export function CustomerPortalView({
               Find a barbershop, salon, or spa
             </h1>
             <p className="text-sm text-slate-600 mt-1.5 font-medium">
-              Browse services and RWF prices without an account. Join a walk-in queue or track your ticket code.
+              Browse services and local prices without an account. Join a walk-in queue or track your ticket code.
             </p>
           </div>
 
@@ -827,17 +936,17 @@ export function CustomerPortalView({
         {tab === 'track' && (
           <div className="max-w-xl bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-neutral-950">
-              Track your live queue ticket or booking
+              Track your ticket, booking, or product order
             </h2>
             <p className="text-xs text-neutral-500">
-              Enter your private queue code (<span className="font-mono">SS-4K2M9Q</span>) or booking code (<span className="font-mono">BK-7P3N8R</span>). No login required.
+              Enter your queue code (<span className="font-mono">SS-XXXXXX</span>), booking code (<span className="font-mono">BK-XXXXXX</span>), or product order code (<span className="font-mono">OR-XXXXXX</span>). No login required.
             </p>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={trackCode}
                 onChange={(e) => setTrackCode(e.target.value.toUpperCase())}
-                placeholder="SS-XXXXXX or BK-XXXXXX"
+                placeholder="SS-, BK-, or OR-XXXXXX"
                 className="flex-1 px-3.5 py-2 text-sm font-mono uppercase border border-neutral-300 rounded-lg"
               />
               <button
@@ -849,8 +958,55 @@ export function CustomerPortalView({
               </button>
             </div>
             {trackNotFound && (
-              <p className="text-xs text-red-700">No active queue ticket or booking found for that code.</p>
+              <p className="text-xs text-red-700">No queue ticket, booking, or product order found for that code.</p>
             )}
+            {trackedOrder && (() => {
+              const waOrderUrl = buildWhatsAppUrl(
+                trackedOrder.businessPhone,
+                `Hello ${trackedOrder.businessName}, I am checking on my product order ${trackedOrder.orderCode} (${trackedOrder.itemsSummary}, ${formatCurrencyAmount(trackedOrder.subtotalAmount, trackedOrder.currency)}). Current status shown: ${trackedOrder.status}.`,
+              );
+              return (
+                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-[#0b1526] inline-flex items-center gap-1.5">
+                      <ShoppingBag className="w-4 h-4 text-[#006e51]" />
+                      {trackedOrder.orderCode}
+                    </span>
+                    <span className="text-xs font-extrabold capitalize text-[#006e51]">
+                      {trackedOrder.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <p className="text-[#0b1526] font-semibold">
+                    {trackedOrder.businessName} · <span className="capitalize">{trackedOrder.fulfillmentType}</span>
+                  </p>
+                  <p className="text-xs text-slate-700">{trackedOrder.itemsSummary}</p>
+                  <p className="text-xs font-mono font-bold text-[#0b1526] pt-2 border-t border-slate-200">
+                    Total: {formatCurrencyAmount(trackedOrder.subtotalAmount, trackedOrder.currency)} ({trackedOrder.itemCount} item{trackedOrder.itemCount === 1 ? '' : 's'})
+                  </p>
+                  {waOrderUrl && (
+                    <a
+                      href={waOrderUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-bold text-[#006e51]"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      Message salon on WhatsApp
+                    </a>
+                  )}
+                  <p className="text-[11px] text-slate-500">
+                    Personal contact details are never exposed on public lookup codes.
+                  </p>
+                  {trackedOrder.status === 'completed' &&
+                    renderVerifiedReviewForm('How was your product order?', {
+                      businessId: trackedOrder.businessId,
+                      branchName: trackedOrder.fulfillmentType === 'delivery' ? 'Delivery order' : 'Online shop pickup',
+                      serviceName: (trackedOrder.itemsSummary || 'Product order').slice(0, 100),
+                      ticketCode: trackedOrder.orderCode,
+                    })}
+                </div>
+              );
+            })()}
             {trackedBooking && (
               <div className="p-4 rounded-lg bg-[#ecfdf5]/60 border border-[#a7f3d0] space-y-1.5 text-sm">
                 <div className="flex items-center justify-between">
@@ -871,6 +1027,13 @@ export function CustomerPortalView({
                 <p className="text-[11px] text-slate-600">
                   Personal contact details are never stored on public lookup codes. To cancel or reschedule, sign in if you booked with an account or contact {trackedBooking.businessName} directly with code <span className="font-mono font-semibold">{trackedBooking.bookingCode}</span>.
                 </p>
+                {trackedBooking.status === 'completed' &&
+                  renderVerifiedReviewForm('How was your appointment?', {
+                    businessId: trackedBooking.businessId,
+                    branchName: trackedBooking.branchName,
+                    serviceName: trackedBooking.serviceName,
+                    ticketCode: trackedBooking.bookingCode,
+                  })}
               </div>
             )}
             {tracked && (
@@ -888,54 +1051,13 @@ export function CustomerPortalView({
                 <p className="text-xs text-neutral-700 pt-2 border-t border-neutral-200">
                   {QUEUE_EXPLANATION[tracked.status]}
                 </p>
-                {tracked.status === 'completed' && (
-                  <div className="pt-3 mt-2 border-t border-neutral-200 space-y-2.5">
-                    {revSent ? (
-                      <p className="text-xs font-medium text-[#0f766e]">
-                        Thank you! Your verified review has been published.
-                      </p>
-                    ) : (
-                      <>
-                        <p className="text-xs font-semibold text-neutral-900">How was your experience today?</p>
-                        <div className="flex items-center gap-1">
-                          {[1, 2, 3, 4, 5].map((n) => (
-                            <button
-                              key={n}
-                              type="button"
-                              onClick={() => setRevRating(n)}
-                              className={`p-1 cursor-pointer ${n <= revRating ? 'text-amber-500' : 'text-neutral-300'}`}
-                              aria-label={`Rate ${n} stars`}
-                            >
-                              <Star className="w-5 h-5 fill-current" />
-                            </button>
-                          ))}
-                        </div>
-                        <input
-                          type="text"
-                          value={revAuthor}
-                          onChange={(e) => setRevAuthor(e.target.value)}
-                          placeholder="Your name (optional)"
-                          className="w-full px-3 py-1.5 text-xs border border-neutral-300 rounded-lg bg-white"
-                        />
-                        <textarea
-                          rows={2}
-                          value={revComment}
-                          onChange={(e) => setRevComment(e.target.value)}
-                          placeholder="Share feedback about your visit..."
-                          className="w-full px-3 py-1.5 text-xs border border-neutral-300 rounded-lg bg-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleSubmitReview()}
-                          className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0f766e] rounded-lg cursor-pointer"
-                        >
-                          Submit verified review
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
+                {tracked.status === 'completed' &&
+                  renderVerifiedReviewForm('How was your experience today?', {
+                    businessId: tracked.businessId,
+                    branchName: tracked.branchName,
+                    serviceName: tracked.serviceName,
+                    ticketCode: tracked.ticketCode,
+                  })}
               </div>
             )}
           </div>
@@ -1004,8 +1126,13 @@ export function CustomerPortalView({
                       return (
                         <div key={item.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                           <div>
-                            <p className="font-medium text-neutral-950">
+                            <p className="font-medium text-neutral-950 inline-flex items-center gap-2">
                               {item.businessName} · {item.branchName}
+                              {item.kind === 'order' && (
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#006e51] bg-[#ecfdf5] border border-[#a7f3d0] px-1.5 py-0.5 rounded">
+                                  Order
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-neutral-500">
                               <span className="font-mono">{item.code}</span> · {item.serviceName} · {item.scheduledLabel}
@@ -1017,7 +1144,10 @@ export function CustomerPortalView({
                             </p>
                             {item.priceRwf > 0 && (
                               <p className="font-mono text-xs text-neutral-600 tabular-nums">
-                                {formatRwf(item.priceRwf)}
+                                {formatCurrencyAmount(
+                                  item.priceRwf,
+                                  businesses.find((b) => b.businessId === item.businessId)?.currency || 'RWF',
+                                )}
                               </p>
                             )}
                             {canCancel && (

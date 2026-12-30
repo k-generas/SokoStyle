@@ -115,10 +115,17 @@ export function SearchDiscoveryView({
   onSignIn,
   onGetStarted,
 }: SearchDiscoveryViewProps) {
-  const { countryCode: preferredCountry } = useLanguage();
+  const { countryCode: preferredCountry, countryAvailability } = useLanguage();
   const pathCountry = getCountryFromPath(path);
   const activeCountry: CountryCode = countryProp ?? pathCountry ?? (preferredCountry as CountryCode) ?? 'RW';
-  const countryCfg = getCountryConfig(activeCountry);
+  const baseCountryCfg = getCountryConfig(activeCountry);
+  const liveAvail = countryAvailability[activeCountry];
+  const countryCfg = liveAvail
+    ? {
+        ...baseCountryCfg,
+        availability: liveAvail === 'live' ? 'live' : baseCountryCfg.availability === 'coming_soon' ? 'coming_soon' : liveAvail,
+      }
+    : baseCountryCfg;
   const [businesses, setBusinesses] = useState<PublicBusinessRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');

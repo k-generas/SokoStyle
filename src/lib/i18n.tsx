@@ -1,10 +1,14 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from './firebase';
 
 export type AppLang = 'en' | 'rw' | 'fr' | 'sw';
 export type AppCountryCode = 'RW' | 'KE' | 'UG' | 'ZA';
+export type CountryAvail = 'live' | 'beta' | 'coming_soon';
 
 const STORAGE_KEY = 'sokostyle_lang';
 const COUNTRY_STORAGE_KEY = 'sokostyle_country';
+const ALL_LANGS: AppLang[] = ['en', 'rw', 'fr', 'sw'];
 
 const MESSAGES = {
   en: {
@@ -104,6 +108,9 @@ interface LanguageContextValue {
   setLang: (next: AppLang) => void;
   countryCode: AppCountryCode;
   setCountryCode: (next: AppCountryCode) => void;
+  enabledLanguages: AppLang[];
+  countryAvailability: Record<string, CountryAvail>;
+  extraReservedSubdomains: string[];
   t: (key: MessageKey) => string;
 }
 
@@ -112,6 +119,9 @@ const LanguageContext = createContext<LanguageContextValue>({
   setLang: () => {},
   countryCode: 'RW',
   setCountryCode: () => {},
+  enabledLanguages: ALL_LANGS,
+  countryAvailability: {},
+  extraReservedSubdomains: [],
   t: (key) => MESSAGES.en[key],
 });
 
@@ -132,8 +142,48 @@ function readInitialCountry(): AppCountryCode {
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<AppLang>(readInitialLang);
   const [countryCode, setCountryState] = useState<AppCountryCode>(readInitialCountry);
+  const [enabledLanguages, setEnabledLanguages] = useState<AppLang[]>(ALL_LANGS);
+  const [countryAvailability, setCountryAvailability] = useState<Record<string, CountryAvail>>({});
+  const [extraReservedSubdomains, setExtraReservedSubdomains] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void getDoc(doc(db, 'platformConfig', 'global'))
+      .then((snap) => {
+        if (!active || !snap.exists()) return;
+        const data = snap.data() as {
+          enabledLanguages?: string[];
+          countryAvailability?: Record<string, CountryAvail>;
+          extraReservedSubdomains?: string[];
+        };
+        if (Array.isArray(data.enabledLanguages) && data.enabledLanguages.length > 0) {
+          const valid = data.enabledLanguages.filter(
+            (l): l is AppLang => l === 'en' || l === 'rw' || l === 'fr' || l === 'sw',
+          );
+          if (valid.length > 0) {
+            setEnabledLanguages(valid);
+            setLangState((curr) => (valid.includes(curr) ? curr : valid[0]));
+          }
+        }
+        if (data.countryAvailability && typeof data.countryAvailability === 'object') {
+          setCountryAvailability(data.countryAvailability);
+        }
+        if (Array.isArray(data.extraReservedSubdomains)) {
+          setExtraReservedSubdomains(
+            data.extraReservedSubdomains.map((s) => String(s).trim().toLowerCase()).filter(Boolean),
+          );
+        }
+      })
+      .catch(() => {
+        // Silently fall back to static defaults when offline or unconfigured
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const setLang = (next: AppLang) => {
+    if (!enabledLanguages.includes(next)) return;
     setLangState(next);
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(STORAGE_KEY, next);
@@ -150,7 +200,18 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const t = (key: MessageKey) => MESSAGES[lang][key] ?? MESSAGES.en[key];
 
   return (
-    <LanguageContext.Provider value={{ lang, setLang, countryCode, setCountryCode, t }}>
+    <LanguageContext.Provider
+      value={{
+        lang,
+        setLang,
+        countryCode,
+        setCountryCode,
+        enabledLanguages,
+        countryAvailability,
+        extraReservedSubdomains,
+        t,
+      }}
+    >
       {children}
     </LanguageContext.Provider>
   );

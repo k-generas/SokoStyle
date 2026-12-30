@@ -1116,7 +1116,7 @@ export function WebsiteEditorView({
                                       className="text-xs font-extrabold"
                                       style={{ color: draft.accentColor || '#006e51' }}
                                     >
-                                      {formatServicePrice(s)}
+                                      {formatServicePrice(s, business.currency)}
                                     </p>
                                   </div>
                                 ))

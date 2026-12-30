@@ -36,11 +36,15 @@ import type {
   MemberRecord,
   OrderItem,
   PaymentMethod,
+  PlanId,
+  PlanStatus,
+  PlatformGlobalConfig,
   ProductRecord,
   PublicBookingLookup,
   PublicBusinessRecord,
   PublicGalleryItemSummary,
   PublicOfferRecord,
+  PublicOrderLookup,
   PublicSlotLockRecord,
   PublicTicketLookup,
   QueueTicketRecord,
@@ -263,7 +267,14 @@ export async function syncPublicBusiness(
       status: effectiveStatus,
       description: (business.description ?? '').slice(0, 600),
       primaryDistrict,
-      countryCode: (business.country || 'RW').trim().toUpperCase().slice(0, 2) || 'RW',
+      countryCode: (() => {
+        const raw = (business.country || 'RW').trim().toUpperCase();
+        if (raw === 'SOUTH AFRICA' || raw === 'ZA') return 'ZA';
+        if (raw === 'KENYA' || raw === 'KE') return 'KE';
+        if (raw === 'UGANDA' || raw === 'UG') return 'UG';
+        if (raw === 'RWANDA' || raw === 'RW') return 'RW';
+        return raw.slice(0, 2) || 'RW';
+      })(),
       currency: business.currency || 'RWF',
       acceptsWalkIns,
       acceptsAppointments,
@@ -409,6 +420,9 @@ export async function loadPublicGalleryForSlug(slug: string): Promise<PublicGall
 export async function createProductOrder(
   businessId: string,
   input: {
+    businessName?: string;
+    businessPhone?: string;
+    currency?: string;
     customerName: string;
     customerPhone: string;
     customerUid?: string;
@@ -437,8 +451,18 @@ export async function createProductOrder(
       };
     });
   const subtotalRwf = cleanItems.reduce((sum, i) => sum + i.lineTotalRwf, 0);
+  const itemCount = cleanItems.reduce((sum, i) => sum + i.qty, 0);
+  const itemsSummary = cleanItems
+    .map((i) => `${i.qty}x ${i.name}`)
+    .join(', ')
+    .slice(0, 300);
+  const bizName = (input.businessName || 'SokoStyle Store').trim().slice(0, 120);
+  const bizPhone = (input.businessPhone || '').trim().slice(0, 40);
+  const currency = (input.currency || 'RWF').trim().toUpperCase().slice(0, 10);
+
   try {
-    await setDoc(doc(db, 'businesses', businessId, 'orders', orderId), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'businesses', businessId, 'orders', orderId), {
       businessId,
       orderCode,
       customerName: input.customerName.trim().slice(0, 120) || 'Guest Customer',
@@ -456,9 +480,55 @@ export async function createProductOrder(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+
+    // Zero-PII public order tracking doc (no customer name, phone, address, or email)
+    batch.set(doc(db, 'publicOrders', orderCode), {
+      orderCode,
+      businessId,
+      businessName: bizName,
+      ...(bizPhone ? { businessPhone: bizPhone } : {}),
+      itemCount: Math.max(1, Math.min(500, itemCount)),
+      itemsSummary: itemsSummary || 'Product order',
+      subtotalAmount: Math.max(0, Math.round(subtotalRwf)),
+      currency: currency.length >= 3 ? currency : 'RWF',
+      fulfillmentType: input.fulfillmentType,
+      status: 'pending',
+      updatedAt: serverTimestamp(),
+    });
+
+    if (input.customerUid) {
+      batch.set(doc(db, 'users', input.customerUid, 'activity', orderId), {
+        userId: input.customerUid,
+        kind: 'order',
+        businessId,
+        businessName: bizName,
+        branchName: input.fulfillmentType === 'delivery' ? 'Delivery' : 'Pickup',
+        code: orderCode,
+        serviceName: (itemsSummary || 'Product order').slice(0, 100),
+        priceRwf: Math.max(0, Math.round(subtotalRwf)),
+        status: 'pending',
+        scheduledLabel: input.fulfillmentType === 'delivery' ? 'Delivery order' : 'In-store pickup',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
     return { orderId, orderCode, subtotalRwf };
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function lookupPublicOrder(orderCode: string): Promise<PublicOrderLookup | null> {
+  const clean = orderCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (clean.length < 4) return null;
+  const path = `publicOrders/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'publicOrders', clean));
+    return snap.exists() ? (snap.data() as PublicOrderLookup) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
   }
 }
 
@@ -540,6 +610,18 @@ export async function checkSlugAvailability(
   const clean = slug.trim().toLowerCase();
   if (!clean) return { available: false, reason: 'Please enter a valid slug.' };
   try {
+    // Check live admin-configured reserved subdomains from platformConfig/global
+    try {
+      const globalCfgSnap = await getDoc(doc(db, 'platformConfig', 'global'));
+      if (globalCfgSnap.exists()) {
+        const extra = (globalCfgSnap.data() as { extraReservedSubdomains?: string[] }).extraReservedSubdomains ?? [];
+        if (extra.map((s) => s.trim().toLowerCase()).includes(clean)) {
+          return { available: false, reason: `"${clean}" is reserved by SokoStyle platform administrators.` };
+        }
+      }
+    } catch {
+      // Non-fatal fallback
+    }
     const q = query(
       collection(db, 'publicBusinesses'),
       where('storefrontSlug', '==', clean),
@@ -701,6 +783,8 @@ export async function updateQueueTicketStatus(
     if (status === 'in_service') lifecyclePatch.startedAt = nowIso;
     if (status === 'completed') lifecyclePatch.completedAt = nowIso;
 
+    const pubTicketRef = doc(db, 'publicTickets', ticket.ticketCode);
+    const pubTicketSnap = await getDoc(pubTicketRef);
     const batch = writeBatch(db);
     batch.update(doc(db, 'businesses', businessId, 'queueTickets', ticket.id), {
       status,
@@ -708,11 +792,13 @@ export async function updateQueueTicketStatus(
       ...lifecyclePatch,
       updatedAt: serverTimestamp(),
     });
-    batch.update(doc(db, 'publicTickets', ticket.ticketCode), {
-      status,
-      assignedStaffName: nextStaff,
-      updatedAt: serverTimestamp(),
-    });
+    if (pubTicketSnap.exists()) {
+      batch.update(pubTicketRef, {
+        status,
+        assignedStaffName: nextStaff,
+        updatedAt: serverTimestamp(),
+      });
+    }
     batch.set(doc(db, 'businesses', businessId, 'auditLogs', makeId('log')), {
       businessId,
       scope: 'queue',
@@ -1400,5 +1486,139 @@ export async function deletePublicOffer(offerId: string): Promise<void> {
     await deleteDoc(doc(db, 'publicOffers', offerId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export interface AdminUserRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone?: string;
+  status?: string;
+  createdAt?: { toDate?: () => Date; toMillis?: () => number } | null;
+  updatedAt?: { toDate?: () => Date; toMillis?: () => number } | null;
+}
+
+export async function loadAllUsersForAdmin(): Promise<AdminUserRecord[]> {
+  const path = 'users';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(200)));
+    return snap.docs.map((d) => ({
+      uid: d.id,
+      ...(d.data() as Omit<AdminUserRecord, 'uid'>),
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function loadAllPublicOrdersForAdmin(): Promise<PublicOrderLookup[]> {
+  const path = 'publicOrders';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(200)));
+    return snap.docs.map((d) => d.data() as PublicOrderLookup);
+  } catch {
+    return [];
+  }
+}
+
+export async function adminUpdateBusinessPlan(
+  adminUser: User,
+  business: BusinessRecord,
+  planId: PlanId,
+  planStatus: PlanStatus,
+  planBillingNote: string,
+): Promise<void> {
+  const path = `businesses/${business.id}`;
+  try {
+    const cleanNote = planBillingNote.trim().slice(0, 240);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'businesses', business.id), {
+      planId,
+      planStatus,
+      planBillingNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'businesses', business.id, 'auditLogs', makeId('log')), {
+      businessId: business.id,
+      scope: 'billing',
+      scopeId: business.id,
+      scopeName: business.name.slice(0, 120),
+      version: business.configVersion,
+      changedByUid: adminUser.uid,
+      changedByName: `${adminUser.displayName || 'Admin'} (Platform Admin)`.slice(0, 120),
+      summary: `Subscription plan set to ${planId} (${planStatus}).${cleanNote ? ` ${cleanNote}` : ''}`.slice(0, 240),
+      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+      previousValues: {
+        planId: business.planId ?? 'free',
+        planStatus: business.planStatus ?? 'active',
+      },
+      newValues: {
+        planId,
+        planStatus,
+        planBillingNote: cleanNote,
+      },
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    await writePlatformAuditLog(adminUser, {
+      action: 'business_plan_updated',
+      targetType: 'business',
+      targetId: business.id,
+      targetName: business.name,
+      reason: cleanNote || `Updated plan to ${planId} (${planStatus})`,
+      previousValues: { planId: business.planId ?? 'free', planStatus: business.planStatus ?? 'active' },
+      newValues: { planId, planStatus, planBillingNote: cleanNote },
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function loadPlatformGlobalConfig(): Promise<PlatformGlobalConfig | null> {
+  try {
+    const snap = await getDoc(doc(db, 'platformConfig', 'global'));
+    if (!snap.exists()) return null;
+    return {
+      id: snap.id,
+      ...(snap.data() as Omit<PlatformGlobalConfig, 'id'>),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function savePlatformGlobalConfig(
+  adminUser: User,
+  config: Omit<PlatformGlobalConfig, 'id' | 'updatedAt' | 'updatedByUid'>,
+): Promise<void> {
+  const path = 'platformConfig/global';
+  try {
+    const payload = {
+      countryAvailability: config.countryAvailability,
+      enabledLanguages: config.enabledLanguages.slice(0, 12),
+      extraReservedSubdomains: config.extraReservedSubdomains
+        .map((s) => s.trim().toLowerCase().replace(/[^a-z0-9-]/g, ''))
+        .filter(Boolean)
+        .slice(0, 100),
+      updatedByUid: adminUser.uid,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'platformConfig', 'global'), payload, { merge: true });
+    await writePlatformAuditLog(adminUser, {
+      action: 'platform_global_config_updated',
+      targetType: 'platform_config',
+      targetId: 'global',
+      targetName: 'Global Domains & Countries',
+      reason: 'Updated global country availability, enabled languages, or reserved subdomains',
+      previousValues: {},
+      newValues: {
+        countryAvailability: payload.countryAvailability,
+        enabledLanguages: payload.enabledLanguages,
+        reservedCount: payload.extraReservedSubdomains.length,
+      },
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }

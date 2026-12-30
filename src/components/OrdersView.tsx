@@ -8,8 +8,10 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { formatRwf } from '../data/templates';
-import { loadProductOrders, updateProductOrderStatus } from '../lib/firestoreService';
+import { formatCurrencyAmount } from '../lib/countriesConfig';
+import { buildWhatsAppUrl } from '../lib/integrations';
+import { loadBusinessBundle, loadProductOrders, updateProductOrderStatus } from '../lib/firestoreService';
+import { syncPublicBusiness } from '../lib/platformService';
 import type { BusinessRecord, OrderStatus, ProductOrderRecord } from '../types/sokostyle';
 
 interface OrdersViewProps {
@@ -61,8 +63,17 @@ export function OrdersView({ user, business }: OrdersViewProps) {
     setBusyId(order.id);
     setError(null);
     try {
-      await updateProductOrderStatus(user, business.id, order, nextStatus);
-      setNotice(`Order ${order.orderCode} updated to ${ORDER_STATUS_META[nextStatus].label}.`);
+      const res = await updateProductOrderStatus(user, business.id, order, nextStatus);
+      if (res.deductedItems > 0 && business.status === 'active') {
+        void loadBusinessBundle(business.id)
+          .then((b) => syncPublicBusiness(business, b.branches, b.services, b.members))
+          .catch(() => {});
+      }
+      const stockNote =
+        res.deductedItems > 0
+          ? ` Automatically deducted ${res.deductedItems} unit${res.deductedItems === 1 ? '' : 's'} from product stock.`
+          : '';
+      setNotice(`Order ${order.orderCode} updated to ${ORDER_STATUS_META[nextStatus].label}.${stockNote}`);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update order.');
@@ -112,7 +123,7 @@ export function OrdersView({ user, business }: OrdersViewProps) {
         </div>
         <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-2xl p-4 col-span-2 sm:col-span-1">
           <p className="text-[11px] font-bold uppercase text-[#006e51]">Active order value</p>
-          <p className="font-display text-2xl font-extrabold text-[#006e51] mt-1 tabular-nums">{formatRwf(completedRevenue)}</p>
+          <p className="font-display text-2xl font-extrabold text-[#006e51] mt-1 tabular-nums">{formatCurrencyAmount(completedRevenue, business.currency)}</p>
         </div>
       </div>
 
@@ -160,9 +171,9 @@ export function OrdersView({ user, business }: OrdersViewProps) {
         <div className="space-y-3">
           {filtered.map((ord) => {
             const meta = ORDER_STATUS_META[ord.status];
-            const cleanPhone = (ord.customerPhone || '').replace(/[^0-9]/g, '');
-            const waMsg = encodeURIComponent(
-              `Hello ${ord.customerName}, regarding your ${business.name} order ${ord.orderCode} (${formatRwf(ord.subtotalRwf)}): status is now ${meta.label}.`,
+            const waUrl = buildWhatsAppUrl(
+              ord.customerPhone,
+              `Hello ${ord.customerName}, regarding your ${business.name} order ${ord.orderCode} (${formatCurrencyAmount(ord.subtotalRwf, business.currency)}): status is now ${meta.label}.`,
             );
             return (
               <div key={ord.id} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
@@ -196,7 +207,7 @@ export function OrdersView({ user, business }: OrdersViewProps) {
                   </div>
                   <div className="sm:text-right shrink-0">
                     <p className="font-display text-lg font-extrabold text-[#006e51] tabular-nums">
-                      {formatRwf(ord.subtotalRwf)}
+                      {formatCurrencyAmount(ord.subtotalRwf, business.currency)}
                     </p>
                     <p className="text-[11px] text-slate-500 capitalize">
                       {ord.paymentMethod.replace('_', ' ')}
@@ -208,7 +219,7 @@ export function OrdersView({ user, business }: OrdersViewProps) {
                   {ord.items.map((it, i) => (
                     <div key={`${it.productId}-${i}`} className="flex items-center justify-between text-xs text-slate-700">
                       <span>{it.qty}× {it.name}</span>
-                      <span className="font-mono font-semibold tabular-nums">{formatRwf(it.lineTotalRwf)}</span>
+                      <span className="font-mono font-semibold tabular-nums">{formatCurrencyAmount(it.lineTotalRwf, business.currency)}</span>
                     </div>
                   ))}
                 </div>
@@ -231,9 +242,9 @@ export function OrdersView({ user, business }: OrdersViewProps) {
                       </button>
                     ))}
                   </div>
-                  {cleanPhone.length >= 8 && (
+                  {waUrl && (
                     <a
-                      href={`https://wa.me/${cleanPhone}?text=${waMsg}`}
+                      href={waUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-bold text-[#006e51]"

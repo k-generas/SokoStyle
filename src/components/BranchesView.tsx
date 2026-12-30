@@ -9,6 +9,8 @@ import {
   RWANDA_DISTRICTS,
 } from '../data/templates';
 import { resolveEffectiveConfig } from '../lib/configEngine';
+import { canAddBranchForPlan } from '../lib/planLimits';
+import { isVerifiedPlatformAdmin } from '../lib/platformService';
 import {
   archiveBranch,
   createBranch,
@@ -135,6 +137,12 @@ export function BranchesView({
   const handleCreateBranch = async () => {
     if (newName.trim().length < 2) {
       setError('Branch name must be at least 2 characters.');
+      return;
+    }
+    const activeBranchesCount = branches.filter((b) => b.status !== 'archived').length;
+    const planCheck = canAddBranchForPlan(business, activeBranchesCount, isVerifiedPlatformAdmin(user));
+    if (!planCheck.allowed) {
+      setError(planCheck.reason || 'Branch limit reached for your current subscription plan.');
       return;
     }
     setSaving(true);

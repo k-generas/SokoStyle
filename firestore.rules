@@ -236,7 +236,8 @@ service cloud.firestore {
           'config', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'name', 'category', 'status', 'description', 'phone',
+          'ownerId', 'name', 'category', 'status', 'planId', 'planStatus', 'planBillingNote',
+          'description', 'phone',
           'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
           'storefrontSlug', 'customDomainStatus', 'customDomainToken',
@@ -252,6 +253,9 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
         && data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
         && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
+        && (!('planId' in data) || data.planId in ['free', 'starter', 'growth', 'multi_branch'])
+        && (!('planStatus' in data) || data.planStatus in ['active', 'trial', 'pending_payment', 'past_due'])
+        && isOptString(data, 'planBillingNote', 300)
         && isOptString(data, 'description', 600)
         && data.phone is string && data.phone.size() <= 40
         && isOptString(data, 'whatsappPhone', 40)
@@ -527,7 +531,7 @@ service cloud.firestore {
           'businessId', 'orderCode', 'customerName', 'customerPhone',
           'customerUid', 'items', 'subtotalRwf', 'paymentMethod',
           'fulfillmentType', 'deliveryAddress', 'notes', 'status',
-          'createdAt', 'updatedAt'
+          'stockDeducted', 'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 && data.orderCode.matches('^[a-zA-Z0-9_\\-]+$')
@@ -541,6 +545,7 @@ service cloud.firestore {
         && isOptString(data, 'deliveryAddress', 240)
         && isOptString(data, 'notes', 300)
         && data.status in ['pending', 'confirmed', 'ready', 'completed', 'cancelled']
+        && (!('stockDeducted' in data) || data.stockDeducted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -742,7 +747,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == userId
-        && data.kind in ['queue', 'booking']
+        && data.kind in ['queue', 'booking', 'order']
         && data.businessId is string && data.businessId.size() <= 128
         && data.businessName is string && data.businessName.size() <= 120
         && data.branchName is string && data.branchName.size() <= 100
@@ -1164,6 +1169,30 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPublicOrder(data, orderCode) {
+      return data.keys().hasAll([
+          'orderCode', 'businessId', 'businessName', 'itemCount',
+          'itemsSummary', 'subtotalAmount', 'currency', 'fulfillmentType',
+          'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'businessId', 'businessName', 'businessPhone',
+          'itemCount', 'itemsSummary', 'subtotalAmount', 'currency',
+          'fulfillmentType', 'status', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode == orderCode && data.orderCode.size() <= 24
+        && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.businessName is string && data.businessName.size() <= 120
+        && isOptString(data, 'businessPhone', 40)
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && data.itemsSummary is string && data.itemsSummary.size() <= 300
+        && data.subtotalAmount is int && data.subtotalAmount >= 0
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
+        && data.fulfillmentType in ['pickup', 'delivery']
+        && data.status in ['pending', 'confirmed', 'ready', 'completed', 'cancelled']
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPublicOffer(data) {
       return data.keys().hasAll([
           'businessId', 'ownerId', 'slug', 'businessName', 'district',
@@ -1246,9 +1275,21 @@ service cloud.firestore {
       allow list: if true;
       allow create: if isValidId(reviewId)
         && isValidPublicReview(incoming())
-        && exists(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode))
-        && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.businessId == incoming().businessId
-        && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.status == 'completed'
+        && (
+          (
+            exists(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode))
+            && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.businessId == incoming().businessId
+            && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.status == 'completed'
+          ) || (
+            exists(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode))
+            && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.businessId == incoming().businessId
+            && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.status == 'completed'
+          ) || (
+            exists(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode))
+            && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.businessId == incoming().businessId
+            && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.status == 'completed'
+          )
+        )
         && !('businessReply' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -1311,6 +1352,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /publicOrders/{orderCode} {
+      allow get: if isValidId(orderCode);
+      allow list: if isSignedIn() && isPlatformAdmin();
+      allow create: if isValidId(orderCode)
+        && isValidPublicOrder(incoming(), orderCode)
+        && exists(businessPath(incoming().businessId))
+        && get(businessPath(incoming().businessId)).data.status == 'active'
+        && incoming().status == 'pending'
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(orderCode)
+        && isValidPublicOrder(incoming(), orderCode)
+        && incoming().businessId == existing().businessId
+        && incoming().orderCode == existing().orderCode
+        && isBusinessReader(existing().businessId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get, list: if isValidId(configId);
+      allow create, update: if isSignedIn() && isPlatformAdmin() && isValidId(configId);
+      allow delete: if false;
+    }
+
     match /publicOffers/{offerId} {
       allow get: if isValidId(offerId);
       allow list: if resource.data.status == 'active'
@@ -1361,7 +1426,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isPlatformAdmin());
-      allow list: if false;
+      allow list: if isSignedIn() && isPlatformAdmin();
       allow create: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidUserProfile(incoming(), userId)
@@ -1508,7 +1573,7 @@ service cloud.firestore {
         && (
           (
             isPlatformAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'planId', 'planStatus', 'planBillingNote', 'updatedAt'])
           ) || (
             (isPlatformAdmin() || existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1714,6 +1779,7 @@ service cloud.firestore {
           && exists(businessPath(businessId))
           && get(businessPath(businessId)).data.status == 'active'
           && incoming().status == 'pending'
+          && (!('stockDeducted' in incoming()) || incoming().stockDeducted == false)
           && (incoming().customerUid == '' || (isSignedIn() && incoming().customerUid == request.auth.uid))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -1722,10 +1788,15 @@ service cloud.firestore {
           && incoming().businessId == existing().businessId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
           && (
-            isBusinessReader(businessId) ||
-            (existing().customerUid == request.auth.uid && incoming().status == 'cancelled')
+            (
+              isBusinessReader(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'stockDeducted', 'updatedAt'])
+            ) || (
+              existing().customerUid == request.auth.uid
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+            )
           );
         allow delete: if false;
       }

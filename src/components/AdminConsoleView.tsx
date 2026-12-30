@@ -16,17 +16,24 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Star,
   Store,
+  Users,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BUSINESS_CATEGORIES, BUSINESS_TEMPLATES } from '../data/templates';
 import {
+  adminUpdateBusinessPlan,
   adminUpdateBusinessStatus,
   loadAllBusinessesForAdmin,
+  loadAllPublicOrdersForAdmin,
+  loadAllUsersForAdmin,
   loadSupportTickets,
+  syncPublicBusiness,
   updateSupportTicketStatus,
+  type AdminUserRecord,
 } from '../lib/platformService';
 import { loadPlatformAuditLogs } from '../lib/identityService';
 import { loadBusinessBundle, type BusinessBundle } from '../lib/firestoreService';
@@ -34,13 +41,26 @@ import { loadAllReviewsForAdmin, moderatePublicReview } from '../lib/operationsS
 import type {
   BusinessRecord,
   BusinessStatus,
+  PlanId,
+  PlanStatus,
   PlatformAuditLogRecord,
+  PublicOrderLookup,
   PublicReviewRecord,
   SupportTicketRecord,
 } from '../types/sokostyle';
 import { SokoLogo } from './SokoLogo';
 import { AdminSeoIntelligenceView } from './AdminSeoIntelligenceView';
 import { WebsiteEditorView } from './WebsiteEditorView';
+import { ServicesAndResourcesView } from './ServicesAndResourcesView';
+import { GalleryManagerView } from './GalleryManagerView';
+import { BranchesView } from './BranchesView';
+import { TeamRolesView } from './TeamRolesView';
+import { ReviewsManagerView } from './ReviewsManagerView';
+import { OrdersView } from './OrdersView';
+import { CustomersView } from './CustomersView';
+import { PaymentsView } from './PaymentsView';
+import { OffersManagerView } from './OffersManagerView';
+import { SeoIntelligenceView } from './SeoIntelligenceView';
 
 interface AdminConsoleViewProps {
   adminUser: User;
@@ -51,7 +71,19 @@ interface AdminConsoleViewProps {
   onSignOut: () => void;
 }
 
-export type AdminTab = 'overview' | 'businesses' | 'support' | 'reviews' | 'templates' | 'calculator' | 'seo' | 'audit';
+export type AdminTab = 'overview' | 'businesses' | 'users' | 'support' | 'reviews' | 'templates' | 'calculator' | 'seo' | 'audit';
+type OverrideModuleTab =
+  | 'website'
+  | 'services'
+  | 'gallery'
+  | 'orders'
+  | 'customers'
+  | 'payments'
+  | 'offers'
+  | 'branches'
+  | 'team'
+  | 'reviews'
+  | 'seo';
 
 export function AdminConsoleView({
   adminUser,
@@ -65,13 +97,21 @@ export function AdminConsoleView({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showModeDetails, setShowModeDetails] = useState(false);
   const [businesses, setBusinesses] = useState<BusinessRecord[]>([]);
+  const [usersList, setUsersList] = useState<AdminUserRecord[]>([]);
+  const [publicOrders, setPublicOrders] = useState<PublicOrderLookup[]>([]);
   const [tickets, setTickets] = useState<SupportTicketRecord[]>([]);
   const [reviews, setReviews] = useState<PublicReviewRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<PlatformAuditLogRecord[]>([]);
   const [inspectedBiz, setInspectedBiz] = useState<BusinessRecord | null>(null);
   const [editingBiz, setEditingBiz] = useState<BusinessRecord | null>(null);
   const [editingBundle, setEditingBundle] = useState<BusinessBundle | null>(null);
+  const [overrideModule, setOverrideModule] = useState<OverrideModuleTab>('website');
   const [loadingEditor, setLoadingEditor] = useState(false);
+  const [planDraftId, setPlanDraftId] = useState<PlanId>('free');
+  const [planDraftStatus, setPlanDraftStatus] = useState<PlanStatus>('active');
+  const [planDraftNote, setPlanDraftNote] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
   const [calcStarter, setCalcStarter] = useState(20);
   const [calcGrowth, setCalcGrowth] = useState(10);
   const [calcMulti, setCalcMulti] = useState(2);
@@ -95,16 +135,20 @@ export function AdminConsoleView({
     setLoading(true);
     setError(null);
     try {
-      const [bizList, supList, logList, revList] = await Promise.all([
+      const [bizList, supList, logList, revList, usrList, ordList] = await Promise.all([
         loadAllBusinessesForAdmin(),
         loadSupportTickets(adminUser, true),
         loadPlatformAuditLogs(),
         loadAllReviewsForAdmin().catch(() => [] as PublicReviewRecord[]),
+        loadAllUsersForAdmin().catch(() => [] as AdminUserRecord[]),
+        loadAllPublicOrdersForAdmin().catch(() => [] as PublicOrderLookup[]),
       ]);
       setBusinesses(bizList);
       setTickets(supList);
       setAuditLogs(logList);
       setReviews(revList);
+      setUsersList(usrList);
+      setPublicOrders(ordList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load platform admin records.');
     } finally {
@@ -159,17 +203,46 @@ export function AdminConsoleView({
     }
   };
 
-  const handleOpenWebsiteEditor = async (biz: BusinessRecord) => {
+  const handleOpenWebsiteEditor = async (biz: BusinessRecord, initialModule: OverrideModuleTab = 'website') => {
     setLoadingEditor(true);
     setError(null);
     try {
       const loaded = await loadBusinessBundle(biz.id);
       setEditingBiz(biz);
       setEditingBundle(loaded);
+      setOverrideModule(initialModule);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load business website builder.');
+      setError(err instanceof Error ? err.message : 'Unable to load business workspace.');
     } finally {
       setLoadingEditor(false);
+    }
+  };
+
+  const handleInspectBusiness = (biz: BusinessRecord) => {
+    setInspectedBiz(biz);
+    setPlanDraftId(biz.planId ?? 'free');
+    setPlanDraftStatus(biz.planStatus ?? 'active');
+    setPlanDraftNote(biz.planBillingNote ?? '');
+  };
+
+  const handleSaveBusinessPlan = async (biz: BusinessRecord) => {
+    setSavingPlan(true);
+    setError(null);
+    try {
+      await adminUpdateBusinessPlan(adminUser, biz, planDraftId, planDraftStatus, planDraftNote);
+      setNotice(`Updated ${biz.name} plan to ${planDraftId} (${planDraftStatus}).`);
+      window.setTimeout(() => setNotice(null), 3500);
+      await loadAll();
+      setInspectedBiz({
+        ...biz,
+        planId: planDraftId,
+        planStatus: planDraftStatus,
+        planBillingNote: planDraftNote.trim(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update subscription plan.');
+    } finally {
+      setSavingPlan(false);
     }
   };
 
@@ -195,11 +268,12 @@ export function AdminConsoleView({
   const tabTitle: Record<AdminTab, string> = {
     overview: 'Command Center',
     businesses: 'Businesses & Registrations',
+    users: 'Registered Users',
     support: 'Support Cases',
     reviews: 'Review Moderation',
     templates: 'Category Templates',
     calculator: 'Revenue Model',
-    seo: 'SEO Health',
+    seo: 'SEO Health & Global',
     audit: 'Audit Logs',
   };
 
@@ -212,6 +286,7 @@ export function AdminConsoleView({
       items: [
         { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
         { id: 'businesses', label: 'Businesses & Stores', icon: Store, badge: businesses.length },
+        { id: 'users', label: 'Users Directory', icon: Users, badge: usersList.length || undefined },
         { id: 'support', label: 'Support Cases', icon: LifeBuoy, badge: openTickets > 0 ? openTickets : undefined },
         { id: 'reviews', label: 'Review Moderation', icon: Star, badge: flaggedReviews > 0 ? flaggedReviews : undefined },
       ],
@@ -221,7 +296,7 @@ export function AdminConsoleView({
       items: [
         { id: 'templates', label: 'Category Templates', icon: Layers },
         { id: 'calculator', label: 'Revenue Calculator', icon: Calculator },
-        { id: 'seo', label: 'SEO Health', icon: Globe },
+        { id: 'seo', label: 'SEO & Global Config', icon: Globe },
         { id: 'audit', label: 'Audit Logs', icon: History },
       ],
     },
@@ -560,38 +635,64 @@ export function AdminConsoleView({
 
                 <button
                   type="button"
-                  onClick={() => setTab('audit')}
+                  onClick={() => setTab('users')}
                   className="bg-white border border-slate-200 hover:border-[#006e51]/50 rounded-2xl p-6 text-left cursor-pointer transition-colors"
                 >
                   <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-slate-500">Audit Events</span>
-                    <History className="w-4 h-4 text-slate-500" />
+                    <span className="text-xs font-bold text-slate-500">Registered Users</span>
+                    <Users className="w-4 h-4 text-[#006e51]" />
                   </div>
                   <p className="font-display text-4xl font-extrabold text-[#0b1526] tabular-nums">
-                    {auditLogs.length}
+                    {usersList.length}
                   </p>
                   <p className="text-xs text-slate-500 mt-2">
-                    Immutable admin action log
+                    {publicOrders.length} tracked product order(s)
                   </p>
                 </button>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-2xl p-6">
-                <h2 className="font-display text-base font-extrabold text-[#0b1526] mb-4">
-                  Category Distribution
-                </h2>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {BUSINESS_CATEGORIES.map((cat) => {
-                    const count = businesses.filter((b) => b.category === cat.id).length;
-                    return (
-                      <div key={cat.id} className="p-4 rounded-xl bg-[#f8fafc] border border-slate-200">
-                        <p className="text-xs font-semibold text-slate-500">{cat.label}</p>
-                        <p className="font-display text-2xl font-extrabold tabular-nums text-[#0b1526] mt-1">
-                          {count}
-                        </p>
-                      </div>
-                    );
-                  })}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border border-slate-200 rounded-2xl p-6">
+                  <h2 className="font-display text-base font-extrabold text-[#0b1526] mb-4">
+                    Subscription Plan Mix (Real)
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(['free', 'starter', 'growth', 'multi_branch'] as PlanId[]).map((pid) => {
+                      const count = businesses.filter((b) => (b.planId ?? 'free') === pid).length;
+                      return (
+                        <div key={pid} className="p-3.5 rounded-xl bg-[#f8fafc] border border-slate-200">
+                          <p className="text-xs font-semibold text-slate-500 capitalize">{pid.replace('_', ' ')}</p>
+                          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0b1526] mt-0.5">
+                            {count}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                      Category Distribution
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500">
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#006e51]" /> {publicOrders.length} orders
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {BUSINESS_CATEGORIES.map((cat) => {
+                      const count = businesses.filter((b) => b.category === cat.id).length;
+                      return (
+                        <div key={cat.id} className="p-3.5 rounded-xl bg-[#f8fafc] border border-slate-200">
+                          <p className="text-xs font-semibold text-slate-500">{cat.label}</p>
+                          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0b1526] mt-0.5">
+                            {count}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -619,7 +720,10 @@ export function AdminConsoleView({
                             </p>
                           </td>
                           <td className="py-3.5 px-4 capitalize text-slate-600">
-                            {b.category.replace('_', ' ')}
+                            <p>{b.category.replace('_', ' ')}</p>
+                            <p className="text-[11px] font-bold text-[#006e51] uppercase mt-0.5">
+                              {b.planId ?? 'free'} · {(b.planStatus ?? 'active').replace('_', ' ')}
+                            </p>
                           </td>
                           <td className="py-3.5 px-4">
                             <span
@@ -647,19 +751,19 @@ export function AdminConsoleView({
                             <button
                               type="button"
                               disabled={loadingEditor}
-                              onClick={() => void handleOpenWebsiteEditor(b)}
+                              onClick={() => void handleOpenWebsiteEditor(b, 'website')}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#006e51] border border-[#a7f3d0] bg-[#ecfdf5] rounded-lg hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
                             >
                               <Globe className="w-3.5 h-3.5" />
-                              Customize Website
+                              Manage
                             </button>
                             <button
                               type="button"
-                              onClick={() => setInspectedBiz(b)}
+                              onClick={() => handleInspectBusiness(b)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              Inspect
+                              Inspect &amp; Plan
                             </button>
                             {b.status === 'suspended' ? (
                               <button
@@ -735,15 +839,68 @@ export function AdminConsoleView({
                   <p className="text-xs text-slate-600">
                     Locked policy keys: {inspectedBiz.config.lockedKeys.length > 0 ? inspectedBiz.config.lockedKeys.join(', ') : 'None'}
                   </p>
-                  <div className="pt-2">
+                  <div className="pt-3 border-t border-slate-200 space-y-3">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#006e51]">
+                      Admin-Only Subscription Plan Assignment
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-slate-600">Plan tier</span>
+                        <select
+                          value={planDraftId}
+                          onChange={(e) => setPlanDraftId(e.target.value as PlanId)}
+                          className="mt-1 w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white"
+                        >
+                          <option value="free">Free (0 RWF/mo)</option>
+                          <option value="starter">Starter (5,000 RWF/mo)</option>
+                          <option value="growth">Growth (15,000 RWF/mo)</option>
+                          <option value="multi_branch">Multi-Branch (35,000 RWF/mo)</option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-slate-600">Plan status</span>
+                        <select
+                          value={planDraftStatus}
+                          onChange={(e) => setPlanDraftStatus(e.target.value as PlanStatus)}
+                          className="mt-1 w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white"
+                        >
+                          <option value="active">Active</option>
+                          <option value="trial">Trial</option>
+                          <option value="pending_payment">Pending payment</option>
+                          <option value="past_due">Past due</option>
+                        </select>
+                      </label>
+                      <label className="block sm:col-span-2">
+                        <span className="text-[11px] font-bold text-slate-600">Billing note / reference</span>
+                        <div className="mt-1 flex gap-2">
+                          <input
+                            type="text"
+                            value={planDraftNote}
+                            onChange={(e) => setPlanDraftNote(e.target.value)}
+                            placeholder="e.g. Paid via MoMo ref #12345"
+                            className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingPlan}
+                            onClick={() => void handleSaveBusinessPlan(inspectedBiz)}
+                            className="px-4 py-2 rounded-xl bg-[#006e51] hover:bg-[#005841] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            {savingPlan ? 'Saving...' : 'Save plan'}
+                          </button>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="pt-2 flex flex-wrap gap-2">
                     <button
                       type="button"
                       disabled={loadingEditor}
-                      onClick={() => void handleOpenWebsiteEditor(inspectedBiz)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#006e51] hover:bg-[#005a42] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                      onClick={() => void handleOpenWebsiteEditor(inspectedBiz, 'website')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b1526] hover:bg-[#1a2942] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
                       <Globe className="w-3.5 h-3.5" />
-                      {loadingEditor ? 'Loading Website Builder...' : 'Customize Website & Storefront'}
+                      {loadingEditor ? 'Loading workspace...' : 'Manage Full Business Workspace (Website, Orders, Customers, Payments, SEO & More)'}
                     </button>
                   </div>
                 </div>
@@ -751,43 +908,271 @@ export function AdminConsoleView({
 
               {editingBiz && editingBundle && (
                 <div className="bg-slate-50 border-2 border-[#006e51] rounded-2xl p-4 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#006e51]">
-                      Super Admin Mode · Full Website Builder Access
-                    </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div>
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#006e51]">
+                        Super Admin Mode · Managing {editingBiz.name}
+                      </span>
+                      <p className="text-[11px] text-slate-500">
+                        All edits are written directly to this business&apos;s workspace with your platform admin authority.
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
                         setEditingBiz(null);
                         setEditingBundle(null);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer self-start"
                     >
                       <X className="w-3.5 h-3.5" />
-                      Close editor
+                      Close manager
                     </button>
                   </div>
-                  <WebsiteEditorView
-                    key={editingBiz.id}
-                    user={adminUser}
-                    business={editingBiz}
-                    branches={editingBundle.branches}
-                    services={editingBundle.services}
-                    members={editingBundle.members}
-                    isAdminOverride
-                    onRefresh={async () => {
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      { id: 'website', label: 'Website Builder' },
+                      { id: 'services', label: 'Services & Products' },
+                      { id: 'orders', label: 'Orders' },
+                      { id: 'gallery', label: 'Gallery' },
+                      { id: 'customers', label: 'Customers' },
+                      { id: 'payments', label: 'Payments' },
+                      { id: 'offers', label: 'Promotions' },
+                      { id: 'branches', label: 'Branches' },
+                      { id: 'team', label: 'Team & Roles' },
+                      { id: 'reviews', label: 'Reviews' },
+                      { id: 'seo', label: 'SEO' },
+                    ] as const).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setOverrideModule(m.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                          overrideModule === m.id
+                            ? 'bg-[#006e51] text-white border-[#006e51]'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(() => {
+                    const refreshOverride = async () => {
                       await loadAll();
                       const [refreshedList, refreshedBundle] = await Promise.all([
                         loadAllBusinessesForAdmin(),
                         loadBusinessBundle(editingBiz.id),
                       ]);
                       const updated = refreshedList.find((x) => x.id === editingBiz.id);
-                      if (updated) setEditingBiz(updated);
+                      if (updated) {
+                        setEditingBiz(updated);
+                        if (updated.status === 'active') {
+                          void syncPublicBusiness(
+                            updated,
+                            refreshedBundle.branches,
+                            refreshedBundle.services,
+                            refreshedBundle.members,
+                          ).catch(() => {});
+                        }
+                      }
                       setEditingBundle(refreshedBundle);
-                    }}
-                  />
+                    };
+
+                    if (overrideModule === 'services') {
+                      return (
+                        <ServicesAndResourcesView
+                          user={adminUser}
+                          business={editingBiz}
+                          branches={editingBundle.branches}
+                          services={editingBundle.services}
+                          resourcesByBranch={editingBundle.resourcesByBranch}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'gallery') {
+                      return (
+                        <GalleryManagerView
+                          user={adminUser}
+                          business={editingBiz}
+                          activeRole="owner"
+                          branches={editingBundle.branches}
+                          services={editingBundle.services}
+                          members={editingBundle.members}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'branches') {
+                      return (
+                        <BranchesView
+                          user={adminUser}
+                          business={editingBiz}
+                          branches={editingBundle.branches}
+                          services={editingBundle.services}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'team') {
+                      return (
+                        <TeamRolesView
+                          user={adminUser}
+                          business={editingBiz}
+                          branches={editingBundle.branches}
+                          members={editingBundle.members}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'orders') {
+                      return <OrdersView user={adminUser} business={editingBiz} />;
+                    }
+                    if (overrideModule === 'customers') {
+                      return (
+                        <CustomersView
+                          business={editingBiz}
+                          activeRole="owner"
+                          members={editingBundle.members}
+                          customers={editingBundle.customers}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'payments') {
+                      return (
+                        <PaymentsView
+                          user={adminUser}
+                          business={editingBiz}
+                          branches={editingBundle.branches}
+                          services={editingBundle.services}
+                          members={editingBundle.members}
+                          queueTickets={editingBundle.queueTickets}
+                          appointments={editingBundle.appointments}
+                          payments={editingBundle.payments}
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    if (overrideModule === 'offers') {
+                      return <OffersManagerView business={editingBiz} branches={editingBundle.branches} />;
+                    }
+                    if (overrideModule === 'reviews') {
+                      return <ReviewsManagerView business={editingBiz} />;
+                    }
+                    if (overrideModule === 'seo') {
+                      return (
+                        <SeoIntelligenceView
+                          user={adminUser}
+                          business={editingBiz}
+                          bundle={editingBundle}
+                          activeRole="owner"
+                          onRefresh={refreshOverride}
+                        />
+                      );
+                    }
+                    return (
+                      <WebsiteEditorView
+                        key={editingBiz.id}
+                        user={adminUser}
+                        business={editingBiz}
+                        branches={editingBundle.branches}
+                        services={editingBundle.services}
+                        members={editingBundle.members}
+                        isAdminOverride
+                        onRefresh={refreshOverride}
+                      />
+                    );
+                  })()}
                 </div>
               )}
+            </div>
+          ) : tab === 'users' ? (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold text-[#0b1526]">
+                    Registered Users ({usersList.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    All user accounts stored in Firestore with count of businesses they own.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Search name, email, phone..."
+                    className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-[#f8fafc] border-b border-slate-200 text-xs text-slate-500">
+                      <tr>
+                        <th className="py-3.5 px-4 font-bold">User</th>
+                        <th className="py-3.5 px-4 font-bold">Email / Phone</th>
+                        <th className="py-3.5 px-4 font-bold">Owned Businesses</th>
+                        <th className="py-3.5 px-4 font-bold">UID</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usersList
+                        .filter((u) => {
+                          const q = userSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            (u.displayName || '').toLowerCase().includes(q) ||
+                            (u.email || '').toLowerCase().includes(q) ||
+                            (u.phone || '').toLowerCase().includes(q) ||
+                            u.uid.toLowerCase().includes(q)
+                          );
+                        })
+                        .map((u) => {
+                          const owned = businesses.filter((b) => b.ownerId === u.uid);
+                          return (
+                            <tr key={u.uid} className="border-b border-slate-100 hover:bg-slate-50/60">
+                              <td className="py-3.5 px-4 font-bold text-[#0b1526]">
+                                {u.displayName || 'User'}
+                              </td>
+                              <td className="py-3.5 px-4 text-xs text-slate-600">
+                                <p>{u.email || '—'}</p>
+                                {u.phone && <p className="font-mono text-slate-400">{u.phone}</p>}
+                              </td>
+                              <td className="py-3.5 px-4 text-xs">
+                                {owned.length === 0 ? (
+                                  <span className="text-slate-400">Customer only</span>
+                                ) : (
+                                  <span className="font-bold text-[#006e51]">
+                                    {owned.length} ({owned.map((b) => b.name).join(', ').slice(0, 48)})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-[11px] text-slate-400">
+                                {u.uid.slice(0, 12)}…
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      {usersList.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="py-8 text-center text-xs text-slate-500">
+                            No user profiles loaded yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           ) : tab === 'support' ? (
             <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200">
@@ -976,6 +1361,7 @@ export function AdminConsoleView({
             </div>
           ) : tab === 'seo' ? (
             <AdminSeoIntelligenceView
+              adminUser={adminUser}
               businesses={businesses}
               seoHealth={seoHealth}
               seoHealthError={seoHealthError}

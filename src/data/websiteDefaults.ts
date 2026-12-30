@@ -12,6 +12,7 @@ import type {
   WebsiteTemplateId,
 } from '../types/sokostyle';
 import { formatRwf } from './templates';
+import { formatCurrencyAmount } from '../lib/countriesConfig';
 
 export const DEFAULT_GALLERY_CATEGORIES: Record<BusinessCategory, string[]> = {
   barbershop: ['Haircuts', 'Fades', 'Beard Grooming', 'Hair Designs', "Children's Haircuts"],
@@ -310,17 +311,20 @@ export function getPricingModelLabel(model?: ServicePricingModel): string {
 
 export function formatServicePrice(
   service: Pick<ServiceRecord | PublicBusinessServiceSummary, 'priceRwf' | 'priceMaxRwf' | 'pricingModel'>,
+  currencyCode?: string | null,
 ): string {
+  const fmt = (val: number) =>
+    currencyCode ? formatCurrencyAmount(val, currencyCode) : formatRwf(val);
   const model = service.pricingModel ?? 'fixed';
   if (model === 'consultation') return 'Consultation';
   if (model === 'custom_quote') return 'Custom quote';
   if (model === 'starting_from' || model === 'variable') {
-    return `From ${formatRwf(service.priceRwf)}`;
+    return `From ${fmt(service.priceRwf)}`;
   }
   if (model === 'range' && service.priceMaxRwf && service.priceMaxRwf > service.priceRwf) {
-    return `${formatRwf(service.priceRwf)} – ${formatRwf(service.priceMaxRwf)}`;
+    return `${fmt(service.priceRwf)} – ${fmt(service.priceMaxRwf)}`;
   }
-  return formatRwf(service.priceRwf);
+  return fmt(service.priceRwf);
 }
 
 export const MANDATORY_STORE_PAGES: StorePageKey[] = ['home', 'services', 'contact'];
