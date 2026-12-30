@@ -239,6 +239,8 @@ service cloud.firestore {
           'ownerId', 'name', 'category', 'status', 'description', 'phone',
           'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+          'storefrontSlug', 'customDomainStatus', 'customDomainToken',
+          'preferredDomainMode', 'publicLanguages',
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'galleryCategories',
           'serviceCategories', 'storefrontSettings', 'websiteConfig', 'websiteDraft',
@@ -262,6 +264,14 @@ service cloud.firestore {
         && isOptString(data, 'coverImageUrl', 185000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
+        && isOptString(data, 'storefrontSlug', 80)
+        && (!('customDomainStatus' in data) || data.customDomainStatus in [
+          'not_connected', 'pending_verification', 'verification_failed',
+          'dns_required', 'verifying', 'connected', 'ssl_pending', 'active', 'disconnected'
+        ])
+        && isOptString(data, 'customDomainToken', 120)
+        && (!('preferredDomainMode' in data) || data.preferredDomainMode in ['platform', 'subdomain', 'custom'])
+        && (!('publicLanguages' in data) || isStringList(data.publicLanguages, 6))
         && isOptString(data, 'instagramUrl', 200)
         && isOptString(data, 'facebookUrl', 200)
         && isOptString(data, 'tiktokUrl', 200)
@@ -294,9 +304,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
-          'description', 'primaryDistrict', 'currency', 'acceptsWalkIns',
+          'description', 'primaryDistrict', 'currency', 'countryCode', 'acceptsWalkIns',
           'acceptsAppointments', 'phone', 'whatsappPhone', 'email', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+          'storefrontSlug', 'customDomainStatus', 'preferredDomainMode', 'publicLanguages',
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'galleryItems',
           'galleryCategories', 'serviceCategories', 'storefrontSettings', 'websiteConfig',
@@ -312,6 +323,7 @@ service cloud.firestore {
         && isOptString(data, 'description', 600)
         && data.primaryDistrict is string && data.primaryDistrict.size() <= 80
         && data.currency is string && data.currency.size() <= 10
+        && isOptString(data, 'countryCode', 4)
         && data.acceptsWalkIns is bool
         && data.acceptsAppointments is bool
         && isOptString(data, 'phone', 40)
@@ -322,6 +334,13 @@ service cloud.firestore {
         && isOptString(data, 'coverImageUrl', 185000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
+        && isOptString(data, 'storefrontSlug', 80)
+        && (!('customDomainStatus' in data) || data.customDomainStatus in [
+          'not_connected', 'pending_verification', 'verification_failed',
+          'dns_required', 'verifying', 'connected', 'ssl_pending', 'active', 'disconnected'
+        ])
+        && (!('preferredDomainMode' in data) || data.preferredDomainMode in ['platform', 'subdomain', 'custom'])
+        && (!('publicLanguages' in data) || isStringList(data.publicLanguages, 6))
         && isOptString(data, 'instagramUrl', 200)
         && isOptString(data, 'facebookUrl', 200)
         && isOptString(data, 'tiktokUrl', 200)
@@ -1491,11 +1510,13 @@ service cloud.firestore {
             isPlatformAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) || (
-            (existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
+            (isPlatformAdmin() || existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'category', 'status', 'description', 'phone', 'whatsappPhone', 'email',
               'country', 'currency', 'timezone', 'website',
               'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
+              'storefrontSlug', 'customDomainStatus', 'customDomainToken',
+              'preferredDomainMode', 'publicLanguages',
               'instagramUrl', 'facebookUrl', 'tiktokUrl',
               'announcement', 'bookingPolicy', 'galleryUrls', 'galleryCategories',
               'serviceCategories', 'storefrontSettings', 'websiteConfig', 'websiteDraft',

@@ -20,6 +20,9 @@ import {
 } from '../data/seoKeywords';
 import { BUSINESS_ACQUISITION_PAGES } from '../data/businessAcquisitionPages';
 import { loadPublicBusinesses } from '../lib/platformService';
+import { SUPPORTED_COUNTRIES } from '../lib/countriesConfig';
+import { DOMAIN_CONFIG, RESERVED_SUBDOMAINS } from '../lib/domainConfig';
+import { getProvidersForCountry } from '../lib/paymentProviders';
 import type { BusinessRecord, PublicBusinessRecord } from '../types/sokostyle';
 import { useEffect } from 'react';
 
@@ -38,7 +41,7 @@ interface AdminSeoIntelligenceViewProps {
   seoHealthError: string | null;
 }
 
-type SubTab = 'overview' | 'keywords' | 'pages' | 'local' | 'domains';
+type SubTab = 'overview' | 'keywords' | 'pages' | 'local' | 'domains' | 'global';
 
 export function AdminSeoIntelligenceView({
   businesses,
@@ -157,6 +160,7 @@ export function AdminSeoIntelligenceView({
             { id: 'pages', label: `Landing Pages (${landingPages.length})` },
             { id: 'local', label: 'Local Coverage' },
             { id: 'domains', label: `Domains (${businesses.length})` },
+            { id: 'global', label: `Countries & Global (${SUPPORTED_COUNTRIES.length})` },
           ] as Array<{ id: SubTab; label: string }>
         ).map((t) => (
           <button
@@ -449,18 +453,32 @@ export function AdminSeoIntelligenceView({
               <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Business</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Canonical Host</th>
-                  <th className="px-5 py-3">Storefront Visibility</th>
+                  <th className="px-5 py-3">Country / Currency</th>
+                  <th className="px-5 py-3">Slug / Mode</th>
+                  <th className="px-5 py-3">Custom Domain Status</th>
+                  <th className="px-5 py-3">Visibility</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {businesses.map((biz) => (
                   <tr key={biz.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3 font-bold text-[#0b1526]">{biz.name}</td>
-                    <td className="px-5 py-3 capitalize text-slate-600">{biz.status.replace('_', ' ')}</td>
+                    <td className="px-5 py-3 text-slate-600">
+                      {(biz.country || 'RW').toUpperCase()} · {biz.currency || 'RWF'}
+                    </td>
                     <td className="px-5 py-3 font-mono text-slate-700">
-                      {biz.customDomain ? biz.customDomain : 'sokostyle.vercel.app'}
+                      <div>{biz.storefrontSlug || '(default)'}</div>
+                      <div className="text-[10px] text-slate-400">
+                        mode: {biz.preferredDomainMode || 'platform'}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="font-mono text-slate-700">
+                        {biz.customDomain || DOMAIN_CONFIG.publicOrigin.replace(/^https?:\/\//, '')}
+                      </div>
+                      <div className="text-[10px] text-slate-500 capitalize">
+                        {(biz.customDomainStatus || 'not_connected').replace(/_/g, ' ')}
+                      </div>
                     </td>
                     <td className="px-5 py-3">
                       {biz.storefrontSettings?.published === false ? (
@@ -473,6 +491,123 @@ export function AdminSeoIntelligenceView({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'global' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                  Global Domain &amp; Routing Configuration
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Environment-driven hosts. Keeps current Vercel URL active until a custom domain is purchased and wired.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Public Origin</p>
+                <p className="font-mono font-bold text-[#0b1526] mt-1 break-all">{DOMAIN_CONFIG.publicOrigin}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Primary Domain</p>
+                <p className="font-mono font-bold text-[#0b1526] mt-1">
+                  {DOMAIN_CONFIG.primaryDomain || 'Not set (using Vercel)'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Dashboard Host</p>
+                <p className="font-mono font-bold text-[#0b1526] mt-1">
+                  {DOMAIN_CONFIG.dashboardHost || 'Not configured'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <p className="font-bold text-slate-400 uppercase text-[10px]">Subdomain Base</p>
+                <p className="font-mono font-bold text-[#0b1526] mt-1">
+                  {DOMAIN_CONFIG.storefrontSubdomainBase || 'Pending wildcard DNS'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {SUPPORTED_COUNTRIES.map((c) => {
+              const providers = getProvidersForCountry(c.code);
+              const count = businesses.filter((b) => (b.country || 'RW').toUpperCase() === c.code).length;
+              return (
+                <div key={c.code} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-extrabold text-[#0b1526]">
+                        {c.flag} {c.name} <span className="font-mono text-xs text-slate-400">/{c.urlPrefix}</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {c.defaultCurrency} · {c.timezone} · {c.supportedLanguages.join(', ').toUpperCase()}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                        c.availability === 'live'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {c.availability.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600 space-y-1">
+                    <p>
+                      <strong>Registered businesses:</strong> {count}
+                    </p>
+                    <p>
+                      <strong>Location hierarchy:</strong> {c.geoLevels.join(' → ')}
+                    </p>
+                  </div>
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Payment Providers ({providers.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {providers.map((p) => (
+                        <span
+                          key={p.id}
+                          className={`px-2 py-1 rounded-md text-[10px] font-semibold ${
+                            p.status === 'manual_recording_live'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : 'bg-slate-50 text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {p.label} ({p.status === 'manual_recording_live' ? 'Manual live' : 'Credentials required'})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+            <h3 className="font-display text-sm font-extrabold text-[#0b1526]">
+              Reserved Subdomains ({RESERVED_SUBDOMAINS.size})
+            </h3>
+            <p className="text-xs text-slate-500">
+              Protected platform prefixes blocked from business storefront slugs and wildcard routing.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(RESERVED_SUBDOMAINS).sort().map((sub) => (
+                <span
+                  key={sub}
+                  className="px-2 py-1 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px]"
+                >
+                  {sub}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       )}

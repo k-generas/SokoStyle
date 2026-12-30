@@ -19,11 +19,18 @@ import {
   type DiscoveryLocationDef,
   type DiscoveryServiceDef,
 } from '../data/seoKeywords';
-import { formatRwf } from '../data/templates';
+import {
+  SUPPORTED_COUNTRIES,
+  formatCurrencyAmount,
+  getCountryConfig,
+  getCountryFromPath,
+  type CountryCode,
+} from '../lib/countriesConfig';
+import { getPublicPlatformOrigin } from '../lib/domainConfig';
+import { useLanguage } from '../lib/i18n';
 import { getWeekdayKey } from '../lib/dateUtils';
 import { loadPublicBusinesses } from '../lib/platformService';
 import { applyHeadSeo } from '../lib/seoHead';
-import { DEFAULT_PLATFORM_ORIGIN } from '../lib/seoEngine';
 import type { PublicBusinessRecord, WeeklyHours } from '../types/sokostyle';
 import { PublicHeader } from './PublicHeader';
 import { PublicFooter } from './PublicFooter';
@@ -31,16 +38,14 @@ import { PublicFooter } from './PublicFooter';
 interface SearchDiscoveryViewProps {
   path: string;
   search?: string;
+  countryCode?: CountryCode;
   onNavigate: (path: string) => void;
   onSignIn: () => void;
   onGetStarted: () => void;
 }
 
 function getOrigin(): string {
-  if (typeof window !== 'undefined' && window.location.origin.startsWith('https://')) {
-    return window.location.origin;
-  }
-  return DEFAULT_PLATFORM_ORIGIN;
+  return getPublicPlatformOrigin();
 }
 
 /**
@@ -98,17 +103,22 @@ function formatPriceRangeText(biz: PublicBusinessRecord): string {
   if (prices.length === 0) return 'Prices on salon page';
   const min = Math.min(...prices);
   const max = Math.max(...prices);
-  if (min === max) return formatRwf(min);
-  return `${formatRwf(min)} – ${formatRwf(max)}`;
+  if (min === max) return formatCurrencyAmount(min, biz.currency);
+  return `${formatCurrencyAmount(min, biz.currency)} – ${formatCurrencyAmount(max, biz.currency)}`;
 }
 
 export function SearchDiscoveryView({
   path,
   search = '',
+  countryCode: countryProp,
   onNavigate,
   onSignIn,
   onGetStarted,
 }: SearchDiscoveryViewProps) {
+  const { countryCode: preferredCountry } = useLanguage();
+  const pathCountry = getCountryFromPath(path);
+  const activeCountry: CountryCode = countryProp ?? pathCountry ?? (preferredCountry as CountryCode) ?? 'RW';
+  const countryCfg = getCountryConfig(activeCountry);
   const [businesses, setBusinesses] = useState<PublicBusinessRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -119,10 +129,11 @@ export function SearchDiscoveryView({
   const modeFilter = params.get('mode'); // 'book' | 'walkin' | null
   const openFilter = params.get('open'); // 'now' | null
 
-  // Route parsing
+  // Route parsing (supports optional /rw, /ke, /ug, /za country prefix)
   const routeInfo = useMemo(() => {
     const clean = path.replace(/\/+$/, '') || '/explore';
-    const parts = clean.split('/').filter(Boolean);
+    const rawParts = clean.split('/').filter(Boolean);
+    const parts = pathCountry ? rawParts.slice(1) : rawParts;
     if (parts[0] === 'categories') {
       if (!parts[1]) return { view: 'categories_index' as const };
       const cat = DISCOVERY_CATEGORIES.find((c) => c.slug === parts[1]);
@@ -140,7 +151,7 @@ export function SearchDiscoveryView({
       return { view: 'location' as const, location: loc, category: cat };
     }
     return { view: 'explore' as const };
-  }, [path]);
+  }, [path, pathCountry]);
 
   useEffect(() => {
     let active = true;
@@ -161,7 +172,9 @@ export function SearchDiscoveryView({
   }, []);
 
   const filteredBusinesses = useMemo(() => {
-    let list = [...businesses];
+    let list = businesses.filter(
+      (b) => (b.countryCode || 'RW').toUpperCase() === activeCountry,
+    );
     if (routeInfo.view === 'category' && routeInfo.category) {
       list = list.filter((b) => b.category === routeInfo.category!.businessCategory);
     }
@@ -234,18 +247,19 @@ export function SearchDiscoveryView({
       { label: 'Home', href: '/' },
       { label: 'Explore', href: '/explore' },
     ];
-    let title = 'Explore Salons, Barbershops & Beauty Studios in Rwanda | SokoStyle';
-    let description =
-      'Find real hair salons, barbershops, nail studios, and spas in Kigali and across Rwanda. Compare real RWF prices, walk-in queues, and online booking.';
-    let h1 = 'Discover Salons & Barbershops in Rwanda';
+    let title = countryCfg.seoTitle;
+    let description = countryCfg.seoDescription;
+    let h1 = `Discover Salons & Barbershops in ${countryCfg.name}`;
     let intro =
-      'Browse registered beauty and grooming businesses on SokoStyle with real RWF service menus, genuine operating hours, walk-in queues, and online booking where enabled.';
+      countryCfg.availability === 'live'
+        ? `Browse registered beauty and grooming businesses on SokoStyle with real ${countryCfg.defaultCurrency} service menus, genuine operating hours, walk-in queues, and online booking where enabled.`
+        : `SokoStyle is expanding to ${countryCfg.name}. We never list fake salons or invented prices — local businesses can register early to prepare ${countryCfg.defaultCurrency} profiles ahead of launch.`;
     let faqs: Array<{ q: string; a: string }> = [
       { q: 'Do I need an account to book or join a queue?', a: 'No. Customers can browse listings, check prices, and submit booking or walk-in queue requests with their name and phone number.' },
-      { q: 'Are all prices and ratings genuine?', a: 'Yes. Prices come directly from each business owner’s published service menu in RWF. Reviews are linked to verified visits.' },
+      { q: 'Are all prices and ratings genuine?', a: `Yes. Prices come directly from each business owner’s published service menu in ${countryCfg.defaultCurrency}. Reviews are linked to verified visits.` },
     ];
     let canonicalPath = path.replace(/\/+$/, '') || '/explore';
-    let shouldIndex = true;
+    let shouldIndex = countryCfg.availability === 'live';
 
     if (routeInfo.view === 'categories_index') {
       crumbs.push({ label: 'Categories', href: '/categories' });
@@ -327,6 +341,11 @@ export function SearchDiscoveryView({
       canonicalPath = '/explore';
     }
 
+    // Auto-noindex empty non-Rwanda country pages to avoid doorway/thin-content penalties
+    if (activeCountry !== 'RW' && !loading && filteredBusinesses.length === 0) {
+      shouldIndex = false;
+    }
+
     return {
       origin,
       crumbs,
@@ -338,7 +357,7 @@ export function SearchDiscoveryView({
       canonicalUrl: `${origin}${canonicalPath}`,
       shouldIndex,
     };
-  }, [path, routeInfo, modeFilter, openFilter, loading, filteredBusinesses.length]);
+  }, [path, routeInfo, modeFilter, openFilter, loading, filteredBusinesses.length, activeCountry, countryCfg]);
 
   useEffect(() => {
     const graph: Array<Record<string, unknown>> = [
@@ -383,11 +402,20 @@ export function SearchDiscoveryView({
       });
     }
 
+    const hreflangs = [
+      ...SUPPORTED_COUNTRIES.map((c) => ({
+        lang: `en-${c.code}`,
+        href: `${pageMeta.origin}/${c.urlPrefix}`,
+      })),
+      { lang: 'x-default', href: `${pageMeta.origin}/explore` },
+    ];
+
     applyHeadSeo({
       title: pageMeta.title,
       description: pageMeta.description,
       canonicalUrl: pageMeta.canonicalUrl,
       robots: pageMeta.shouldIndex ? 'index, follow' : 'noindex, follow',
+      hreflangs,
       jsonLd: { '@context': 'https://schema.org', '@graph': graph },
     });
   }, [pageMeta, filteredBusinesses]);
@@ -663,7 +691,7 @@ export function SearchDiscoveryView({
                       <td className="px-5 py-3.5 text-slate-600">{biz.primaryDistrict}</td>
                       <td className="px-5 py-3.5 text-slate-600">{service.durationMinutes} min</td>
                       <td className="px-5 py-3.5 text-right font-extrabold text-[#0b1526] tabular-nums">
-                        {formatRwf(service.priceRwf)}
+                        {formatCurrencyAmount(service.priceRwf, biz.currency)}
                       </td>
                     </tr>
                   ))}
@@ -693,10 +721,14 @@ export function SearchDiscoveryView({
               <Store className="w-8 h-8 text-slate-400 mx-auto" />
               <div className="space-y-1">
                 <p className="font-display text-lg font-extrabold text-[#0b1526]">
-                  No matching salons published here yet
+                  {countryCfg.availability !== 'live'
+                    ? `${countryCfg.flag} SokoStyle ${countryCfg.name} is coming soon`
+                    : 'No matching salons published here yet'}
                 </p>
                 <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  We never display fake businesses or invented prices. Try exploring all registered salons or list your own business free.
+                  {countryCfg.availability !== 'live'
+                    ? `We never display fake businesses or invented ${countryCfg.defaultCurrency} prices. Businesses in ${countryCfg.name} can register now to prepare profiles ahead of commercial launch.`
+                    : 'We never display fake businesses or invented prices. Try exploring all registered salons or list your own business free.'}
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-3">

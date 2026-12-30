@@ -259,7 +259,12 @@ export interface BusinessRecord {
   logoUrl?: string;
   coverImageUrl?: string;
   brandColor?: string;
+  storefrontSlug?: string;
   customDomain?: string;
+  customDomainStatus?: DomainConnectionStatus;
+  customDomainToken?: string;
+  preferredDomainMode?: 'platform' | 'subdomain' | 'custom';
+  publicLanguages?: Array<'en' | 'rw' | 'fr' | 'sw'>;
   instagramUrl?: string;
   facebookUrl?: string;
   tiktokUrl?: string;
@@ -696,7 +701,12 @@ export interface PublicBusinessRecord {
   logoUrl?: string;
   coverImageUrl?: string;
   brandColor?: string;
+  countryCode?: string;
+  storefrontSlug?: string;
   customDomain?: string;
+  customDomainStatus?: DomainConnectionStatus;
+  preferredDomainMode?: 'platform' | 'subdomain' | 'custom';
+  publicLanguages?: Array<'en' | 'rw' | 'fr' | 'sw'>;
   instagramUrl?: string;
   facebookUrl?: string;
   tiktokUrl?: string;
@@ -1168,6 +1178,17 @@ export interface SeoChangeLogRecord {
   actorName: string;
   createdAt?: Timestamp | null;
 }
+
+export type DomainConnectionStatus =
+  | 'not_connected'
+  | 'pending_verification'
+  | 'verification_failed'
+  | 'dns_required'
+  | 'verifying'
+  | 'connected'
+  | 'ssl_pending'
+  | 'active'
+  | 'disconnected';
 
 export type SeoEventType =
   | 'landing_view'

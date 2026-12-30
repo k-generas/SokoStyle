@@ -263,6 +263,7 @@ export async function syncPublicBusiness(
       status: effectiveStatus,
       description: (business.description ?? '').slice(0, 600),
       primaryDistrict,
+      countryCode: (business.country || 'RW').trim().toUpperCase().slice(0, 2) || 'RW',
       currency: business.currency || 'RWF',
       acceptsWalkIns,
       acceptsAppointments,
@@ -273,7 +274,13 @@ export async function syncPublicBusiness(
       ...(safeLogo ? { logoUrl: safeLogo } : {}),
       ...(safeCover ? { coverImageUrl: safeCover } : {}),
       ...(business.brandColor ? { brandColor: business.brandColor.slice(0, 16) } : {}),
+      ...(business.storefrontSlug ? { storefrontSlug: business.storefrontSlug.slice(0, 64) } : {}),
       ...(normalizedDomain ? { customDomain: normalizedDomain } : {}),
+      ...(business.customDomainStatus ? { customDomainStatus: business.customDomainStatus } : {}),
+      ...(business.preferredDomainMode ? { preferredDomainMode: business.preferredDomainMode } : {}),
+      ...(business.publicLanguages && business.publicLanguages.length > 0
+        ? { publicLanguages: business.publicLanguages.slice(0, 6) }
+        : {}),
       ...(business.instagramUrl ? { instagramUrl: business.instagramUrl.slice(0, 200) } : {}),
       ...(business.facebookUrl ? { facebookUrl: business.facebookUrl.slice(0, 200) } : {}),
       ...(business.tiktokUrl ? { tiktokUrl: business.tiktokUrl.slice(0, 200) } : {}),
@@ -502,6 +509,84 @@ export async function loadPublicBusinessByCustomDomain(
   } catch {
     return null;
   }
+}
+
+export async function loadPublicBusinessBySubdomainOrSlug(
+  rawSlug: string,
+): Promise<PublicBusinessRecord | null> {
+  const clean = rawSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 64);
+  if (!clean) return null;
+  // 1) Try custom storefrontSlug first (e.g. "kigali-cuts" for kigali-cuts.sokostyle.com)
+  try {
+    const q = query(
+      collection(db, 'publicBusinesses'),
+      where('storefrontSlug', '==', clean),
+      where('status', '==', 'active'),
+      limit(1),
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) return snap.docs[0].data() as PublicBusinessRecord;
+  } catch {
+    // Fall through to document ID lookup
+  }
+  // 2) Fall back to canonical slug document ID
+  return loadPublicBusinessBySlug(clean);
+}
+
+export async function checkSlugAvailability(
+  slug: string,
+  excludeBusinessId: string,
+): Promise<{ available: boolean; reason?: string }> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean) return { available: false, reason: 'Please enter a valid slug.' };
+  try {
+    const q = query(
+      collection(db, 'publicBusinesses'),
+      where('storefrontSlug', '==', clean),
+      limit(2),
+    );
+    const snap = await getDocs(q);
+    const conflict = snap.docs.find((d) => (d.data() as PublicBusinessRecord).businessId !== excludeBusinessId);
+    if (conflict) {
+      return { available: false, reason: 'This storefront subdomain is already taken by another business.' };
+    }
+    const directDoc = await getDoc(doc(db, 'publicBusinesses', clean));
+    if (directDoc.exists() && (directDoc.data() as PublicBusinessRecord).businessId !== excludeBusinessId) {
+      return { available: false, reason: 'This slug conflicts with an existing business link.' };
+    }
+    return { available: true };
+  } catch {
+    return { available: false, reason: 'Could not verify availability right now. Please try again.' };
+  }
+}
+
+export async function checkCustomDomainAvailability(
+  hostname: string,
+  excludeBusinessId: string,
+): Promise<{ available: boolean; reason?: string }> {
+  const clean = hostname.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  if (!clean) return { available: false, reason: 'Please enter a valid domain name.' };
+  try {
+    const q = query(
+      collection(db, 'publicBusinesses'),
+      where('customDomain', '==', clean),
+      limit(2),
+    );
+    const snap = await getDocs(q);
+    const conflict = snap.docs.find((d) => (d.data() as PublicBusinessRecord).businessId !== excludeBusinessId);
+    if (conflict) {
+      return { available: false, reason: 'This domain is already claimed by another SokoStyle business.' };
+    }
+    return { available: true };
+  } catch {
+    return { available: false, reason: 'Unable to check domain ownership right now.' };
+  }
+}
+
+export function generateDomainVerificationToken(businessId: string): string {
+  const safeId = businessId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toLowerCase();
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `sokostyle-verify=${safeId}-${rand}`;
 }
 
 export async function loadQueueTickets(businessId: string): Promise<QueueTicketRecord[]> {

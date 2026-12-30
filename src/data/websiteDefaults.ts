@@ -193,14 +193,23 @@ export const DEFAULT_SECTION_META: Record<
 export const DEFAULT_STORE_NAVIGATION: WebsiteNavItemConfig[] = [
   { page: 'home', label: 'Home', visible: true },
   { page: 'services', label: 'Services', visible: true },
-  { page: 'products', label: 'Products', visible: true },
-  { page: 'gallery', label: 'Our work', visible: true },
-  { page: 'about', label: 'About', visible: false },
-  { page: 'team', label: 'Team', visible: false },
+  { page: 'gallery', label: 'Gallery', visible: true },
+  { page: 'about', label: 'About', visible: true },
+  { page: 'team', label: 'Team', visible: true },
+  { page: 'reviews', label: 'Reviews', visible: true },
+  { page: 'products', label: 'Shop', visible: true },
   { page: 'offers', label: 'Offers', visible: false },
-  { page: 'reviews', label: 'Reviews', visible: false },
-  { page: 'contact', label: 'Contact us', visible: true },
+  { page: 'contact', label: 'Contact', visible: true },
 ];
+
+export const DEFAULT_CATEGORY_HIGHLIGHTS: Record<BusinessCategory, string[]> = {
+  barbershop: ['Haircut & fade portfolio', 'Barber profiles & specialties', 'Walk-in queue & booking', 'Beard & grooming care'],
+  hair_salon: ['Hairstyles & braiding gallery', 'Treatment & styling menu', 'Stylist profiles', 'Online booking & hair shop'],
+  nail_studio: ['Nail art & design gallery', 'Manicure & pedicure menu', 'Nail technician profiles', 'Packages & appointment booking'],
+  beauty_salon: ['Makeup & skincare portfolio', 'Lash & brow services', 'Beauty specialist profiles', 'Transparent pricing & booking'],
+  spa: ['Treatment & wellness menu', 'Therapist profiles', 'Packages & relaxation care', 'Consultations & appointments'],
+  other: ['Featured portfolio work', 'Clear service pricing', 'Team profiles', 'Direct booking & WhatsApp contact'],
+};
 
 export const DEFAULT_SECTIONS_ORDER: WebsiteSectionConfig[] = [
   { id: 'hero', enabled: true },

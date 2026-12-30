@@ -1,7 +1,8 @@
 import { ChevronDown, Globe } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { SokoLogo } from './SokoLogo';
-import { useLanguage, type AppLang } from '../lib/i18n';
+import { useLanguage, type AppCountryCode, type AppLang } from '../lib/i18n';
+import { SUPPORTED_COUNTRIES, getCountryConfig } from '../lib/countriesConfig';
 
 interface PublicFooterProps {
   onNavigate: (path: string) => void;
@@ -13,6 +14,7 @@ const LANG_OPTIONS: Array<{ code: AppLang; label: string; short: string }> = [
   { code: 'en', label: 'English', short: 'EN' },
   { code: 'rw', label: 'Kinyarwanda', short: 'RW' },
   { code: 'fr', label: 'Français', short: 'FR' },
+  { code: 'sw', label: 'Kiswahili', short: 'SW' },
 ];
 
 export function PublicFooter({
@@ -20,14 +22,19 @@ export function PublicFooter({
   onSignIn,
   onGetStarted,
 }: PublicFooterProps) {
-  const { lang, setLang } = useLanguage();
+  const { lang, setLang, countryCode, setCountryCode } = useLanguage();
   const [langOpen, setLangOpen] = useState(false);
+  const [countryOpen, setCountryOpen] = useState(false);
   const langRef = useRef<HTMLDivElement | null>(null);
+  const countryRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (langRef.current && !langRef.current.contains(e.target as Node)) {
         setLangOpen(false);
+      }
+      if (countryRef.current && !countryRef.current.contains(e.target as Node)) {
+        setCountryOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -36,6 +43,7 @@ export function PublicFooter({
 
   const currentLang =
     LANG_OPTIONS.find((item) => item.code === lang) ?? LANG_OPTIONS[0];
+  const currentCountry = getCountryConfig(countryCode);
 
   const handleLink = (path: string) => {
     onNavigate(path);
@@ -200,11 +208,16 @@ export function PublicFooter({
           {/* Location */}
           <div className="space-y-4">
             <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-white">
-              Location
+              Region &amp; Currency
             </h3>
             <div className="space-y-2.5 text-[15px] leading-relaxed text-slate-400">
-              <p>Kigali, Rwanda</p>
-              <p>Currency: RWF · Africa/Kigali</p>
+              <p>
+                {currentCountry.flag} {currentCountry.name}
+                {currentCountry.availability !== 'live' ? ' (Coming soon)' : ''}
+              </p>
+              <p>
+                Currency: {currentCountry.defaultCurrency} · {currentCountry.timezone}
+              </p>
               <div className="pt-1 flex flex-col items-start gap-2.5">
                 <button
                   type="button"
@@ -231,11 +244,68 @@ export function PublicFooter({
             © {new Date().getFullYear()} SokoStyle. All rights reserved.
           </p>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative" ref={countryRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setCountryOpen((prev) => !prev);
+                  setLangOpen(false);
+                }}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-sm font-semibold text-slate-200 transition-colors cursor-pointer"
+                aria-haspopup="listbox"
+                aria-expanded={countryOpen}
+              >
+                <span>{currentCountry.flag}</span>
+                <span>{currentCountry.code}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {countryOpen && (
+                <div
+                  role="listbox"
+                  className="absolute right-0 bottom-full mb-2 w-56 rounded-xl border border-slate-700 bg-[#0f1c30] py-1.5 shadow-xl z-20"
+                >
+                  {SUPPORTED_COUNTRIES.map((c) => {
+                    const active = c.code === currentCountry.code;
+                    return (
+                      <button
+                        key={c.code}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          setCountryCode(c.code as AppCountryCode);
+                          setCountryOpen(false);
+                          handleLink(c.code === 'RW' ? '/explore' : `/${c.urlPrefix}`);
+                        }}
+                        className={`w-full px-3.5 py-2 text-left text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-emerald-500/15 text-[#19c35b]'
+                            : 'text-slate-200 hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span>{c.flag}</span>
+                          <span>{c.name}</span>
+                        </span>
+                        <span className="text-[11px] font-mono opacity-80">
+                          {c.availability === 'live' ? c.defaultCurrency : 'Soon'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="relative" ref={langRef}>
               <button
                 type="button"
-                onClick={() => setLangOpen((prev) => !prev)}
+                onClick={() => {
+                  setLangOpen((prev) => !prev);
+                  setCountryOpen(false);
+                }}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-slate-700 bg-slate-900/60 hover:border-slate-500 text-sm font-semibold text-slate-200 transition-colors cursor-pointer"
                 aria-haspopup="listbox"
                 aria-expanded={langOpen}

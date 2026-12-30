@@ -419,6 +419,11 @@ export async function updateBusinessIdentity(
     coverImageUrl: string;
     brandColor: string;
     customDomain: string;
+    storefrontSlug: string;
+    customDomainStatus: NonNullable<BusinessRecord['customDomainStatus']>;
+    customDomainToken: string;
+    preferredDomainMode: NonNullable<BusinessRecord['preferredDomainMode']>;
+    publicLanguages: string[];
     instagramUrl: string;
     facebookUrl: string;
     tiktokUrl: string;

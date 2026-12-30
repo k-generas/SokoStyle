@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import dns from 'node:dns/promises';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -248,6 +249,83 @@ async function createApp() {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(xml);
+  });
+
+  // Real DNS domain ownership verification — NEVER fakes a connected state
+  app.get('/api/domains/verify', async (req: Request, res: Response) => {
+    const rawDomain = typeof req.query.domain === 'string' ? req.query.domain : '';
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const domain = rawDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/.*$/, '')
+      .replace(/:\d+$/, '');
+
+    if (!domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(domain)) {
+      res.status(400).json({ ok: false, status: 'verification_failed', error: 'Invalid domain name format.' });
+      return;
+    }
+
+    let txtMatched = false;
+    let routingFound = false;
+    const foundTxt: string[] = [];
+    const foundA: string[] = [];
+    const foundCname: string[] = [];
+
+    try {
+      const txtRecords = await dns.resolveTxt(`_sokostyle-verify.${domain}`);
+      for (const chunk of txtRecords) {
+        const joined = chunk.join('');
+        foundTxt.push(joined);
+        if (token && joined.includes(token)) txtMatched = true;
+      }
+    } catch {
+      // TXT record not found yet
+    }
+
+    try {
+      const addrs = await dns.resolve4(domain);
+      foundA.push(...addrs);
+      if (addrs.includes('76.76.21.21')) routingFound = true;
+    } catch {
+      // A record not found
+    }
+
+    try {
+      const cnames = await dns.resolveCname(`www.${domain}`);
+      foundCname.push(...cnames);
+      if (cnames.some((c) => c.toLowerCase().includes('vercel') || c.toLowerCase().includes('sokostyle'))) {
+        routingFound = true;
+      }
+    } catch {
+      // CNAME not found
+    }
+
+    const status = txtMatched && routingFound
+      ? 'ssl_pending'
+      : txtMatched
+        ? 'dns_required'
+        : foundTxt.length > 0 || routingFound
+          ? 'verification_failed'
+          : 'dns_required';
+
+    res.json({
+      ok: true,
+      domain,
+      verified: txtMatched,
+      routingConfigured: routingFound,
+      status,
+      checkedAt: new Date().toISOString(),
+      found: { txt: foundTxt.slice(0, 5), a: foundA.slice(0, 5), cname: foundCname.slice(0, 5) },
+      note:
+        status === 'ssl_pending'
+          ? 'Ownership TXT and DNS routing verified. Add this domain inside Vercel Domains to complete HTTPS/SSL provisioning.'
+          : !txtMatched
+            ? 'Verification TXT record not detected on _sokostyle-verify.' + domain
+            : 'Ownership verified. Complete A/CNAME DNS records pointing to Vercel hosting.',
+    });
   });
 
   app.get('/api/seo/health', (_req: Request, res: Response) => {

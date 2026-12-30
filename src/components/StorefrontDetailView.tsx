@@ -49,6 +49,7 @@ import {
 } from '../lib/platformService';
 import { MobileBottomNav, type MobileNavItem } from './MobileBottomNav';
 import {
+  DEFAULT_CATEGORY_HIGHLIGHTS,
   formatServicePrice,
   getButtonRadiusClass,
   getCardStyleClass,
@@ -76,7 +77,7 @@ import type {
   WeeklyHours,
 } from '../types/sokostyle';
 
-export type StoreTab = 'home' | 'services' | 'products' | 'gallery' | 'team' | 'offers' | 'reviews' | 'contact';
+export type StoreTab = 'home' | 'services' | 'products' | 'gallery' | 'about' | 'team' | 'offers' | 'reviews' | 'contact';
 
 interface StorefrontDetailViewProps {
   user: User | null;
@@ -223,7 +224,7 @@ export function StorefrontDetailView({
     );
     if (!match) return;
     const target = match.toPath.replace(/^\/+/, '').replace(/\/+$/, '') || 'home';
-    const validTabs: StoreTab[] = ['home', 'services', 'products', 'gallery', 'team', 'offers', 'reviews', 'contact'];
+    const validTabs: StoreTab[] = ['home', 'services', 'products', 'gallery', 'about', 'team', 'offers', 'reviews', 'contact'];
     if (validTabs.includes(target as StoreTab) && target !== storeTab) {
       setStoreTab(target as StoreTab);
       onSubpageChange?.(target as StoreTab);
@@ -253,6 +254,7 @@ export function StorefrontDetailView({
       services: 'Services & Pricing',
       products: 'Shop Products',
       gallery: 'Gallery',
+      about: 'About Us',
       team: 'Our Team',
       offers: 'Offers',
       reviews: 'Reviews',
@@ -687,15 +689,15 @@ export function StorefrontDetailView({
       services: true,
       products: showProducts,
       gallery: showGallery,
+      about: true,
       team: showStaff,
       offers: showOffers && offers.length > 0,
-      reviews: showReviews && storeReviews.length > 0,
+      reviews: showReviews,
       contact: true,
     };
     const seen = new Set<StoreTab>();
     const out: Array<{ id: StoreTab; label: string }> = [];
     for (const item of websiteConfig.navigation) {
-      if (item.page === 'about') continue;
       const pageId = item.page as StoreTab;
       if (!(pageId in allowed) || seen.has(pageId)) continue;
       const mandatory = MANDATORY_STORE_PAGES.includes(item.page);
@@ -706,9 +708,9 @@ export function StorefrontDetailView({
     }
     if (!seen.has('home')) out.unshift({ id: 'home', label: 'Home' });
     if (!seen.has('services')) out.push({ id: 'services', label: 'Services' });
-    if (!seen.has('contact')) out.push({ id: 'contact', label: 'Contact us' });
+    if (!seen.has('contact')) out.push({ id: 'contact', label: 'Contact' });
     return out;
-  }, [websiteConfig.navigation, showProducts, showGallery, showStaff, showOffers, offers.length, showReviews, storeReviews.length]);
+  }, [websiteConfig.navigation, showProducts, showGallery, showStaff, showOffers, offers.length, showReviews]);
 
   const renderServiceCard = (svc: PublicBusinessServiceSummary) => {
     const picked = selectedServiceIds.includes(svc.id);
@@ -1528,6 +1530,162 @@ export function StorefrontDetailView({
 
               return null;
             })}
+        </div>
+      )}
+
+      {/* PAGE: ABOUT */}
+      {storeTab === 'about' && (
+        <div>
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-4">
+              <p className="text-xs text-slate-500 font-medium">
+                <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
+                  Home
+                </button>{' '}
+                / <span className="font-semibold" style={{ color: primaryColor }}>About</span>
+              </p>
+              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+                {websiteConfig.pageHeaders?.about?.title?.trim() || (
+                  <>About <span style={{ color: accent }}>{siteTitle}</span></>
+                )}
+              </h1>
+              <p className="text-base text-slate-600 max-w-2xl leading-relaxed">
+                {websiteConfig.pageHeaders?.about?.subtitle?.trim() ||
+                  business.description ||
+                  `Welcome to ${siteTitle}, a dedicated ${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}.`}
+              </p>
+            </div>
+          </section>
+
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-6">
+              {effectiveCover && !coverFailed && (
+                <div className="overflow-hidden rounded-2xl border border-slate-200 aspect-[16/9] bg-slate-100">
+                  <img
+                    src={effectiveCover}
+                    alt={`${siteTitle} studio`}
+                    referrerPolicy="no-referrer"
+                    onError={() => setCoverFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-3">
+                <h2 className={`${fontCls} text-2xl font-extrabold`} style={{ color: primaryColor }}>
+                  Our Story &amp; Approach
+                </h2>
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed whitespace-pre-line">
+                  {business.description ||
+                    `We focus on clean standards, welcoming hospitality, and clear pricing so every client leaves feeling confident. Explore our live menu, real team profiles, and verified customer reviews before booking.`}
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                  What We Specialize In
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(business.serviceCategories && business.serviceCategories.length > 0
+                    ? business.serviceCategories
+                    : DEFAULT_CATEGORY_HIGHLIGHTS[business.category] || DEFAULT_CATEGORY_HIGHLIGHTS.other
+                  ).map((item) => (
+                    <div
+                      key={item}
+                      className="p-4 rounded-xl border border-slate-200 bg-white flex items-center gap-3 text-sm font-semibold"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {business.bookingPolicy && (
+                <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <h3 className="text-sm font-extrabold" style={{ color: primaryColor }}>
+                    Booking &amp; Salon Policies
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                    {business.bookingPolicy}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <aside className="lg:col-span-5 space-y-5">
+              <div className="p-6 rounded-2xl border border-slate-200 bg-white space-y-4">
+                <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
+                  Visit {siteTitle}
+                </h3>
+                <div className="space-y-2.5 text-xs sm:text-sm text-slate-600">
+                  <p className="flex items-start gap-2">
+                    <MapPin className="w-4 h-4 mt-0.5 shrink-0" style={{ color: accent }} />
+                    <span>
+                      {[selectedBranch?.name, selectedBranch?.address, selectedBranch?.district || business.primaryDistrict]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                    <span>{openStatusLabel}</span>
+                  </p>
+                  {contactPhone && (
+                    <p className="flex items-center gap-2 font-mono">
+                      <Phone className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                      <a href={`tel:${contactPhone}`} className="hover:underline">{contactPhone}</a>
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
+                    className={`px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer hover:opacity-90 ${btnRadius}`}
+                    style={{ backgroundColor: accent }}
+                  >
+                    {branchAppointments ? 'Book Now' : 'Join Queue'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('services')}
+                    className={`px-4 py-2.5 text-xs font-bold border border-slate-300 bg-white text-slate-800 cursor-pointer hover:bg-slate-50 ${btnRadius}`}
+                  >
+                    View Services
+                  </button>
+                </div>
+
+                {waHref && (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold border border-emerald-200 bg-emerald-50 text-[#006e51] hover:bg-emerald-100 ${btnRadius}`}
+                  >
+                    <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+                  </a>
+                )}
+              </div>
+
+              {business.branches.length > 1 && (
+                <div className="p-6 rounded-2xl border border-slate-200 bg-white space-y-3">
+                  <h3 className="text-sm font-extrabold" style={{ color: primaryColor }}>
+                    Our Locations ({business.branches.length})
+                  </h3>
+                  <div className="space-y-2.5">
+                    {business.branches.map((br) => (
+                      <div key={br.id} className="text-xs border-b last:border-b-0 border-slate-100 pb-2 last:pb-0">
+                        <p className="font-bold text-slate-900">{br.name}</p>
+                        <p className="text-slate-500">{[br.address, br.district].filter(Boolean).join(', ')}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </aside>
+          </section>
         </div>
       )}
 

@@ -29,6 +29,7 @@ import {
   updateSupportTicketStatus,
 } from '../lib/platformService';
 import { loadPlatformAuditLogs } from '../lib/identityService';
+import { loadBusinessBundle, type BusinessBundle } from '../lib/firestoreService';
 import { loadAllReviewsForAdmin, moderatePublicReview } from '../lib/operationsService';
 import type {
   BusinessRecord,
@@ -39,6 +40,7 @@ import type {
 } from '../types/sokostyle';
 import { SokoLogo } from './SokoLogo';
 import { AdminSeoIntelligenceView } from './AdminSeoIntelligenceView';
+import { WebsiteEditorView } from './WebsiteEditorView';
 
 interface AdminConsoleViewProps {
   adminUser: User;
@@ -67,6 +69,9 @@ export function AdminConsoleView({
   const [reviews, setReviews] = useState<PublicReviewRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<PlatformAuditLogRecord[]>([]);
   const [inspectedBiz, setInspectedBiz] = useState<BusinessRecord | null>(null);
+  const [editingBiz, setEditingBiz] = useState<BusinessRecord | null>(null);
+  const [editingBundle, setEditingBundle] = useState<BusinessBundle | null>(null);
+  const [loadingEditor, setLoadingEditor] = useState(false);
   const [calcStarter, setCalcStarter] = useState(20);
   const [calcGrowth, setCalcGrowth] = useState(10);
   const [calcMulti, setCalcMulti] = useState(2);
@@ -151,6 +156,20 @@ export function AdminConsoleView({
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to change business status.');
+    }
+  };
+
+  const handleOpenWebsiteEditor = async (biz: BusinessRecord) => {
+    setLoadingEditor(true);
+    setError(null);
+    try {
+      const loaded = await loadBusinessBundle(biz.id);
+      setEditingBiz(biz);
+      setEditingBundle(loaded);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load business website builder.');
+    } finally {
+      setLoadingEditor(false);
     }
   };
 
@@ -627,6 +646,15 @@ export function AdminConsoleView({
                           <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
                             <button
                               type="button"
+                              disabled={loadingEditor}
+                              onClick={() => void handleOpenWebsiteEditor(b)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#006e51] border border-[#a7f3d0] bg-[#ecfdf5] rounded-lg hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                              Customize Website
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setInspectedBiz(b)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
                             >
@@ -707,6 +735,57 @@ export function AdminConsoleView({
                   <p className="text-xs text-slate-600">
                     Locked policy keys: {inspectedBiz.config.lockedKeys.length > 0 ? inspectedBiz.config.lockedKeys.join(', ') : 'None'}
                   </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      disabled={loadingEditor}
+                      onClick={() => void handleOpenWebsiteEditor(inspectedBiz)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#006e51] hover:bg-[#005a42] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      {loadingEditor ? 'Loading Website Builder...' : 'Customize Website & Storefront'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {editingBiz && editingBundle && (
+                <div className="bg-slate-50 border-2 border-[#006e51] rounded-2xl p-4 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#006e51]">
+                      Super Admin Mode · Full Website Builder Access
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBiz(null);
+                        setEditingBundle(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Close editor
+                    </button>
+                  </div>
+                  <WebsiteEditorView
+                    key={editingBiz.id}
+                    user={adminUser}
+                    business={editingBiz}
+                    branches={editingBundle.branches}
+                    services={editingBundle.services}
+                    members={editingBundle.members}
+                    isAdminOverride
+                    onRefresh={async () => {
+                      await loadAll();
+                      const [refreshedList, refreshedBundle] = await Promise.all([
+                        loadAllBusinessesForAdmin(),
+                        loadBusinessBundle(editingBiz.id),
+                      ]);
+                      const updated = refreshedList.find((x) => x.id === editingBiz.id);
+                      if (updated) setEditingBiz(updated);
+                      setEditingBundle(refreshedBundle);
+                    }}
+                  />
                 </div>
               )}
             </div>

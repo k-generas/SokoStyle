@@ -1,8 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
-export type AppLang = 'en' | 'rw' | 'fr';
+export type AppLang = 'en' | 'rw' | 'fr' | 'sw';
+export type AppCountryCode = 'RW' | 'KE' | 'UG' | 'ZA';
 
 const STORAGE_KEY = 'sokostyle_lang';
+const COUNTRY_STORAGE_KEY = 'sokostyle_country';
 
 const MESSAGES = {
   en: {
@@ -71,6 +73,28 @@ const MESSAGES = {
     offersHeading: 'Promotions et offres vérifiées',
     offersEmpty: 'Aucune promotion active pour le moment. Les propriétaires peuvent publier des offres depuis leur tableau de bord.',
   },
+  sw: {
+    discover: 'Gundua',
+    offers: 'Ofa',
+    solutions: 'Suluhisho',
+    pricing: 'Bei',
+    resources: 'Msaada',
+    signIn: 'Ingia',
+    getStarted: 'Anza Sasa',
+    trackTab: 'Fuatilia msimbo',
+    activityTab: 'Shughuli zangu',
+    favoritesTab: 'Vipendwa',
+    supportTab: 'Msaada',
+    joinQueue: 'Jiunge na foleni',
+    bookSlot: 'Weka miadi',
+    getQueueTicket: 'Pata tiketi ya foleni',
+    requestAppointment: 'Omba miadi',
+    searchPlaceholder: 'Tafuta saluni, kinyozi, au huduma...',
+    allDistricts: 'Wilaya zote',
+    allCategories: 'Aina zote',
+    offersHeading: 'Ofa na Punguzo Zilizothibitishwa',
+    offersEmpty: 'Hakuna ofa zinazoendelea kwa sasa. Wamiliki wa saluni wanaweza kuchapisha ofa kutoka kwenye dashibodi yao.',
+  },
 } as const;
 
 type MessageKey = keyof typeof MESSAGES.en;
@@ -78,24 +102,36 @@ type MessageKey = keyof typeof MESSAGES.en;
 interface LanguageContextValue {
   lang: AppLang;
   setLang: (next: AppLang) => void;
+  countryCode: AppCountryCode;
+  setCountryCode: (next: AppCountryCode) => void;
   t: (key: MessageKey) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
   lang: 'en',
   setLang: () => {},
+  countryCode: 'RW',
+  setCountryCode: () => {},
   t: (key) => MESSAGES.en[key],
 });
 
 function readInitialLang(): AppLang {
   if (typeof window === 'undefined') return 'en';
   const saved = window.localStorage.getItem(STORAGE_KEY);
-  if (saved === 'en' || saved === 'rw' || saved === 'fr') return saved;
+  if (saved === 'en' || saved === 'rw' || saved === 'fr' || saved === 'sw') return saved;
   return 'en';
+}
+
+function readInitialCountry(): AppCountryCode {
+  if (typeof window === 'undefined') return 'RW';
+  const saved = window.localStorage.getItem(COUNTRY_STORAGE_KEY);
+  if (saved === 'RW' || saved === 'KE' || saved === 'UG' || saved === 'ZA') return saved;
+  return 'RW';
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<AppLang>(readInitialLang);
+  const [countryCode, setCountryState] = useState<AppCountryCode>(readInitialCountry);
 
   const setLang = (next: AppLang) => {
     setLangState(next);
@@ -104,10 +140,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const setCountryCode = (next: AppCountryCode) => {
+    setCountryState(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(COUNTRY_STORAGE_KEY, next);
+    }
+  };
+
   const t = (key: MessageKey) => MESSAGES[lang][key] ?? MESSAGES.en[key];
 
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={{ lang, setLang, countryCode, setCountryCode, t }}>
       {children}
     </LanguageContext.Provider>
   );

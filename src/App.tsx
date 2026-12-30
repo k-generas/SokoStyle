@@ -63,8 +63,15 @@ import {
   createSupportTicket,
   isVerifiedPlatformAdmin,
   loadPublicBusinessByCustomDomain,
+  loadPublicBusinessBySubdomainOrSlug,
   syncPublicBusiness,
 } from './lib/platformService';
+import {
+  extractBusinessSubdomain,
+  isDashboardHost,
+  isPlatformHost,
+} from './lib/domainConfig';
+import { getCountryFromPath } from './lib/countriesConfig';
 import { resolveEffectiveConfig, validateConfiguration } from './lib/configEngine';
 import { getKigaliTodayKey, toKigaliDateKey } from './lib/dateUtils';
 import { ROLE_META } from './data/templates';
@@ -351,6 +358,7 @@ const VALID_STORE_SUBPAGES = new Set<StoreTab>([
   'services',
   'products',
   'gallery',
+  'about',
   'team',
   'offers',
   'reviews',
@@ -360,19 +368,6 @@ const VALID_STORE_SUBPAGES = new Set<StoreTab>([
 function parseStoreSubpage(raw?: string | null): StoreTab {
   const clean = (raw ?? '').toLowerCase() as StoreTab;
   return VALID_STORE_SUBPAGES.has(clean) ? clean : 'home';
-}
-
-function isPlatformHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return (
-    h === 'localhost' ||
-    h === '127.0.0.1' ||
-    h === 'sokostyle.vercel.app' ||
-    h.endsWith('.run.app') ||
-    h.endsWith('.vercel.app') ||
-    h.endsWith('.web.app') ||
-    h.endsWith('.firebaseapp.com')
-  );
 }
 
 function parseRoute(pathname: string): {
@@ -458,9 +453,26 @@ function SokoStyleWorkspace() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (isPlatformHost(window.location.hostname)) return;
+    const host = window.location.hostname;
     let active = true;
-    void loadPublicBusinessByCustomDomain(window.location.hostname).then((biz) => {
+
+    const subdomain = extractBusinessSubdomain(host);
+    if (subdomain) {
+      void loadPublicBusinessBySubdomainOrSlug(subdomain).then((biz) => {
+        if (!active || !biz) return;
+        setCustomDomainSlug(biz.slug);
+        setRouteSlug(biz.slug);
+        setRouteSubpage(parseStoreSubpage(window.location.pathname.replace(/^\//, '').split('/')[0]));
+        setGuestCustomerView(true);
+        setAppMode('customer');
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (isPlatformHost(host)) return;
+    void loadPublicBusinessByCustomDomain(host).then((biz) => {
       if (!active || !biz) return;
       setCustomDomainSlug(biz.slug);
       setRouteSlug(biz.slug);
@@ -996,8 +1008,12 @@ function SokoStyleWorkspace() {
     );
   }
 
-  // Dedicated Login / Register Page (/login)
-  if (!user && publicPath === '/login') {
+  // Dedicated Login / Register Page (/login, or root of configured dashboard host app.sokostyle.com)
+  if (
+    !user &&
+    (publicPath === '/login' ||
+      (typeof window !== 'undefined' && isDashboardHost(window.location.hostname) && publicPath === '/'))
+  ) {
     return (
       <LoginPageView
         initialMode={loginMode}
@@ -1010,10 +1026,12 @@ function SokoStyleWorkspace() {
     );
   }
 
-  // Customer Acquisition SEO Hub (/explore, /categories/*, /services/*, /locations/*)
+  // Customer Acquisition SEO Hub & Country-Prefix Marketplaces (/rw, /ke, /ug, /za, /explore, /categories/*, /services/*, /locations/*)
+  const routeCountryPrefix = getCountryFromPath(publicPath);
   if (
     !user &&
-    (publicPath === '/explore' ||
+    (routeCountryPrefix !== null ||
+      publicPath === '/explore' ||
       publicPath === '/categories' ||
       publicPath.startsWith('/categories/') ||
       publicPath === '/services' ||
@@ -1026,6 +1044,7 @@ function SokoStyleWorkspace() {
         <SearchDiscoveryView
           path={publicPath}
           search={publicSearch}
+          countryCode={routeCountryPrefix ?? undefined}
           onNavigate={(p) => navigatePublic(p)}
           onSignIn={() => navigatePublic('/login', 'signin')}
           onGetStarted={() => navigatePublic('/login?mode=signup', 'signup')}
@@ -1381,7 +1400,7 @@ function SokoStyleWorkspace() {
         onClick: () => navigate('/account', 'account'),
       },
     ];
-    const isStandaloneStore = Boolean(routeSlug);
+    const isStandaloneStore = Boolean(routeSlug || customDomainSlug);
     return (
       <div className={`min-h-screen bg-[#f6f7f8] ${isStandaloneStore ? '' : 'pb-32 md:pb-8'}`}>
         {!isStandaloneStore && (

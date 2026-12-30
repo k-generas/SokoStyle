@@ -13,6 +13,7 @@ import {
   Palette,
   Plus,
   Save,
+  ShieldCheck,
   Smartphone,
   Tablet,
   Trash2,
@@ -32,11 +33,13 @@ import {
 import { updateBusinessIdentity } from '../lib/firestoreService';
 import { syncPublicBusiness, toBusinessSlug } from '../lib/platformService';
 import { ImagePickerField } from './ImagePickerField';
+import { DomainSharingPanel } from './DomainSharingPanel';
 import type {
   BranchRecord,
   BusinessRecord,
   MemberRecord,
   ServiceRecord,
+  StorefrontSettings,
   StorePageKey,
   WebsiteConfig,
   WebsiteSectionId,
@@ -50,9 +53,10 @@ interface WebsiteEditorViewProps {
   services: ServiceRecord[];
   members: MemberRecord[];
   onRefresh: () => Promise<void>;
+  isAdminOverride?: boolean;
 }
 
-type EditorTab = 'brand' | 'templates' | 'homepage' | 'navigation' | 'pages';
+type EditorTab = 'brand' | 'templates' | 'homepage' | 'navigation' | 'pages' | 'story' | 'visibility';
 type PreviewDevice = 'desktop' | 'tablet' | 'mobile';
 
 const ALL_SECTION_IDS: WebsiteSectionId[] = [
@@ -90,6 +94,7 @@ export function WebsiteEditorView({
   services,
   members,
   onRefresh,
+  isAdminOverride = false,
 }: WebsiteEditorViewProps) {
   const [editorTab, setEditorTab] = useState<EditorTab>('brand');
   const [device, setDevice] = useState<PreviewDevice>('desktop');
@@ -104,13 +109,33 @@ export function WebsiteEditorView({
   );
   const [logoUrl, setLogoUrl] = useState(business.logoUrl ?? '');
   const [coverImageUrl, setCoverImageUrl] = useState(business.coverImageUrl ?? '');
+  const [description, setDescription] = useState(business.description ?? '');
+  const [announcement, setAnnouncement] = useState(business.announcement ?? '');
+  const [bookingPolicy, setBookingPolicy] = useState(business.bookingPolicy ?? '');
+  const [phone, setPhone] = useState(business.phone ?? '');
+  const [whatsappPhone, setWhatsappPhone] = useState(business.whatsappPhone ?? '');
+  const [email, setEmail] = useState(business.email ?? '');
+  const [instagramUrl, setInstagramUrl] = useState(business.instagramUrl ?? '');
+  const [facebookUrl, setFacebookUrl] = useState(business.facebookUrl ?? '');
+  const [tiktokUrl, setTiktokUrl] = useState(business.tiktokUrl ?? '');
+  const [sfSettings, setSfSettings] = useState<StorefrontSettings>({
+    published: business.storefrontSettings?.published ?? true,
+    marketplaceVisible: business.storefrontSettings?.marketplaceVisible ?? true,
+    showPricesPublicly: business.storefrontSettings?.showPricesPublicly ?? true,
+    showStaffPublicly: business.storefrontSettings?.showStaffPublicly ?? true,
+    showGalleryPublicly: business.storefrontSettings?.showGalleryPublicly ?? true,
+    showProductsPublicly: business.storefrontSettings?.showProductsPublicly ?? true,
+    showReviewsPublicly: business.storefrontSettings?.showReviewsPublicly ?? true,
+    showOffersPublicly: business.storefrontSettings?.showOffersPublicly ?? true,
+    requireStaffSelection: business.storefrontSettings?.requireStaffSelection ?? false,
+  });
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [addSectionId, setAddSectionId] = useState<WebsiteSectionId>('intro');
 
   const publicSlug = toBusinessSlug(business.name, business.id);
-  const isPublished = business.storefrontSettings?.published !== false;
+  const isPublished = sfSettings.published !== false;
 
   const handleApplyTemplate = (tplId: WebsiteTemplateId) => {
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId);
@@ -129,6 +154,21 @@ export function WebsiteEditorView({
     setNotice(`Applied "${tpl.name}" template to draft. Operational records were not changed.`);
   };
 
+  const buildContentPatch = () => ({
+    logoUrl: logoUrl.trim(),
+    coverImageUrl: coverImageUrl.trim(),
+    brandColor: draft.accentColor,
+    description: description.trim(),
+    announcement: announcement.trim(),
+    bookingPolicy: bookingPolicy.trim(),
+    phone: phone.trim() || business.phone,
+    whatsappPhone: whatsappPhone.trim(),
+    email: email.trim(),
+    instagramUrl: instagramUrl.trim(),
+    facebookUrl: facebookUrl.trim(),
+    tiktokUrl: tiktokUrl.trim(),
+  });
+
   const handleSaveDraft = async () => {
     setSaving(true);
     setError(null);
@@ -138,12 +178,11 @@ export function WebsiteEditorView({
         user,
         business,
         {
+          ...buildContentPatch(),
           websiteDraft: draft,
-          logoUrl: logoUrl.trim(),
-          coverImageUrl: coverImageUrl.trim(),
-          brandColor: draft.accentColor,
+          storefrontSettings: sfSettings,
         },
-        'Saved website editor draft.',
+        isAdminOverride ? 'Super admin saved website editor draft.' : 'Saved website editor draft.',
       );
       await onRefresh();
       setNotice('Draft saved. Preview looks great? Click Publish to push changes live.');
@@ -163,36 +202,28 @@ export function WebsiteEditorView({
         ...draft,
         publishedAt: new Date().toISOString(),
       };
-      const nextSettings = {
+      const nextSettings: StorefrontSettings = {
+        ...sfSettings,
         published: true,
-        marketplaceVisible: business.storefrontSettings?.marketplaceVisible ?? true,
-        showPricesPublicly: business.storefrontSettings?.showPricesPublicly ?? true,
-        showStaffPublicly: business.storefrontSettings?.showStaffPublicly ?? true,
-        showGalleryPublicly: business.storefrontSettings?.showGalleryPublicly ?? true,
-        showProductsPublicly: business.storefrontSettings?.showProductsPublicly ?? true,
-        showReviewsPublicly: business.storefrontSettings?.showReviewsPublicly ?? true,
-        showOffersPublicly: business.storefrontSettings?.showOffersPublicly ?? true,
-        requireStaffSelection: business.storefrontSettings?.requireStaffSelection ?? false,
       };
+      const contentPatch = buildContentPatch();
       await updateBusinessIdentity(
         user,
         business,
         {
+          ...contentPatch,
           websiteConfig: publishedConfig,
           websiteDraft: publishedConfig,
-          logoUrl: logoUrl.trim(),
-          coverImageUrl: coverImageUrl.trim(),
           brandColor: publishedConfig.accentColor,
           storefrontSettings: nextSettings,
         },
-        'Published website customization live.',
+        isAdminOverride ? 'Super admin published website customization live.' : 'Published website customization live.',
       );
       await syncPublicBusiness(
         {
           ...business,
+          ...contentPatch,
           websiteConfig: publishedConfig,
-          logoUrl: logoUrl.trim(),
-          coverImageUrl: coverImageUrl.trim(),
           brandColor: publishedConfig.accentColor,
           storefrontSettings: nextSettings,
         },
@@ -200,6 +231,7 @@ export function WebsiteEditorView({
         services,
         members,
       );
+      setSfSettings(nextSettings);
       setDraft(publishedConfig);
       await onRefresh();
       setNotice(`Published live at /shops/${publicSlug}`);
@@ -280,13 +312,13 @@ export function WebsiteEditorView({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#006e51]">
-            Storefront → Website Editor
+            {isAdminOverride ? `Super Admin Website Builder · ${business.name}` : 'Storefront → Website Builder'}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0b1526] mt-0.5">
-            Customize Your Salon Website
+            {isAdminOverride ? `Customize ${business.name}` : 'Customize Your Salon Website'}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Control templates, brand colors, homepage sections, and navigation. Prices, hours, staff, and bookings always come live from your business modules.
+            Three-layer builder: design tokens, editorial content &amp; navigation, and live storefront visibility &amp; domains.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -351,6 +383,8 @@ export function WebsiteEditorView({
             { id: 'homepage', label: 'Homepage Sections', icon: LayoutTemplate },
             { id: 'navigation', label: 'Navigation', icon: Navigation },
             { id: 'pages', label: 'Page Headers', icon: Globe },
+            { id: 'story', label: 'Story & Policies', icon: Globe },
+            { id: 'visibility', label: 'Visibility & Domain', icon: ShieldCheck },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -789,6 +823,168 @@ export function WebsiteEditorView({
               })}
             </div>
           )}
+
+          {editorTab === 'story' && (
+            <div className="space-y-4 max-h-[560px] overflow-y-auto pr-1">
+              <p className="text-xs text-slate-500">
+                Editorial content synced to your About, Contact, and Homepage views. Zero duplicate maintenance.
+              </p>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">About story / business description</span>
+                <textarea
+                  rows={4}
+                  maxLength={600}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Share your salon's story, experience, and signature care..."
+                  className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">Announcement banner (optional)</span>
+                <input
+                  type="text"
+                  maxLength={280}
+                  value={announcement}
+                  onChange={(e) => setAnnouncement(e.target.value)}
+                  placeholder="e.g. Walk-ins welcome all weekend! Free consultation on braiding."
+                  className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold text-slate-700">Booking &amp; cancellation policy</span>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={bookingPolicy}
+                  onChange={(e) => setBookingPolicy(e.target.value)}
+                  placeholder="e.g. Please arrive 10 minutes early. Free rescheduling up to 3 hours before."
+                  className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">Phone number</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-mono"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">WhatsApp number</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    placeholder="+250 788..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-mono"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-xs font-bold text-slate-700">Public email</span>
+                  <input
+                    type="email"
+                    maxLength={160}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">Instagram URL</span>
+                  <input
+                    type="url"
+                    maxLength={200}
+                    value={instagramUrl}
+                    onChange={(e) => setInstagramUrl(e.target.value)}
+                    placeholder="https://instagram.com/..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-700">TikTok URL</span>
+                  <input
+                    type="url"
+                    maxLength={200}
+                    value={tiktokUrl}
+                    onChange={(e) => setTiktokUrl(e.target.value)}
+                    placeholder="https://tiktok.com/@..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-xs font-bold text-slate-700">Facebook URL</span>
+                  <input
+                    type="url"
+                    maxLength={200}
+                    value={facebookUrl}
+                    onChange={(e) => setFacebookUrl(e.target.value)}
+                    placeholder="https://facebook.com/..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {editorTab === 'visibility' && (
+            <div className="space-y-5 max-h-[580px] overflow-y-auto pr-1">
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-[#0b1526]">Website Features &amp; Visibility</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {(
+                    [
+                      { key: 'published', label: 'Website published live' },
+                      { key: 'marketplaceVisible', label: 'Visible on SokoStyle marketplace' },
+                      { key: 'showPricesPublicly', label: 'Show service prices publicly' },
+                      { key: 'showStaffPublicly', label: 'Show team profiles publicly' },
+                      { key: 'showGalleryPublicly', label: 'Show portfolio gallery publicly' },
+                      { key: 'showProductsPublicly', label: 'Enable online shop & products page' },
+                      { key: 'showReviewsPublicly', label: 'Show verified reviews publicly' },
+                      { key: 'showOffersPublicly', label: 'Show promotions & offers page' },
+                      { key: 'requireStaffSelection', label: 'Require customer to pick staff when booking' },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-800 cursor-pointer"
+                    >
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(sfSettings[item.key])}
+                        onChange={(e) =>
+                          setSfSettings((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                        }
+                        className="accent-[#006e51] w-4 h-4"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200">
+                <DomainSharingPanel
+                  business={business}
+                  onSaveFields={async (patch, auditSummary) => {
+                    await updateBusinessIdentity(user, business, patch, auditSummary);
+                    await syncPublicBusiness(
+                      { ...business, ...patch },
+                      branches,
+                      services,
+                      members,
+                    );
+                    await onRefresh();
+                    setNotice('Domain & localization settings saved and synced.');
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live Responsive Preview */}
@@ -941,6 +1137,16 @@ export function WebsiteEditorView({
                       </div>
                     ))}
                 </div>
+
+                {device === 'mobile' && (
+                  <div className="bg-white border-t border-slate-200 px-2 py-2 grid grid-cols-5 gap-1 text-center text-[10px] font-bold text-slate-500">
+                    <span style={{ color: draft.accentColor || '#006e51' }}>Home</span>
+                    <span>Services</span>
+                    <span>{sfSettings.showProductsPublicly ? 'Shop' : 'Gallery'}</span>
+                    <span>Book</span>
+                    <span>Contact</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
