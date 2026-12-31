@@ -12,6 +12,13 @@ import {
 } from '../data/templates';
 import { validateConfiguration } from '../lib/configEngine';
 import {
+  applyWebsiteTemplateTokens,
+  buildDefaultWebsiteConfig,
+  getDefaultTemplateForCategory,
+  getWebsiteTemplateById,
+  WEBSITE_TEMPLATES,
+} from '../data/websiteDefaults';
+import {
   createBranch,
   createBusinessDraft,
   createMember,
@@ -29,6 +36,7 @@ import type {
   OperationalConfig,
   ResourceRecord,
   ServiceRecord,
+  WebsiteTemplateId,
 } from '../types/sokostyle';
 
 interface OnboardingWizardProps {
@@ -72,14 +80,21 @@ export function OnboardingWizard({
   // Step 2: Identity
   const [name, setName] = useState(existingBusiness?.name ?? '');
   const [category, setCategory] = useState<BusinessCategory>(existingBusiness?.category ?? 'barbershop');
+  const [audienceType, setAudienceType] = useState<'business' | 'individual'>(
+    existingBusiness?.websiteConfig?.audienceType ??
+      (existingBusiness?.category === 'other' ? 'individual' : 'business'),
+  );
   const [phone, setPhone] = useState(existingBusiness?.phone ?? '+250 788 ');
   const [email, setEmail] = useState(existingBusiness?.email ?? user.email ?? '');
   const [description, setDescription] = useState(existingBusiness?.description ?? '');
   const [website, setWebsite] = useState(existingBusiness?.website ?? '');
 
-  // Step 3: Template
+  // Step 3: Operational & visual storefront template
   const [templateId, setTemplateId] = useState<string>(
     existingBusiness?.templateId ?? getRecommendedTemplate(category).id,
+  );
+  const [websiteTemplateId, setWebsiteTemplateId] = useState<WebsiteTemplateId>(
+    existingBusiness?.websiteConfig?.templateId ?? getDefaultTemplateForCategory(category),
   );
 
   // Step 4: Branch
@@ -186,9 +201,27 @@ export function OnboardingWizard({
           onboardingStep: Math.max(existingBusiness.onboardingStep, 4),
         },
       );
+      const baseSiteConfig =
+        existingBusiness.websiteConfig ?? buildDefaultWebsiteConfig({ ...existingBusiness, category, name });
+      const nextSiteConfig = {
+        ...applyWebsiteTemplateTokens(baseSiteConfig, websiteTemplateId),
+        audienceType,
+        websiteTitle: existingBusiness.name || name,
+      };
+      const chosenVisual = getWebsiteTemplateById(websiteTemplateId);
+      await updateBusinessIdentity(
+        user,
+        existingBusiness,
+        {
+          websiteConfig: nextSiteConfig,
+          websiteDraft: nextSiteConfig,
+          brandColor: nextSiteConfig.accentColor,
+        },
+        `Applied storefront design "${chosenVisual.name}" (${audienceType}).`,
+      );
       setConfig(nextCfg);
       await onRefresh(existingBusiness.id);
-      showSuccess(`Template "${tpl.name}" applied.`);
+      showSuccess(`Applied "${tpl.name}" and "${chosenVisual.name}" storefront design.`);
       setStep(4);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to apply template.');
@@ -410,14 +443,61 @@ export function OnboardingWizard({
               </p>
             </div>
 
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-neutral-700">Account type *</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      id: 'business',
+                      title: 'Business / Salon',
+                      desc: 'Barbershops, hair & beauty salons, nail studios, spas, and multi-branch brands.',
+                    },
+                    {
+                      id: 'individual',
+                      title: 'Individual / Solo Artist',
+                      desc: 'Independent barber, stylist, braider, makeup artist, or chair renter.',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = audienceType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setAudienceType(opt.id);
+                        if (opt.id === 'individual' && !existingBusiness?.websiteConfig?.templateId) {
+                          setWebsiteTemplateId(category === 'barbershop' ? 'pro_barber_dark' : 'lavender_studio');
+                        }
+                      }}
+                      className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#0f766e] bg-teal-50/40'
+                          : 'border-neutral-200 bg-white hover:border-neutral-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-semibold text-neutral-950">{opt.title}</span>
+                        {active && <Check className="w-4 h-4 text-[#0f766e] shrink-0" />}
+                      </div>
+                      <p className="text-xs text-neutral-600 mt-1">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <label className="block">
-                <span className="text-xs font-medium text-neutral-700">Business name *</span>
+                <span className="text-xs font-medium text-neutral-700">
+                  {audienceType === 'individual' ? 'Brand or artist name *' : 'Business name *'}
+                </span>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Kigali Fresh Cuts"
+                  placeholder={audienceType === 'individual' ? 'e.g. Jean Paul Fades' : 'e.g. Kigali Fresh Cuts'}
                   className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg focus:outline-none focus:border-neutral-900"
                 />
               </label>
@@ -430,6 +510,7 @@ export function OnboardingWizard({
                     const nextCat = e.target.value as BusinessCategory;
                     setCategory(nextCat);
                     setTemplateId(getRecommendedTemplate(nextCat).id);
+                    setWebsiteTemplateId(getDefaultTemplateForCategory(nextCat));
                   }}
                   className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg bg-white focus:outline-none focus:border-neutral-900"
                 >
@@ -547,6 +628,74 @@ export function OnboardingWizard({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="pt-6 border-t border-neutral-200 space-y-4">
+              <div>
+                <h4 className="font-display text-base font-semibold text-neutral-950">
+                  Choose your storefront design template
+                </h4>
+                <p className="text-xs text-neutral-500 mt-1">
+                  Pick the look customers see on your public booking website. You can customize colors, photos, and switch templates anytime from your dashboard.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[520px] overflow-y-auto pr-1">
+                {WEBSITE_TEMPLATES.filter((t) => Boolean(t.previewImage)).map((vt) => {
+                  const selected = websiteTemplateId === vt.id;
+                  const fitsAudience = vt.audienceFit === 'all' || vt.audienceFit === audienceType;
+                  return (
+                    <button
+                      key={vt.id}
+                      type="button"
+                      onClick={() => setWebsiteTemplateId(vt.id)}
+                      className={`text-left rounded-xl border overflow-hidden flex flex-col transition-all cursor-pointer ${
+                        selected
+                          ? 'border-[#0f766e] ring-2 ring-[#0f766e]/20 bg-teal-50/30'
+                          : 'border-neutral-200 bg-white hover:border-neutral-400'
+                      }`}
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
+                        <img
+                          src={vt.previewImage}
+                          alt={`${vt.name} preview`}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        {selected && (
+                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-[#0f766e] text-white text-[10px] font-bold">
+                            Selected
+                          </span>
+                        )}
+                        <span
+                          className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                            vt.themeMode === 'dark' ? 'bg-black/80 text-white' : 'bg-white/95 text-neutral-800'
+                          }`}
+                        >
+                          {vt.themeMode}
+                        </span>
+                      </div>
+                      <div className="p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-xs font-bold text-neutral-950 truncate">
+                            {vt.name}
+                          </span>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {[vt.bgColor, vt.accentColor].map((hex, idx) => (
+                              <span
+                                key={`${vt.id}-${idx}`}
+                                className="w-3 h-3 rounded-full border border-neutral-300"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <p className="text-[11px] font-medium text-[#0f766e]">
+                          {fitsAudience ? vt.bestForLabel : `Also great: ${vt.bestForLabel}`}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex items-center justify-between pt-4 border-t border-neutral-200">

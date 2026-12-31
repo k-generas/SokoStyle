@@ -302,6 +302,58 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBusinessChangedFields(data, changed) {
+      return (!('ownerId' in changed))
+        && (!('createdAt' in changed))
+        && (!('name' in changed) || (data.name is string && data.name.size() >= 2 && data.name.size() <= 120))
+        && (!('category' in changed) || data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other'])
+        && (!('status' in changed) || data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived'])
+        && (!('planId' in changed) || data.planId in ['free', 'starter', 'growth', 'multi_branch'])
+        && (!('planStatus' in changed) || data.planStatus in ['active', 'trial', 'pending_payment', 'past_due'])
+        && (!('planBillingNote' in changed) || isOptString(data, 'planBillingNote', 300))
+        && (!('description' in changed) || isOptString(data, 'description', 600))
+        && (!('phone' in changed) || (data.phone is string && data.phone.size() <= 40))
+        && (!('whatsappPhone' in changed) || isOptString(data, 'whatsappPhone', 40))
+        && (!('email' in changed) || isOptString(data, 'email', 160))
+        && (!('country' in changed) || (data.country is string && data.country.size() >= 2 && data.country.size() <= 80))
+        && (!('currency' in changed) || (data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10))
+        && (!('timezone' in changed) || (data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60))
+        && (!('website' in changed) || isOptString(data, 'website', 200))
+        && (!('logoUrl' in changed) || isOptString(data, 'logoUrl', 90000))
+        && (!('coverImageUrl' in changed) || isOptString(data, 'coverImageUrl', 240000))
+        && (!('brandColor' in changed) || isOptString(data, 'brandColor', 16))
+        && (!('customDomain' in changed) || isOptString(data, 'customDomain', 160))
+        && (!('storefrontSlug' in changed) || isOptString(data, 'storefrontSlug', 80))
+        && (!('customDomainStatus' in changed) || data.customDomainStatus in [
+          'not_connected', 'pending_verification', 'verification_failed',
+          'dns_required', 'verifying', 'connected', 'ssl_pending', 'active', 'disconnected'
+        ])
+        && (!('customDomainToken' in changed) || isOptString(data, 'customDomainToken', 120))
+        && (!('preferredDomainMode' in changed) || data.preferredDomainMode in ['platform', 'subdomain', 'custom'])
+        && (!('publicLanguages' in changed) || isStringList(data.publicLanguages, 6))
+        && (!('instagramUrl' in changed) || isOptString(data, 'instagramUrl', 200))
+        && (!('facebookUrl' in changed) || isOptString(data, 'facebookUrl', 200))
+        && (!('tiktokUrl' in changed) || isOptString(data, 'tiktokUrl', 200))
+        && (!('announcement' in changed) || isOptString(data, 'announcement', 280))
+        && (!('bookingPolicy' in changed) || isOptString(data, 'bookingPolicy', 500))
+        && (!('galleryUrls' in changed) || isStringList(data.galleryUrls, 12))
+        && (!('galleryCategories' in changed) || isStringList(data.galleryCategories, 30))
+        && (!('serviceCategories' in changed) || isStringList(data.serviceCategories, 30))
+        && (!('storefrontSettings' in changed) || data.storefrontSettings is map)
+        && (!('websiteConfig' in changed) || data.websiteConfig is map)
+        && (!('websiteDraft' in changed) || data.websiteDraft is map)
+        && (!('hostSalonName' in changed) || isOptString(data, 'hostSalonName', 120))
+        && (!('hostSalonSlug' in changed) || isOptString(data, 'hostSalonSlug', 100))
+        && (!('chairRentalNote' in changed) || isOptString(data, 'chairRentalNote', 240))
+        && (!('templateId' in changed) || (data.templateId is string && data.templateId.size() <= 80 && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('templateVersion' in changed) || (data.templateVersion is int && data.templateVersion >= 1))
+        && (!('configVersion' in changed) || (data.configVersion is int && data.configVersion >= 1))
+        && (!('onboardingStep' in changed) || (data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 8))
+        && (!('onboardingCompleted' in changed) || data.onboardingCompleted is bool)
+        && (!('config' in changed) || data.config is map)
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPublicBusiness(data, slug) {
       return data.keys().hasAll([
           'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
@@ -1572,10 +1624,10 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(businessId)
-        && isValidBusiness(incoming())
-        && incoming().ownerId == existing().ownerId
-        && incoming().createdAt == existing().createdAt
+        && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().updatedAt == request.time
+        && isValidBusinessChangedFields(incoming(), incoming().diff(existing()).affectedKeys())
         && (
           (
             isPlatformAdmin()

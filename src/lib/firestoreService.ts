@@ -523,6 +523,29 @@ export async function updateBusinessIdentity(
     if (err instanceof Error && (err.message.includes('logo is too large') || err.message.includes('cover photo is too large'))) {
       throw err;
     }
+    const ALLOWED_EXISTING_KEYS = new Set([
+      'id', 'ownerId', 'name', 'category', 'status', 'planId', 'planStatus', 'planBillingNote',
+      'description', 'phone', 'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
+      'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain', 'storefrontSlug',
+      'customDomainStatus', 'customDomainToken', 'preferredDomainMode', 'publicLanguages',
+      'instagramUrl', 'facebookUrl', 'tiktokUrl', 'announcement', 'bookingPolicy',
+      'galleryUrls', 'galleryCategories', 'serviceCategories', 'storefrontSettings',
+      'websiteConfig', 'websiteDraft', 'hostSalonName', 'hostSalonSlug', 'chairRentalNote',
+      'templateId', 'templateVersion', 'configVersion', 'onboardingStep',
+      'onboardingCompleted', 'config', 'createdAt', 'updatedAt',
+    ]);
+    const extraKeys = Object.keys(business).filter((k) => !ALLOWED_EXISTING_KEYS.has(k));
+    const updateKeys = Object.keys(updates).filter((k) => updates[k as keyof typeof updates] !== undefined);
+    const diag = {
+      businessId: business.id,
+      isOwner: business.ownerId === user.uid,
+      hasCreatedAt: Boolean(business.createdAt),
+      updateKeys,
+      extraKeys,
+      logoLen: typeof updates.logoUrl === 'string' ? updates.logoUrl.length : undefined,
+      coverLen: typeof updates.coverImageUrl === 'string' ? updates.coverImageUrl.length : undefined,
+    };
+    console.error('Business update diagnostic:', JSON.stringify(diag));
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

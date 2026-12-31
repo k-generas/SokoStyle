@@ -184,6 +184,18 @@ export interface StorefrontSettings {
 }
 
 export type WebsiteTemplateId =
+  | 'glow_beauty'
+  | 'salon_manifest'
+  | 'sunset_beauty'
+  | 'pro_barber_dark'
+  | 'bond_navy'
+  | 'viva_looks'
+  | 'lotus_pink'
+  | 'gold_atelier'
+  | 'terracotta_care'
+  | 'magenta_express'
+  | 'urban_gold_dark'
+  | 'lavender_studio'
   | 'modern_salon'
   | 'luxury_beauty'
   | 'barbershop'
@@ -241,7 +253,15 @@ export interface WebsiteConfig {
   secondaryColor?: string;
   accentColor?: string;
   accentSecondaryColor?: string;
+  accentTextColor?: string;
   bgColor?: string;
+  surfaceColor?: string;
+  mutedTextColor?: string;
+  themeMode?: 'light' | 'dark';
+  heroLayout?: 'split' | 'full_cover' | 'centered_editorial' | 'card_sheet';
+  serviceLayout?: 'cards' | 'rows' | 'toggle_list';
+  quickActionsBar?: boolean;
+  audienceType?: 'business' | 'individual';
   fontPairing?: 'modern' | 'editorial' | 'minimal' | 'bold';
   buttonStyle?: 'pill' | 'rounded' | 'sharp';
   cardStyle?: 'soft' | 'bordered' | 'flat';

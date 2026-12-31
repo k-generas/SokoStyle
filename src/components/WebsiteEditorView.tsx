@@ -21,11 +21,13 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
+  applyWebsiteTemplateTokens,
   DEFAULT_SECTION_META,
   formatServicePrice,
   getButtonRadiusClass,
   getCardStyleClass,
   getFontClass,
+  getWebsiteTemplateById,
   MANDATORY_STORE_PAGES,
   resolveWebsiteConfig,
   WEBSITE_TEMPLATES,
@@ -135,25 +137,21 @@ export function WebsiteEditorView({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [addSectionId, setAddSectionId] = useState<WebsiteSectionId>('intro');
+  const [templateFilter, setTemplateFilter] = useState<'all' | 'business' | 'individual' | 'light' | 'dark'>('all');
 
   const publicSlug = toBusinessSlug(business.name, business.id);
   const isPublished = sfSettings.published !== false;
+  const activeTemplateDef = getWebsiteTemplateById(draft.templateId);
+  const previewIsDark = draft.themeMode === 'dark';
+  const previewSurface = draft.surfaceColor || (previewIsDark ? '#18181b' : '#ffffff');
+  const previewMuted = draft.mutedTextColor || (previewIsDark ? '#a1a1aa' : '#64748b');
+  const previewAccent = draft.accentColor || '#006e51';
+  const previewAccentText = draft.accentTextColor || '#ffffff';
 
   const handleApplyTemplate = (tplId: WebsiteTemplateId) => {
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId);
-    if (!tpl) return;
-    setDraft((prev) => ({
-      ...prev,
-      templateId: tpl.id,
-      primaryColor: tpl.primaryColor,
-      secondaryColor: tpl.secondaryColor,
-      accentColor: tpl.accentColor,
-      bgColor: tpl.bgColor,
-      fontPairing: tpl.fontPairing,
-      buttonStyle: tpl.buttonStyle,
-      cardStyle: tpl.cardStyle,
-    }));
-    setNotice(`Applied "${tpl.name}" template to draft. Operational records were not changed.`);
+    const tpl = getWebsiteTemplateById(tplId);
+    setDraft((prev) => applyWebsiteTemplateTokens(prev, tplId));
+    setNotice(`Applied "${tpl.name}" template to draft. Click Publish live when ready — services, gallery, and bookings were not changed.`);
   };
 
   const buildContentPatch = () => ({
@@ -413,6 +411,35 @@ export function WebsiteEditorView({
         <div className={`${showPreview ? 'xl:col-span-5' : ''} bg-white border border-slate-200 rounded-2xl p-5 space-y-5`}>
           {editorTab === 'brand' && (
             <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="text-xs font-extrabold text-[#0b1526]">Storefront Type</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'business', label: 'Business / Salon', hint: 'Multi-staff & branches' },
+                      { id: 'individual', label: 'Individual / Solo Pro', hint: 'Independent barber or stylist' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (draft.audienceType ?? 'business') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, audienceType: opt.id }))}
+                        className={`text-left px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#006e51] bg-[#ecfdf5]/70 text-[#0b1526]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400'
+                        }`}
+                      >
+                        <p className="text-xs font-extrabold">{opt.label}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{opt.hint}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <label className="block">
                 <span className="text-xs font-bold text-slate-700">Website title</span>
                 <input
@@ -456,9 +483,11 @@ export function WebsiteEditorView({
                   [
                     { key: 'accentColor', label: 'Accent color' },
                     { key: 'accentSecondaryColor', label: 'Gradient end color' },
+                    { key: 'accentTextColor', label: 'Button text color' },
                     { key: 'primaryColor', label: 'Primary text' },
                     { key: 'secondaryColor', label: 'Tint banner' },
                     { key: 'bgColor', label: 'Page background' },
+                    { key: 'surfaceColor', label: 'Card surface' },
                   ] as const
                 ).map((c) => (
                   <label key={c.key} className="block">
@@ -466,7 +495,14 @@ export function WebsiteEditorView({
                     <div className="mt-1 flex items-center gap-2">
                       <input
                         type="color"
-                        value={draft[c.key] || (c.key === 'accentSecondaryColor' ? '#ea580c' : '#006e51')}
+                        value={
+                          draft[c.key] ||
+                          (c.key === 'accentSecondaryColor'
+                            ? '#ea580c'
+                            : c.key === 'accentTextColor' || c.key === 'surfaceColor'
+                              ? '#ffffff'
+                              : '#006e51')
+                        }
                         onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
                         className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer"
                       />
@@ -480,6 +516,72 @@ export function WebsiteEditorView({
                     </div>
                   </label>
                 ))}
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <p className="text-xs font-extrabold text-[#0b1526]">Layout &amp; Theme Mode</p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-slate-700">Theme mode</span>
+                    <select
+                      value={draft.themeMode ?? 'light'}
+                      onChange={(e) => {
+                        const mode = e.target.value === 'dark' ? 'dark' : 'light';
+                        setDraft((prev) => ({
+                          ...prev,
+                          themeMode: mode,
+                          bgColor: mode === 'dark' ? '#0c0c0e' : '#ffffff',
+                          surfaceColor: mode === 'dark' ? '#18181b' : '#ffffff',
+                          primaryColor: mode === 'dark' ? '#fafafa' : '#0b1526',
+                          mutedTextColor: mode === 'dark' ? '#a1a1aa' : '#64748b',
+                          secondaryColor: mode === 'dark' ? '#161618' : '#f8fafc',
+                        }));
+                      }}
+                      className="mt-1 w-full px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                    >
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-slate-700">Hero layout</span>
+                    <select
+                      value={draft.heroLayout ?? 'split'}
+                      onChange={(e) =>
+                        setDraft({ ...draft, heroLayout: e.target.value as WebsiteConfig['heroLayout'] })
+                      }
+                      className="mt-1 w-full px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                    >
+                      <option value="split">Split Collage</option>
+                      <option value="card_sheet">Card Sheet</option>
+                      <option value="full_cover">Full Cover</option>
+                      <option value="centered_editorial">Centered</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-slate-700">Service menu</span>
+                    <select
+                      value={draft.serviceLayout ?? 'cards'}
+                      onChange={(e) =>
+                        setDraft({ ...draft, serviceLayout: e.target.value as WebsiteConfig['serviceLayout'] })
+                      }
+                      className="mt-1 w-full px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                    >
+                      <option value="cards">Photo Cards</option>
+                      <option value="rows">Compact Rows</option>
+                      <option value="toggle_list">Toggle List</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.quickActionsBar)}
+                    onChange={(e) => setDraft({ ...draft, quickActionsBar: e.target.checked })}
+                    className="accent-[#006e51]"
+                  />
+                  Show Quick Actions strip under hero (Call, WhatsApp, Directions, Share, QR)
+                </label>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
@@ -661,44 +763,162 @@ export function WebsiteEditorView({
             </div>
           )}
 
-          {editorTab === 'templates' && (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-500">
-                Switching templates updates design tokens only. All services, gallery photos, products, staff, and bookings remain untouched.
-              </p>
-              {WEBSITE_TEMPLATES.map((tpl) => {
-                const selected = draft.templateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleApplyTemplate(tpl.id)}
-                    className={`w-full text-left p-4 rounded-2xl border transition-colors cursor-pointer ${
-                      selected
-                        ? 'border-[#006e51] bg-[#ecfdf5]/50'
-                        : 'border-slate-200 hover:border-slate-400 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-extrabold text-[#0b1526]">{tpl.name}</p>
-                        <p className="text-xs text-slate-600 mt-0.5">{tpl.tagline}</p>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {[tpl.primaryColor, tpl.accentColor, tpl.secondaryColor].map((hex) => (
-                          <span
-                            key={hex}
-                            className="w-5 h-5 rounded-full border border-slate-200"
-                            style={{ backgroundColor: hex }}
+          {editorTab === 'templates' && (() => {
+            const visualTemplates = WEBSITE_TEMPLATES.filter((t) => Boolean(t.previewImage));
+            const classicTemplates = WEBSITE_TEMPLATES.filter((t) => !t.previewImage);
+            const filteredVisual = visualTemplates.filter((t) => {
+              if (templateFilter === 'business') return t.audienceFit === 'business' || t.audienceFit === 'all';
+              if (templateFilter === 'individual') return t.audienceFit === 'individual' || t.audienceFit === 'all';
+              if (templateFilter === 'light') return t.themeMode === 'light';
+              if (templateFilter === 'dark') return t.themeMode === 'dark';
+              return true;
+            });
+            return (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Choose a storefront design template. Applying a template updates colors, typography, dark/light theme, hero layout, service menu style, and quick actions immediately — your real services, photos, staff, and bookings stay untouched.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: `All (${visualTemplates.length})` },
+                        { id: 'business', label: 'For Businesses' },
+                        { id: 'individual', label: 'For Individuals' },
+                        { id: 'light', label: 'Light' },
+                        { id: 'dark', label: 'Dark' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setTemplateFilter(f.id)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          templateFilter === f.id
+                            ? 'bg-[#0b1526] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
+                  {filteredVisual.map((tpl) => {
+                    const selected = draft.templateId === tpl.id;
+                    return (
+                      <div
+                        key={tpl.id}
+                        className={`rounded-2xl border overflow-hidden flex flex-col transition-all ${
+                          selected
+                            ? 'border-[#006e51] ring-2 ring-[#006e51]/20 bg-[#ecfdf5]/30'
+                            : 'border-slate-200 bg-white hover:border-slate-400'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleApplyTemplate(tpl.id)}
+                          className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 cursor-pointer group text-left"
+                        >
+                          <img
+                            src={tpl.previewImage}
+                            alt={`${tpl.name} storefront template preview`}
+                            className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
                           />
-                        ))}
+                          {selected && (
+                            <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md bg-[#006e51] text-white text-[10px] font-extrabold uppercase tracking-wide shadow">
+                              Active
+                            </span>
+                          )}
+                          <span
+                            className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${
+                              tpl.themeMode === 'dark'
+                                ? 'bg-black/80 text-white'
+                                : 'bg-white/95 text-slate-800 border border-slate-200'
+                            }`}
+                          >
+                            {tpl.themeMode} · {tpl.serviceLayout.replace('_', ' ')}
+                          </span>
+                        </button>
+                        <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-sm font-extrabold text-[#0b1526] leading-snug">{tpl.name}</p>
+                              <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                                {[tpl.bgColor, tpl.accentColor, tpl.primaryColor].map((hex, i) => (
+                                  <span
+                                    key={`${tpl.id}-${hex}-${i}`}
+                                    className="w-4 h-4 rounded-full border border-slate-300"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            <p className="text-[11px] font-bold text-[#006e51]">{tpl.bestForLabel}</p>
+                            <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">{tpl.tagline}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyTemplate(tpl.id)}
+                            className={`w-full py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#006e51] text-white'
+                                : 'bg-[#0b1526] hover:bg-slate-800 text-white'
+                            }`}
+                          >
+                            {selected ? 'Applied to draft' : 'Apply template'}
+                          </button>
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+
+                {classicTemplates.length > 0 && (
+                  <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Classic presets
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {classicTemplates.map((tpl) => {
+                        const selected = draft.templateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => handleApplyTemplate(tpl.id)}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-[#006e51] bg-[#ecfdf5]/50'
+                                : 'border-slate-200 hover:border-slate-400 bg-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-[#0b1526]">{tpl.name}</p>
+                                <p className="text-[11px] text-slate-500 truncate">{tpl.tagline}</p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {[tpl.primaryColor, tpl.accentColor, tpl.secondaryColor].map((hex, i) => (
+                                  <span
+                                    key={`${tpl.id}-c-${i}`}
+                                    className="w-4 h-4 rounded-full border border-slate-200"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {editorTab === 'homepage' && (
             <div className="space-y-4">
@@ -1205,28 +1425,42 @@ export function WebsiteEditorView({
 
             <div className="bg-slate-100 border border-slate-200 rounded-2xl p-3 sm:p-5 overflow-x-auto flex justify-center">
               <div
-                className={`w-full ${previewWidthClass} rounded-2xl overflow-hidden border border-slate-200 shadow-lg transition-all`}
+                className={`w-full ${previewWidthClass} rounded-2xl overflow-hidden border shadow-lg transition-all ${
+                  previewIsDark ? 'border-white/10' : 'border-slate-200'
+                }`}
                 style={{ backgroundColor: draft.bgColor || '#ffffff', color: draft.primaryColor || '#0b1526' }}
               >
                 {/* Preview Header */}
-                <div className="bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between gap-3">
+                <div
+                  className={`border-b px-4 py-3 flex items-center justify-between gap-3 ${
+                    previewIsDark ? 'border-white/10' : 'border-slate-100'
+                  }`}
+                  style={{ backgroundColor: previewSurface }}
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     {logoUrl ? (
                       <img src={logoUrl} alt="" className="w-8 h-8 rounded-full object-cover" />
                     ) : (
                       <div
-                        className="w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: draft.accentColor || '#006e51' }}
+                        className="w-8 h-8 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: previewAccent, color: previewAccentText }}
                       >
                         {business.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
-                    <span className="text-xs font-extrabold truncate">
-                      {draft.websiteTitle || business.name}
-                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-xs font-extrabold truncate">
+                        {draft.websiteTitle || business.name}
+                      </span>
+                      {draft.audienceType === 'individual' && (
+                        <span className="block text-[10px] font-semibold" style={{ color: previewMuted }}>
+                          Independent Artist
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {device !== 'mobile' && (
-                    <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600">
+                    <div className="flex items-center gap-3 text-[11px] font-semibold" style={{ color: previewMuted }}>
                       {draft.navigation
                         .filter((n) => n.visible)
                         .slice(0, 5)
@@ -1236,75 +1470,258 @@ export function WebsiteEditorView({
                     </div>
                   )}
                   <span
-                    className={`px-3 py-1.5 text-[11px] font-bold text-white shrink-0 ${btnRadius}`}
-                    style={{ backgroundColor: draft.accentColor || '#006e51' }}
+                    className={`px-3 py-1.5 text-[11px] font-bold shrink-0 ${btnRadius}`}
+                    style={{ backgroundColor: previewAccent, color: previewAccentText }}
                   >
                     Book Now
                   </span>
                 </div>
 
                 {/* Preview Sections */}
-                <div className="divide-y divide-slate-100">
+                <div className={previewIsDark ? 'divide-y divide-white/10' : 'divide-y divide-slate-100'}>
                   {draft.sections
                     .filter((s) => s.enabled)
                     .map((sec, idx) => (
                       <div
                         key={`${sec.id}-${idx}`}
-                        className="px-5 py-6"
+                        className={sec.id === 'hero' && (draft.heroLayout === 'full_cover' || draft.heroLayout === 'card_sheet') ? '' : 'px-5 py-6'}
                         style={
                           sec.id === 'hero'
-                            ? { backgroundColor: draft.secondaryColor || '#fdf4ee' }
+                            ? { backgroundColor: draft.secondaryColor || (previewIsDark ? '#161618' : '#fdf4ee') }
                             : undefined
                         }
                       >
                         {sec.id === 'hero' && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                            <div className="space-y-2.5">
+                          draft.heroLayout === 'full_cover' ? (
+                            <div>
+                              <div className="relative h-44 overflow-hidden bg-slate-900">
+                                {coverImageUrl && (
+                                  <img src={coverImageUrl} alt="" className="w-full h-full object-cover" />
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent flex flex-col justify-end p-5 text-white">
+                                  <h2 className={`${headingFont} text-2xl font-extrabold leading-tight`}>
+                                    {sec.title || draft.websiteTitle || business.name}
+                                  </h2>
+                                  <p className="text-xs text-white/80 mt-1 line-clamp-2">
+                                    {sec.subtitle || business.description || 'Transparent pricing and instant online booking.'}
+                                  </p>
+                                </div>
+                              </div>
+                              {draft.quickActionsBar && (
+                                <div
+                                  className="px-4 py-3 grid grid-cols-4 gap-2 text-center text-[10px] font-bold border-b"
+                                  style={{
+                                    backgroundColor: previewSurface,
+                                    borderColor: previewIsDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)',
+                                  }}
+                                >
+                                  {['Call', 'WhatsApp', 'Directions', 'Share'].map((act) => (
+                                    <span key={act} className="flex flex-col items-center gap-1">
+                                      <span
+                                        className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[9px] font-extrabold"
+                                        style={{ backgroundColor: `${previewAccent}22`, color: previewIsDark ? previewAccent : previewAccent }}
+                                      >
+                                        {act.slice(0, 1)}
+                                      </span>
+                                      <span style={{ color: previewMuted }}>{act}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ) : draft.heroLayout === 'card_sheet' ? (
+                            <div>
+                              <div className="h-32 overflow-hidden bg-slate-900">
+                                {coverImageUrl && (
+                                  <img src={coverImageUrl} alt="" className="w-full h-full object-cover" />
+                                )}
+                              </div>
+                              <div
+                                className="-mt-6 relative rounded-t-3xl px-5 pt-5 pb-4 space-y-2.5"
+                                style={{ backgroundColor: previewSurface }}
+                              >
+                                <div className="flex items-center gap-3">
+                                  {logoUrl && (
+                                    <img
+                                      src={logoUrl}
+                                      alt=""
+                                      className="w-11 h-11 rounded-full object-cover border-2"
+                                      style={{ borderColor: previewAccent }}
+                                    />
+                                  )}
+                                  <div className="min-w-0">
+                                    <h2 className={`${headingFont} text-xl font-extrabold leading-tight truncate`}>
+                                      {sec.title || draft.websiteTitle || business.name}
+                                    </h2>
+                                    <p className="text-[11px]" style={{ color: previewMuted }}>
+                                      {draft.audienceType === 'individual' ? 'Independent Artist' : business.category.replace(/_/g, ' ')} · {branches[0]?.district || 'Kigali'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`inline-block px-4 py-2 text-xs font-extrabold ${btnRadius}`}
+                                  style={{ backgroundColor: previewAccent, color: previewAccentText }}
+                                >
+                                  Book an appointment
+                                </span>
+                                {draft.quickActionsBar && (
+                                  <div className="grid grid-cols-4 gap-2 pt-2 text-center text-[10px] font-bold">
+                                    {['Call', 'Message', 'Direction', 'Share'].map((act) => (
+                                      <span
+                                        key={act}
+                                        className="py-2 rounded-xl"
+                                        style={{
+                                          backgroundColor: previewIsDark ? 'rgba(255,255,255,0.08)' : previewAccent,
+                                          color: previewIsDark ? '#ffffff' : previewAccentText,
+                                        }}
+                                      >
+                                        {act}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ) : draft.heroLayout === 'centered_editorial' ? (
+                            <div className="text-center max-w-md mx-auto space-y-3 py-2">
+                              {logoUrl && (
+                                <img
+                                  src={logoUrl}
+                                  alt=""
+                                  className="w-14 h-14 rounded-full object-cover mx-auto border-2"
+                                  style={{ borderColor: previewAccent }}
+                                />
+                              )}
                               <h2 className={`${headingFont} text-2xl font-extrabold leading-tight`}>
                                 {sec.title || draft.websiteTitle || business.name}
                               </h2>
-                              <p className="text-xs text-slate-600">
-                                {sec.subtitle || business.description || 'Transparent RWF pricing and instant online booking.'}
+                              <p className="text-xs" style={{ color: previewMuted }}>
+                                {sec.subtitle || business.description || 'Signature beauty care and instant online booking.'}
                               </p>
                               <span
-                                className={`inline-block px-4 py-2 text-xs font-bold text-white ${btnRadius}`}
-                                style={{ backgroundColor: draft.accentColor || '#006e51' }}
+                                className={`inline-block px-5 py-2 text-xs font-extrabold ${btnRadius}`}
+                                style={{ backgroundColor: previewAccent, color: previewAccentText }}
                               >
                                 Book an appointment
                               </span>
                             </div>
-                            {coverImageUrl && (
-                              <img
-                                src={coverImageUrl}
-                                alt=""
-                                className="w-full h-36 object-cover rounded-2xl"
-                              />
-                            )}
-                          </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                              <div className="space-y-2.5">
+                                <h2 className={`${headingFont} text-2xl font-extrabold leading-tight`}>
+                                  {sec.title || draft.websiteTitle || business.name}
+                                </h2>
+                                <p className="text-xs" style={{ color: previewMuted }}>
+                                  {sec.subtitle || business.description || 'Transparent pricing and instant online booking.'}
+                                </p>
+                                <span
+                                  className={`inline-block px-4 py-2 text-xs font-extrabold ${btnRadius}`}
+                                  style={{ backgroundColor: previewAccent, color: previewAccentText }}
+                                >
+                                  Book an appointment
+                                </span>
+                              </div>
+                              {coverImageUrl && (
+                                <img
+                                  src={coverImageUrl}
+                                  alt=""
+                                  className="w-full h-36 object-cover rounded-2xl"
+                                />
+                              )}
+                            </div>
+                          )
                         )}
                         {sec.id === 'services' && (
                           <div className="space-y-3">
                             <h3 className={`${headingFont} text-lg font-extrabold`}>
                               {sec.title || 'Our services'}
                             </h3>
-                            <div className={`grid ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-3'} gap-2.5`}>
-                              {activeServices.length === 0 ? (
-                                <p className="text-xs text-slate-500 col-span-3">Add active services in Services management.</p>
-                              ) : (
-                                activeServices.map((s) => (
-                                  <div key={s.id} className={`${cardCls} p-3 space-y-1`}>
+                            {activeServices.length === 0 ? (
+                              <p className="text-xs" style={{ color: previewMuted }}>
+                                Add active services in Services management.
+                              </p>
+                            ) : draft.serviceLayout === 'toggle_list' ? (
+                              <div
+                                className="rounded-xl overflow-hidden border divide-y"
+                                style={{
+                                  backgroundColor: previewSurface,
+                                  borderColor: previewIsDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)',
+                                }}
+                              >
+                                {activeServices.map((s, si) => (
+                                  <div key={s.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-extrabold truncate">{s.name}</p>
+                                      <p className="text-[11px] font-mono tabular-nums" style={{ color: previewMuted }}>
+                                        {formatServicePrice(s, business.currency)} · {s.durationMinutes} min
+                                      </p>
+                                    </div>
+                                    <span
+                                      className="w-9 h-5 rounded-full inline-flex items-center px-0.5 shrink-0"
+                                      style={{
+                                        backgroundColor: si === 0 ? previewAccent : previewIsDark ? '#27272a' : '#e2e8f0',
+                                      }}
+                                    >
+                                      <span
+                                        className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                                          si === 0 ? 'translate-x-4' : ''
+                                        }`}
+                                      />
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : draft.serviceLayout === 'rows' ? (
+                              <div className="space-y-2">
+                                {activeServices.map((s) => (
+                                  <div
+                                    key={s.id}
+                                    className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-3"
+                                    style={{
+                                      backgroundColor: previewSurface,
+                                      borderColor: previewIsDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)',
+                                    }}
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-extrabold truncate">{s.name}</p>
+                                      <p className="text-[11px]" style={{ color: previewMuted }}>
+                                        {s.durationMinutes} min ·{' '}
+                                        <span className="font-bold" style={{ color: previewAccent }}>
+                                          {formatServicePrice(s, business.currency)}
+                                        </span>
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`px-2.5 py-1 text-[10px] font-extrabold shrink-0 ${btnRadius}`}
+                                      style={{ backgroundColor: previewAccent, color: previewAccentText }}
+                                    >
+                                      Book
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className={`grid ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-3'} gap-2.5`}>
+                                {activeServices.map((s) => (
+                                  <div
+                                    key={s.id}
+                                    className={`${previewIsDark ? 'border border-white/10 rounded-2xl' : cardCls} p-3 space-y-1`}
+                                    style={{ backgroundColor: previewSurface }}
+                                  >
                                     <p className="text-xs font-extrabold truncate">{s.name}</p>
-                                    <p className="text-[11px] font-mono text-slate-500">{s.durationMinutes} min</p>
+                                    <p className="text-[11px] font-mono" style={{ color: previewMuted }}>
+                                      {s.durationMinutes} min
+                                    </p>
                                     <p
-                                      className="text-xs font-extrabold"
-                                      style={{ color: draft.accentColor || '#006e51' }}
+                                      className="text-xs font-extrabold tabular-nums"
+                                      style={{ color: previewAccent }}
                                     >
                                       {formatServicePrice(s, business.currency)}
                                     </p>
                                   </div>
-                                ))
-                              )}
-                            </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
                         {sec.id !== 'hero' && sec.id !== 'services' && (
@@ -1312,7 +1729,7 @@ export function WebsiteEditorView({
                             <h3 className={`${headingFont} text-base font-extrabold`}>
                               {sec.title || DEFAULT_SECTION_META[sec.id]?.defaultTitle}
                             </h3>
-                            <p className="text-xs text-slate-600">
+                            <p className="text-xs" style={{ color: previewMuted }}>
                               {sec.body || sec.subtitle || DEFAULT_SECTION_META[sec.id]?.defaultSubtitle}
                             </p>
                           </div>
@@ -1322,12 +1739,22 @@ export function WebsiteEditorView({
                 </div>
 
                 {device === 'mobile' && (
-                  <div className="bg-white border-t border-slate-200 px-2 py-2 grid grid-cols-5 gap-1 text-center text-[10px] font-bold text-slate-500">
-                    <span style={{ color: draft.accentColor || '#006e51' }}>Home</span>
-                    <span>Services</span>
-                    <span>{sfSettings.showProductsPublicly ? 'Shop' : 'Gallery'}</span>
-                    <span>Book</span>
-                    <span>Contact</span>
+                  <div className={activeTemplateDef.floatingBottomDock ? 'px-3 pb-3 pt-1' : ''}>
+                    <div
+                      className={`px-2 py-2.5 grid grid-cols-5 gap-1 text-center text-[10px] font-bold ${
+                        activeTemplateDef.floatingBottomDock
+                          ? 'rounded-2xl bg-[#111317] text-slate-300 shadow-lg'
+                          : previewIsDark
+                            ? 'border-t border-white/10 bg-[#111113] text-slate-400'
+                            : 'border-t border-slate-200 bg-white text-slate-500'
+                      }`}
+                    >
+                      <span style={{ color: previewAccent }}>Home</span>
+                      <span>Services</span>
+                      <span>{sfSettings.showProductsPublicly ? 'Shop' : 'Gallery'}</span>
+                      <span>Book</span>
+                      <span>Contact</span>
+                    </div>
                   </div>
                 )}
               </div>

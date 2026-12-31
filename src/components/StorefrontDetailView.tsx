@@ -63,6 +63,7 @@ import {
   getCardStyleClass,
   getFontClass,
   getSafeMapEmbedUrl,
+  getWebsiteTemplateById,
   MANDATORY_STORE_PAGES,
   resolveWebsiteConfig,
 } from '../data/websiteDefaults';
@@ -352,9 +353,34 @@ export function StorefrontDetailView({
     websiteConfig.bgColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.bgColor)
       ? websiteConfig.bgColor
       : '#ffffff';
-  const isDarkFooter = websiteConfig.footerTheme !== 'light';
+  const activeTpl = getWebsiteTemplateById(websiteConfig.templateId);
+  const isDarkTheme = websiteConfig.themeMode === 'dark';
+  const surfaceColor =
+    websiteConfig.surfaceColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.surfaceColor)
+      ? websiteConfig.surfaceColor
+      : isDarkTheme
+        ? '#18181b'
+        : '#ffffff';
+  const mutedTextColor =
+    websiteConfig.mutedTextColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.mutedTextColor)
+      ? websiteConfig.mutedTextColor
+      : isDarkTheme
+        ? '#a1a1aa'
+        : '#64748b';
+  const accentTextColor =
+    websiteConfig.accentTextColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.accentTextColor)
+      ? websiteConfig.accentTextColor
+      : '#ffffff';
+  const heroLayout = websiteConfig.heroLayout ?? activeTpl.heroLayout ?? 'split';
+  const serviceLayout = websiteConfig.serviceLayout ?? activeTpl.serviceLayout ?? 'cards';
+  const showQuickActionsBar = Boolean(websiteConfig.quickActionsBar);
+  const isIndividual = websiteConfig.audienceType === 'individual';
+  const isDarkFooter = isDarkTheme || websiteConfig.footerTheme !== 'light';
+  const borderSubtle = isDarkTheme ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.09)';
   const btnRadius = getButtonRadiusClass(websiteConfig.buttonStyle);
-  const cardCls = getCardStyleClass(websiteConfig.cardStyle);
+  const cardCls = isDarkTheme
+    ? 'border rounded-2xl'
+    : getCardStyleClass(websiteConfig.cardStyle);
   const fontCls = getFontClass(websiteConfig.fontPairing);
   const siteTitle = websiteConfig.websiteTitle?.trim() || business.name;
   const effectiveLogo = business.logoUrl;
@@ -856,13 +882,182 @@ export function StorefrontDetailView({
   const renderServiceCard = (svc: PublicBusinessServiceSummary) => {
     const picked = selectedServiceIds.includes(svc.id);
     const priceLabel = formatServicePrice(svc, currencyLabel);
+
+    if (serviceLayout === 'toggle_list') {
+      return (
+        <article
+          key={svc.id}
+          className="px-4 sm:px-5 py-4 flex items-center justify-between gap-4 transition-colors"
+          style={{
+            backgroundColor: picked ? `${accent}14` : surfaceColor,
+            borderBottom: `1px solid ${borderSubtle}`,
+          }}
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            <button
+              type="button"
+              onClick={() => setSelectedServiceDetail(svc)}
+              className="text-left w-full group cursor-pointer"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <h3
+                  className={`${fontCls} text-[15px] font-extrabold leading-snug group-hover:underline`}
+                  style={{ color: primaryColor }}
+                >
+                  {svc.name}
+                </h3>
+                {svc.isPackage && (
+                  <span
+                    className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-md"
+                    style={{ backgroundColor: accent, color: accentTextColor }}
+                  >
+                    Package
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs">
+                {showPrices && (
+                  <span className="font-extrabold tabular-nums" style={{ color: accent }}>
+                    {priceLabel}
+                  </span>
+                )}
+                <span className="font-mono tabular-nums" style={{ color: mutedTextColor }}>
+                  {formatDurationLabel(svc.durationMinutes)}
+                </span>
+              </div>
+              {svc.description && (
+                <p className="text-xs mt-1 line-clamp-2 leading-relaxed" style={{ color: mutedTextColor }}>
+                  {svc.description}
+                </p>
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => openBookingWithService(svc, branchAppointments ? 'book' : 'queue')}
+            aria-label={`${branchAppointments ? 'Book' : 'Queue'} ${svc.name}`}
+            className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer group"
+          >
+            <span
+              className={`hidden sm:inline-flex px-3 py-1.5 text-xs font-extrabold ${btnRadius}`}
+              style={{
+                backgroundColor: picked ? accent : isDarkTheme ? 'rgba(255,255,255,0.08)' : primaryColor,
+                color: picked ? accentTextColor : isDarkTheme ? primaryColor : '#ffffff',
+              }}
+            >
+              {branchAppointments ? 'Select' : 'Queue'}
+            </span>
+            <span
+              className="w-11 h-6 rounded-full inline-flex items-center px-0.5 transition-colors"
+              style={{
+                backgroundColor: picked ? accent : isDarkTheme ? '#27272a' : '#e2e8f0',
+              }}
+            >
+              <span
+                className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                  picked ? 'translate-x-5' : ''
+                }`}
+              />
+            </span>
+          </button>
+        </article>
+      );
+    }
+
+    if (serviceLayout === 'rows') {
+      return (
+        <article
+          key={svc.id}
+          className={`flex items-center gap-3.5 sm:gap-4 p-3 sm:p-3.5 transition-all hover:shadow-md ${cardCls} ${
+            picked ? 'ring-2 ring-offset-1' : ''
+          }`}
+          style={{
+            backgroundColor: surfaceColor,
+            borderColor: picked ? accent : borderSubtle,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setSelectedServiceDetail(svc)}
+            className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden shrink-0 cursor-pointer"
+            style={{ backgroundColor: secondaryBg }}
+          >
+            {svc.imageUrl ? (
+              <img
+                src={svc.imageUrl}
+                alt={svc.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <Scissors className="w-6 h-6 opacity-50" style={{ color: accent }} />
+              </div>
+            )}
+          </button>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <button
+              type="button"
+              onClick={() => setSelectedServiceDetail(svc)}
+              className="text-left w-full group cursor-pointer"
+            >
+              <h3
+                className={`${fontCls} text-[15px] font-extrabold leading-snug truncate group-hover:underline`}
+                style={{ color: primaryColor }}
+              >
+                {svc.name}
+              </h3>
+              {svc.description && (
+                <p className="text-xs line-clamp-1 mt-0.5" style={{ color: mutedTextColor }}>
+                  {svc.description}
+                </p>
+              )}
+            </button>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {showPrices ? (
+                <span className="font-extrabold tabular-nums" style={{ color: accent }}>
+                  {priceLabel}
+                </span>
+              ) : (
+                <span style={{ color: mutedTextColor }}>Ask price</span>
+              )}
+              <span style={{ color: mutedTextColor }}>· {formatDurationLabel(svc.durationMinutes)}</span>
+              {svc.isPackage && (
+                <span
+                  className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide"
+                  style={{ backgroundColor: `${accent}20`, color: isDarkTheme ? accent : primaryColor }}
+                >
+                  Package
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openBookingWithService(svc, branchAppointments ? 'book' : 'queue')}
+            className={`px-3.5 sm:px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1 transition-transform active:scale-[0.97] cursor-pointer shrink-0 ${btnRadius}`}
+            style={{ backgroundColor: accent, color: accentTextColor }}
+          >
+            <span>{branchAppointments ? 'Book' : 'Queue'}</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </article>
+      );
+    }
+
     return (
       <article
         key={svc.id}
         className={`group overflow-hidden flex flex-col transition-all hover:shadow-md ${cardCls} ${
           picked ? 'ring-2 ring-offset-1' : ''
         }`}
-        style={picked ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}33` } : undefined}
+        style={{
+          backgroundColor: surfaceColor,
+          borderColor: picked ? accent : isDarkTheme ? borderSubtle : undefined,
+          boxShadow: picked ? `0 0 0 2px ${accent}33` : undefined,
+        }}
       >
         <div className="relative aspect-[4/4.3] overflow-hidden" style={{ backgroundColor: secondaryBg }}>
           {svc.imageUrl ? (
@@ -875,21 +1070,21 @@ export function StorefrontDetailView({
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center">
               <Scissors className="w-8 h-8 mb-2 opacity-50" style={{ color: accent }} />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: mutedTextColor }}>
                 {svc.category || business.category.replace('_', ' ')}
               </span>
             </div>
           )}
           <span
-            className={`absolute top-3 left-3 px-2.5 py-1 text-white text-[11px] font-bold shadow-xs ${btnRadius}`}
-            style={{ backgroundColor: accent }}
+            className={`absolute top-3 left-3 px-2.5 py-1 text-[11px] font-bold shadow-xs ${btnRadius}`}
+            style={{ backgroundColor: accent, color: accentTextColor }}
           >
             {formatDurationLabel(svc.durationMinutes)}
           </span>
           {svc.isPackage && (
             <span
-              className={`absolute top-3 right-3 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white ${btnRadius}`}
-              style={{ backgroundColor: primaryColor }}
+              className={`absolute top-3 right-3 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${btnRadius}`}
+              style={{ backgroundColor: isDarkTheme ? '#09090b' : primaryColor, color: '#ffffff' }}
             >
               Package
             </span>
@@ -907,7 +1102,7 @@ export function StorefrontDetailView({
                 {svc.name}
               </h3>
               {svc.description && (
-                <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                <p className="text-xs mt-1 line-clamp-2 leading-relaxed" style={{ color: mutedTextColor }}>
                   {svc.description}
                 </p>
               )}
@@ -932,20 +1127,23 @@ export function StorefrontDetailView({
                   {priceLabel}
                 </p>
                 {svc.options && svc.options.length > 0 && (
-                  <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                  <p className="text-[10px] font-semibold mt-0.5" style={{ color: mutedTextColor }}>
                     +{svc.options.length} option{svc.options.length > 1 ? 's' : ''}
                   </p>
                 )}
               </div>
             ) : (
-              <span className="text-xs text-slate-400">Ask price</span>
+              <span className="text-xs" style={{ color: mutedTextColor }}>Ask price</span>
             )}
 
             <button
               type="button"
               onClick={() => openBookingWithService(svc, branchAppointments ? 'book' : 'queue')}
-              className={`px-3.5 py-2 text-white text-xs font-bold inline-flex items-center gap-1 transition-transform active:scale-[0.97] cursor-pointer shrink-0 ${btnRadius}`}
-              style={{ backgroundColor: picked ? accent : primaryColor }}
+              className={`px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 transition-transform active:scale-[0.97] cursor-pointer shrink-0 ${btnRadius}`}
+              style={{
+                backgroundColor: picked || isDarkTheme ? accent : primaryColor,
+                color: picked || isDarkTheme ? accentTextColor : '#ffffff',
+              }}
             >
               <span>{branchAppointments ? 'Book' : 'Queue'}</span>
               <ArrowRight className="w-3 h-3" />
@@ -1127,7 +1325,13 @@ export function StorefrontDetailView({
       style={{ backgroundColor: pageBg, color: primaryColor }}
     >
       {/* Dedicated Salon Website Sticky Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+      <header
+        className="sticky top-0 z-30 backdrop-blur-md border-b"
+        style={{
+          backgroundColor: isDarkTheme ? 'rgba(12,12,14,0.92)' : 'rgba(255,255,255,0.95)',
+          borderColor: borderSubtle,
+        }}
+      >
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -1136,8 +1340,8 @@ export function StorefrontDetailView({
               className="flex items-center gap-2.5 min-w-0 cursor-pointer"
             >
               <div
-                className="w-10 h-10 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center text-white font-display font-extrabold text-sm shrink-0"
-                style={{ backgroundColor: accent }}
+                className="w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center font-display font-extrabold text-sm shrink-0"
+                style={{ backgroundColor: accent, color: accentTextColor, borderColor: borderSubtle }}
               >
                 {effectiveLogo && !logoFailed ? (
                   <img
@@ -1151,12 +1355,19 @@ export function StorefrontDetailView({
                   siteTitle.slice(0, 2).toUpperCase()
                 )}
               </div>
-              <span
-                className={`${fontCls} font-extrabold text-base truncate max-w-[220px] sm:max-w-[320px]`}
-                style={{ color: primaryColor }}
-              >
-                {siteTitle}
-              </span>
+              <div className="min-w-0 text-left">
+                <span
+                  className={`${fontCls} block font-extrabold text-base truncate max-w-[220px] sm:max-w-[320px]`}
+                  style={{ color: primaryColor }}
+                >
+                  {siteTitle}
+                </span>
+                {isIndividual && (
+                  <span className="block text-[11px] font-semibold truncate" style={{ color: mutedTextColor }}>
+                    Independent Artist{business.hostSalonName ? ` · at ${business.hostSalonName}` : ''}
+                  </span>
+                )}
+              </div>
             </button>
           </div>
 
@@ -1168,10 +1379,10 @@ export function StorefrontDetailView({
                   key={item.id}
                   type="button"
                   onClick={() => switchTab(item.id)}
-                  className={`px-3 py-2 rounded-lg text-[13.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    active ? 'text-[#0b1526] font-extrabold' : 'text-slate-600 hover:text-[#0b1526]'
+                  className={`px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap cursor-pointer ${
+                    active ? 'font-extrabold' : 'font-semibold hover:opacity-80'
                   }`}
-                  style={active ? { color: accent } : undefined}
+                  style={{ color: active ? accent : mutedTextColor }}
                 >
                   {item.label}
                 </button>
@@ -1185,13 +1396,18 @@ export function StorefrontDetailView({
                 type="button"
                 onClick={() => setCartOpen(true)}
                 aria-label="Open shopping bag"
-                className="relative w-10 h-10 rounded-full border border-slate-200 hover:border-slate-300 bg-white flex items-center justify-center text-[#0b1526] cursor-pointer"
+                className="relative w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+                style={{
+                  backgroundColor: surfaceColor,
+                  borderColor: borderSubtle,
+                  color: primaryColor,
+                }}
               >
                 <ShoppingBag className="w-[18px] h-[18px]" />
                 {cartCount > 0 && (
                   <span
-                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-white font-mono text-[10px] font-bold flex items-center justify-center tabular-nums"
-                    style={{ backgroundColor: accent }}
+                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums"
+                    style={{ backgroundColor: accent, color: accentTextColor }}
                   >
                     {cartCount}
                   </span>
@@ -1203,8 +1419,8 @@ export function StorefrontDetailView({
               type="button"
               onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
               disabled={isTemporarilyClosed || (!branchWalkIns && !branchAppointments)}
-              className="h-10 px-4 sm:px-5 rounded-full text-white text-xs sm:text-[13px] font-extrabold shadow-xs hover:opacity-95 disabled:opacity-45 whitespace-nowrap cursor-pointer"
-              style={{ background: brandGradient }}
+              className="h-10 px-4 sm:px-5 rounded-full text-xs sm:text-[13px] font-extrabold shadow-xs hover:opacity-95 disabled:opacity-45 whitespace-nowrap cursor-pointer"
+              style={{ background: brandGradient, color: accentTextColor }}
             >
               {branchAppointments ? 'Book Now' : 'Join Queue'}
             </button>
@@ -1212,7 +1428,10 @@ export function StorefrontDetailView({
         </div>
 
         {/* Mobile scrollable sub-navigation */}
-        <div className="lg:hidden border-t border-slate-100 px-3 py-2 flex items-center gap-1 overflow-x-auto bg-white">
+        <div
+          className="lg:hidden border-t px-3 py-2 flex items-center gap-1 overflow-x-auto"
+          style={{ backgroundColor: isDarkTheme ? '#0f0f12' : '#ffffff', borderColor: borderSubtle }}
+        >
           {navItems.map((item) => {
             const active = storeTab === item.id;
             return (
@@ -1220,10 +1439,12 @@ export function StorefrontDetailView({
                 key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? 'text-white' : 'text-slate-600 bg-slate-100'
-                }`}
-                style={active ? { backgroundColor: accent } : undefined}
+                className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                style={
+                  active
+                    ? { backgroundColor: accent, color: accentTextColor }
+                    : { backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : '#f1f5f9', color: mutedTextColor }
+                }
               >
                 {item.label}
               </button>
@@ -1244,12 +1465,19 @@ export function StorefrontDetailView({
 
       {/* Utility sub-strip for non-custom-domain visitors */}
       {!isCustomDomain && onBack && (
-        <div className="bg-slate-50 border-b border-slate-200/70 px-4 sm:px-6 py-2">
+        <div
+          className="border-b px-4 sm:px-6 py-2"
+          style={{
+            backgroundColor: isDarkTheme ? '#131316' : '#f8fafc',
+            borderColor: borderSubtle,
+            color: mutedTextColor,
+          }}
+        >
           <div className="max-w-[1280px] mx-auto flex items-center justify-between gap-3 text-xs">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+              className="inline-flex items-center gap-1.5 font-semibold hover:opacity-80 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               All salons on SokoStyle
@@ -1258,7 +1486,7 @@ export function StorefrontDetailView({
               <button
                 type="button"
                 onClick={onToggleFavorite}
-                className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold hover:opacity-80 cursor-pointer"
               >
                 <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-red-500 text-red-500' : ''}`} />
                 <span className="hidden sm:inline">{isFavorite ? 'Saved' : 'Save'}</span>
@@ -1266,7 +1494,7 @@ export function StorefrontDetailView({
               <button
                 type="button"
                 onClick={() => setQrOpen(true)}
-                className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold hover:opacity-80 cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">QR</span>
@@ -1274,7 +1502,7 @@ export function StorefrontDetailView({
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold hover:opacity-80 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{copiedLink ? 'Copied' : 'Share'}</span>
@@ -1300,22 +1528,397 @@ export function StorefrontDetailView({
                 const leftCol = collagePhotos.filter((_, idx) => idx % 2 === 0);
                 const rightCol = collagePhotos.filter((_, idx) => idx % 2 === 1);
                 const trustPills = (websiteConfig.heroTrustPills ?? []).filter((p) => p.trim());
+                const heroCoverSrc =
+                  effectiveCover && !coverFailed ? effectiveCover : galleryEntries[0]?.imageUrl;
+
+                const quickActionsRow = showQuickActionsBar ? (
+                  <div
+                    className="border-b"
+                    style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+                  >
+                    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 grid grid-cols-5 gap-2 sm:gap-4 max-w-2xl lg:max-w-[1280px]">
+                      {contactPhone ? (
+                        <a
+                          href={`tel:${contactPhone.replace(/\s+/g, '')}`}
+                          className="flex flex-col items-center gap-1.5 text-center group"
+                        >
+                          <span
+                            className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                            style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                          >
+                            <Phone className="w-4 h-4" />
+                          </span>
+                          <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>Call</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => switchTab('contact')}
+                          className="flex flex-col items-center gap-1.5 text-center cursor-pointer"
+                        >
+                          <span
+                            className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                            style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                          >
+                            <Phone className="w-4 h-4" />
+                          </span>
+                          <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>Contact</span>
+                        </button>
+                      )}
+                      <a
+                        href={waHref || '#contact'}
+                        target={waHref ? '_blank' : undefined}
+                        rel={waHref ? 'noreferrer' : undefined}
+                        onClick={(e) => {
+                          if (!waHref) {
+                            e.preventDefault();
+                            switchTab('contact');
+                          }
+                        }}
+                        className="flex flex-col items-center gap-1.5 text-center group"
+                      >
+                        <span
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                          style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>Message</span>
+                      </a>
+                      <a
+                        href={mapsHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex flex-col items-center gap-1.5 text-center group"
+                      >
+                        <span
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                          style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                        >
+                          <Navigation className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>Direction</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLink()}
+                        className="flex flex-col items-center gap-1.5 text-center cursor-pointer group"
+                      >
+                        <span
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                          style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                        >
+                          <Copy className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>
+                          {copiedLink ? 'Copied' : 'Share'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQrOpen(true)}
+                        className="flex flex-col items-center gap-1.5 text-center cursor-pointer group"
+                      >
+                        <span
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                          style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : accent, color: isDarkTheme ? accent : accentTextColor }}
+                        >
+                          <QrCode className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-bold" style={{ color: mutedTextColor }}>QR</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null;
+
+                if (heroLayout === 'card_sheet') {
+                  return (
+                    <section key="hero" style={{ backgroundColor: pageBg }}>
+                      <div className="relative h-64 sm:h-80 lg:h-[380px] overflow-hidden bg-slate-950">
+                        {heroCoverSrc ? (
+                          <img
+                            src={heroCoverSrc}
+                            alt={siteTitle}
+                            referrerPolicy="no-referrer"
+                            onError={() => setCoverFailed(true)}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-gradient-to-br from-slate-900 to-slate-800" />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+                      </div>
+                      <div
+                        className="max-w-[1280px] mx-auto px-4 sm:px-6 -mt-12 sm:-mt-16 relative z-10"
+                      >
+                        <div
+                          className="rounded-t-[28px] border border-b-0 px-5 sm:px-8 pt-6 pb-8 space-y-5 shadow-xl"
+                          style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-center gap-4 min-w-0">
+                              <div
+                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-[3px] shrink-0 flex items-center justify-center font-extrabold text-xl"
+                                style={{
+                                  borderColor: accent,
+                                  backgroundColor: isDarkTheme ? '#27272a' : secondaryBg,
+                                  color: primaryColor,
+                                }}
+                              >
+                                {effectiveLogo && !logoFailed ? (
+                                  <img
+                                    src={effectiveLogo}
+                                    alt={`${siteTitle} logo`}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  siteTitle.slice(0, 2).toUpperCase()
+                                )}
+                              </div>
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider"
+                                    style={{ backgroundColor: accent, color: accentTextColor }}
+                                  >
+                                    {isIndividual ? 'Independent Artist' : openStatusLabel}
+                                  </span>
+                                  {avgRating && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: primaryColor }}>
+                                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                                      {avgRating} ({storeReviews.length})
+                                    </span>
+                                  )}
+                                </div>
+                                <h1 className={`${fontCls} text-2xl sm:text-4xl font-extrabold leading-tight`} style={{ color: primaryColor }}>
+                                  {rawTitle}
+                                </h1>
+                                <p className="text-xs sm:text-sm" style={{ color: mutedTextColor }}>
+                                  {selectedBranch?.address || selectedBranch?.district || business.primaryDistrict}
+                                  {isIndividual && business.hostSalonName ? ` · Hosted at ${business.hostSalonName}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                              {branchAppointments && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBookingWithService(undefined, 'book')}
+                                  disabled={isTemporarilyClosed}
+                                  className={`px-6 py-3 text-sm font-extrabold inline-flex items-center gap-2 shadow-md hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                                  style={{ background: brandGradient, color: accentTextColor }}
+                                >
+                                  <CalendarClock className="w-4 h-4" />
+                                  Book Now
+                                </button>
+                              )}
+                              {branchWalkIns && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBookingWithService(undefined, 'queue')}
+                                  disabled={isTemporarilyClosed}
+                                  className={`px-5 py-3 text-sm font-extrabold border inline-flex items-center gap-2 cursor-pointer ${btnRadius}`}
+                                  style={{
+                                    borderColor: borderSubtle,
+                                    color: primaryColor,
+                                    backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.06)' : secondaryBg,
+                                  }}
+                                >
+                                  <Ticket className="w-4 h-4" />
+                                  Join Queue
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {(sec.subtitle?.trim() || business.description) && (
+                            <p className="text-sm sm:text-base max-w-3xl leading-relaxed" style={{ color: mutedTextColor }}>
+                              {sec.subtitle?.trim() || business.description}
+                            </p>
+                          )}
+                          {business.branches.length > 1 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {business.branches.map((b) => (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() => onChangeBranch(b.id)}
+                                  className={`px-3.5 py-2 border text-xs font-bold cursor-pointer ${btnRadius}`}
+                                  style={
+                                    selectedBranch?.id === b.id
+                                      ? { background: brandGradient, color: accentTextColor, borderColor: 'transparent' }
+                                      : { backgroundColor: surfaceColor, borderColor: borderSubtle, color: primaryColor }
+                                  }
+                                >
+                                  {b.name} · {b.district}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      {quickActionsRow}
+                    </section>
+                  );
+                }
+
+                if (heroLayout === 'full_cover') {
+                  return (
+                    <section key="hero">
+                      <div className="relative min-h-[380px] sm:min-h-[440px] lg:min-h-[500px] overflow-hidden bg-slate-950 flex items-end">
+                        {heroCoverSrc && (
+                          <img
+                            src={heroCoverSrc}
+                            alt={siteTitle}
+                            referrerPolicy="no-referrer"
+                            onError={() => setCoverFailed(true)}
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/15" />
+                        <div className="relative z-10 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-4 text-white">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="px-3 py-1 rounded-md text-[11px] font-extrabold uppercase tracking-wider"
+                              style={{ backgroundColor: accent, color: accentTextColor }}
+                            >
+                              {isIndividual ? 'Independent Artist' : openStatusLabel}
+                            </span>
+                            {avgRating && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-white/90">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                {avgRating} ({storeReviews.length} reviews)
+                              </span>
+                            )}
+                          </div>
+                          <h1 className={`${fontCls} text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.04] max-w-3xl`}>
+                            {rawTitle}
+                          </h1>
+                          {(sec.subtitle?.trim() || business.description) && (
+                            <p className="text-sm sm:text-base text-white/85 max-w-2xl leading-relaxed">
+                              {sec.subtitle?.trim() || business.description}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-3 pt-2">
+                            {branchAppointments && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingWithService(undefined, 'book')}
+                                disabled={isTemporarilyClosed}
+                                className={`px-6 py-3.5 text-sm font-extrabold inline-flex items-center gap-2 shadow-lg hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                                style={{ background: brandGradient, color: accentTextColor }}
+                              >
+                                <CalendarClock className="w-4 h-4" />
+                                Book an appointment
+                              </button>
+                            )}
+                            {branchWalkIns && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingWithService(undefined, 'queue')}
+                                disabled={isTemporarilyClosed}
+                                className={`px-6 py-3.5 bg-white/15 backdrop-blur-sm border border-white/30 text-white text-sm font-extrabold inline-flex items-center gap-2 hover:bg-white/25 cursor-pointer ${btnRadius}`}
+                              >
+                                <Ticket className="w-4 h-4" />
+                                Join walk-in queue
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {quickActionsRow}
+                    </section>
+                  );
+                }
+
+                if (heroLayout === 'centered_editorial') {
+                  return (
+                    <section
+                      key="hero"
+                      className="border-b"
+                      style={{ backgroundColor: secondaryBg, borderColor: borderSubtle }}
+                    >
+                      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-18 text-center space-y-5">
+                        {effectiveLogo && !logoFailed && (
+                          <img
+                            src={effectiveLogo}
+                            alt={`${siteTitle} logo`}
+                            referrerPolicy="no-referrer"
+                            className="w-20 h-20 rounded-full object-cover mx-auto border-[3px] shadow-md"
+                            style={{ borderColor: accent }}
+                          />
+                        )}
+                        <p className="text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
+                          {isIndividual ? 'Independent Artist' : openStatusLabel} · {selectedBranch?.district || business.primaryDistrict}
+                          {isIndividual && business.hostSalonName ? ` · Hosted at ${business.hostSalonName}` : ''}
+                        </p>
+                        <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold leading-[1.06]`} style={{ color: primaryColor }}>
+                          {rawTitle}
+                        </h1>
+                        {(sec.subtitle?.trim() || business.description) && (
+                          <p className="text-base leading-relaxed max-w-xl mx-auto" style={{ color: mutedTextColor }}>
+                            {sec.subtitle?.trim() || business.description}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                          {branchAppointments && (
+                            <button
+                              type="button"
+                              onClick={() => openBookingWithService(undefined, 'book')}
+                              disabled={isTemporarilyClosed}
+                              className={`px-7 py-3.5 text-sm font-extrabold inline-flex items-center gap-2 shadow-md cursor-pointer ${btnRadius}`}
+                              style={{ background: brandGradient, color: accentTextColor }}
+                            >
+                              <CalendarClock className="w-4 h-4" />
+                              Book an appointment
+                            </button>
+                          )}
+                          {branchWalkIns && (
+                            <button
+                              type="button"
+                              onClick={() => openBookingWithService(undefined, 'queue')}
+                              disabled={isTemporarilyClosed}
+                              className={`px-6 py-3.5 border text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${btnRadius}`}
+                              style={{ borderColor: borderSubtle, color: primaryColor, backgroundColor: surfaceColor }}
+                            >
+                              <Ticket className="w-4 h-4" />
+                              Join queue
+                            </button>
+                          )}
+                        </div>
+                        {heroCoverSrc && (
+                          <div className="pt-4">
+                            <img
+                              src={heroCoverSrc}
+                              alt={siteTitle}
+                              referrerPolicy="no-referrer"
+                              className="w-full max-h-[380px] object-cover rounded-3xl shadow-xl border"
+                              style={{ borderColor: borderSubtle }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                      {quickActionsRow}
+                    </section>
+                  );
+                }
+
                 return (
                   <section
                     key="hero"
-                    className="border-b border-slate-200/70 overflow-hidden"
-                    style={{ backgroundColor: secondaryBg }}
+                    className="border-b overflow-hidden"
+                    style={{ backgroundColor: secondaryBg, borderColor: borderSubtle }}
                   >
                     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                       <div className="lg:col-span-6 space-y-5">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          {websiteConfig.heroBadge?.trim() && (
+                          {(websiteConfig.heroBadge?.trim() || isIndividual) && (
                             <span
-                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-slate-200/80 text-[11px] font-extrabold shadow-xs"
-                              style={{ color: accent }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-extrabold shadow-xs"
+                              style={{ backgroundColor: surfaceColor, borderColor: borderSubtle, color: accent }}
                             >
                               <Sparkles className="w-3.5 h-3.5" />
-                              {websiteConfig.heroBadge.trim()}
+                              {websiteConfig.heroBadge?.trim() || 'Independent Artist'}
                             </span>
                           )}
                           <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
@@ -1344,7 +1947,7 @@ export function StorefrontDetailView({
                         </h1>
 
                         {(sec.subtitle?.trim() || business.description) && (
-                          <p className="text-base text-slate-600 leading-relaxed max-w-[52ch]">
+                          <p className="text-base leading-relaxed max-w-[52ch]" style={{ color: mutedTextColor }}>
                             {sec.subtitle?.trim() || business.description}
                           </p>
                         )}
@@ -1356,12 +1959,12 @@ export function StorefrontDetailView({
                                 key={b.id}
                                 type="button"
                                 onClick={() => onChangeBranch(b.id)}
-                                className={`px-3.5 py-2 border text-xs font-bold cursor-pointer ${btnRadius} ${
+                                className={`px-3.5 py-2 border text-xs font-bold cursor-pointer ${btnRadius}`}
+                                style={
                                   selectedBranch?.id === b.id
-                                    ? 'text-white border-transparent'
-                                    : 'bg-white border-slate-300 text-slate-700'
-                                }`}
-                                style={selectedBranch?.id === b.id ? { background: brandGradient } : undefined}
+                                    ? { background: brandGradient, color: accentTextColor, borderColor: 'transparent' }
+                                    : { backgroundColor: surfaceColor, borderColor: borderSubtle, color: primaryColor }
+                                }
                               >
                                 {b.name} · {b.district}
                               </button>
@@ -1375,8 +1978,8 @@ export function StorefrontDetailView({
                               type="button"
                               onClick={() => openBookingWithService(undefined, 'book')}
                               disabled={isTemporarilyClosed}
-                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-md hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
-                              style={{ background: brandGradient }}
+                              className={`px-6 py-3.5 text-sm font-extrabold inline-flex items-center gap-2 shadow-md hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                              style={{ background: brandGradient, color: accentTextColor }}
                             >
                               <CalendarClock className="w-4 h-4" />
                               Book an appointment
@@ -1387,8 +1990,11 @@ export function StorefrontDetailView({
                               type="button"
                               onClick={() => openBookingWithService(undefined, 'queue')}
                               disabled={isTemporarilyClosed}
-                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-45 cursor-pointer ${btnRadius}`}
-                              style={{ backgroundColor: primaryColor }}
+                              className={`px-6 py-3.5 text-sm font-extrabold inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                              style={{
+                                backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : primaryColor,
+                                color: '#ffffff',
+                              }}
                             >
                               <Ticket className="w-4 h-4" />
                               Join walk-in queue
@@ -1398,8 +2004,8 @@ export function StorefrontDetailView({
                             <button
                               type="button"
                               onClick={() => switchTab('products')}
-                              className={`px-5 py-3.5 bg-white border border-slate-300 text-sm font-bold inline-flex items-center gap-2 hover:border-slate-500 cursor-pointer ${btnRadius}`}
-                              style={{ color: primaryColor }}
+                              className={`px-5 py-3.5 border text-sm font-bold inline-flex items-center gap-2 hover:opacity-85 cursor-pointer ${btnRadius}`}
+                              style={{ backgroundColor: surfaceColor, borderColor: borderSubtle, color: primaryColor }}
                             >
                               <ShoppingBag className="w-4 h-4" />
                               Shop products
@@ -1412,7 +2018,8 @@ export function StorefrontDetailView({
                             {trustPills.map((pill) => (
                               <span
                                 key={pill}
-                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold"
+                                style={{ color: mutedTextColor }}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
                                 {pill}
@@ -1437,14 +2044,14 @@ export function StorefrontDetailView({
                                 : business.staffNames.slice(0, 3).map((name) => (
                                     <span
                                       key={name}
-                                      className="w-8 h-8 rounded-full ring-2 ring-white text-[10px] font-bold text-white flex items-center justify-center"
-                                      style={{ background: brandGradient }}
+                                      className="w-8 h-8 rounded-full ring-2 ring-white text-[10px] font-bold flex items-center justify-center"
+                                      style={{ background: brandGradient, color: accentTextColor }}
                                     >
                                       {name.slice(0, 2).toUpperCase()}
                                     </span>
                                   ))}
                             </div>
-                            <div className="text-xs text-slate-700">
+                            <div className="text-xs" style={{ color: mutedTextColor }}>
                               {avgRating && (
                                 <p className="inline-flex items-center gap-1 font-semibold">
                                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
@@ -1453,7 +2060,7 @@ export function StorefrontDetailView({
                                 </p>
                               )}
                               {websiteConfig.socialProofLabel?.trim() && (
-                                <p className="text-[11px] font-semibold text-slate-500">
+                                <p className="text-[11px] font-semibold" style={{ color: mutedTextColor }}>
                                   {websiteConfig.socialProofLabel.trim()}
                                 </p>
                               )}
@@ -1471,9 +2078,10 @@ export function StorefrontDetailView({
                                   key={item.id || idx}
                                   type="button"
                                   onClick={() => switchTab('gallery')}
-                                  className={`block w-full overflow-hidden rounded-3xl border border-white/80 shadow-lg bg-slate-100 cursor-pointer group ${
+                                  className={`block w-full overflow-hidden rounded-3xl border shadow-lg bg-slate-100 cursor-pointer group ${
                                     idx === 0 ? 'aspect-[4/5]' : 'aspect-square'
                                   }`}
+                                  style={{ borderColor: borderSubtle }}
                                 >
                                   <img
                                     src={item.imageUrl}
@@ -1490,9 +2098,10 @@ export function StorefrontDetailView({
                                   key={item.id || idx}
                                   type="button"
                                   onClick={() => switchTab('gallery')}
-                                  className={`block w-full overflow-hidden rounded-3xl border border-white/80 shadow-lg bg-slate-100 cursor-pointer group ${
+                                  className={`block w-full overflow-hidden rounded-3xl border shadow-lg bg-slate-100 cursor-pointer group ${
                                     idx === 0 ? 'aspect-square' : 'aspect-[4/5]'
                                   }`}
+                                  style={{ borderColor: borderSubtle }}
                                 >
                                   <img
                                     src={item.imageUrl}
@@ -1505,20 +2114,16 @@ export function StorefrontDetailView({
                             </div>
                           </div>
                         ) : (
-                          <div className="aspect-[16/11] rounded-3xl overflow-hidden border border-slate-200/80 shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]">
-                            {effectiveCover && !coverFailed ? (
+                          <div
+                            className="aspect-[16/11] rounded-3xl overflow-hidden border shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]"
+                            style={{ borderColor: borderSubtle }}
+                          >
+                            {heroCoverSrc ? (
                               <img
-                                src={effectiveCover}
+                                src={heroCoverSrc}
                                 alt={siteTitle}
                                 referrerPolicy="no-referrer"
                                 onError={() => setCoverFailed(true)}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : galleryEntries[0]?.imageUrl ? (
-                              <img
-                                src={galleryEntries[0].imageUrl}
-                                alt={`${siteTitle} work`}
-                                referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                               />
                             ) : (
@@ -1534,6 +2139,7 @@ export function StorefrontDetailView({
                         )}
                       </div>
                     </div>
+                    {quickActionsRow}
                   </section>
                 );
               }
@@ -1541,12 +2147,15 @@ export function StorefrontDetailView({
               if (sec.id === 'intro' || sec.id === 'custom_info') {
                 return (
                   <section key={sec.id} className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
-                    <div className={`p-6 sm:p-8 ${cardCls}`}>
+                    <div
+                      className={`p-6 sm:p-8 ${cardCls}`}
+                      style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+                    >
                       <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
                         {sec.title?.trim() || (sec.id === 'intro' ? `About ${siteTitle}` : 'Good to know')}
                       </h2>
                       {(sec.body?.trim() || sec.subtitle?.trim() || business.description) && (
-                        <p className="text-sm sm:text-base text-slate-600 mt-3 max-w-3xl leading-relaxed">
+                        <p className="text-sm sm:text-base mt-3 max-w-3xl leading-relaxed" style={{ color: mutedTextColor }}>
                           {sec.body?.trim() || sec.subtitle?.trim() || business.description}
                         </p>
                       )}
@@ -1556,6 +2165,7 @@ export function StorefrontDetailView({
               }
 
               if (sec.id === 'services' && branchServices.length > 0) {
+                const homeServices = branchServices.slice(0, websiteConfig.homepageServicesCount ?? 10);
                 return (
                   <section key="services" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-6">
                     <div className="flex items-end justify-between gap-4">
@@ -1563,7 +2173,7 @@ export function StorefrontDetailView({
                         <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
                           {sec.title?.trim() || 'Popular services'}
                         </h2>
-                        <p className="text-sm text-slate-500 mt-1">
+                        <p className="text-sm mt-1" style={{ color: mutedTextColor }}>
                           {sec.subtitle?.trim() || `Clear prices in ${currencyLabel} before you book or walk in.`}
                         </p>
                       </div>
@@ -1577,9 +2187,22 @@ export function StorefrontDetailView({
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                      {branchServices.slice(0, websiteConfig.homepageServicesCount ?? 10).map(renderServiceCard)}
-                    </div>
+                    {serviceLayout === 'toggle_list' ? (
+                      <div
+                        className="rounded-2xl border overflow-hidden"
+                        style={{ borderColor: borderSubtle, backgroundColor: surfaceColor }}
+                      >
+                        {homeServices.map(renderServiceCard)}
+                      </div>
+                    ) : serviceLayout === 'rows' ? (
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                        {homeServices.map(renderServiceCard)}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                        {homeServices.map(renderServiceCard)}
+                      </div>
+                    )}
                   </section>
                 );
               }
@@ -2214,8 +2837,22 @@ export function StorefrontDetailView({
             )}
 
             {filteredServices.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+              <div
+                className="border rounded-2xl p-10 text-center text-sm"
+                style={{ backgroundColor: surfaceColor, borderColor: borderSubtle, color: mutedTextColor }}
+              >
                 No services published yet.
+              </div>
+            ) : serviceLayout === 'toggle_list' ? (
+              <div
+                className="rounded-2xl border overflow-hidden"
+                style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+              >
+                {filteredServices.map(renderServiceCard)}
+              </div>
+            ) : serviceLayout === 'rows' ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                {filteredServices.map(renderServiceCard)}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -3531,9 +4168,10 @@ export function StorefrontDetailView({
       <footer
         className={`mt-16 border-t ${
           isDarkFooter
-            ? 'bg-[#0b1526] border-slate-800/80 text-slate-300'
+            ? 'border-white/10 text-slate-300'
             : 'bg-white border-slate-200 text-slate-600'
         }`}
+        style={isDarkFooter ? { backgroundColor: isDarkTheme ? '#09090b' : '#0b1526' } : undefined}
       >
         <div className="max-w-[1280px] mx-auto px-6 pt-14 pb-24 md:pb-16 sm:pt-16">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
@@ -3711,6 +4349,9 @@ export function StorefrontDetailView({
       <MobileBottomNav
         items={salonBottomNavItems}
         accentColor={accent}
+        accentTextColor={accentTextColor}
+        dark={isDarkTheme}
+        floatingDock={Boolean(activeTpl.floatingBottomDock)}
         ariaLabel={`${business.name} mobile navigation`}
       />
 
@@ -3721,8 +4362,8 @@ export function StorefrontDetailView({
           target="_blank"
           rel="noreferrer"
           aria-label={`Message ${business.name} on WhatsApp`}
-          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-[43] w-13 h-13 rounded-full text-white shadow-xl flex items-center justify-center hover:scale-105 transition-transform"
-          style={{ backgroundColor: accent }}
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-[43] w-13 h-13 rounded-full shadow-xl flex items-center justify-center hover:scale-105 transition-transform"
+          style={{ backgroundColor: accent, color: accentTextColor }}
         >
           <MessageCircle className="w-6 h-6" />
         </a>,
