@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Archive, Pencil, Check, X, ShoppingBag, Copy, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Archive, Pencil, Check, X, ShoppingBag, Copy, ArrowUp, ArrowDown, MessageCircle } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
 import {
@@ -106,9 +106,24 @@ export function ServicesAndResourcesView({
   const [prodCategory, setProdCategory] = useState('Hair care');
   const [prodDesc, setProdDesc] = useState('');
   const [prodPrice, setProdPrice] = useState(15000);
+  const [prodComparePrice, setProdComparePrice] = useState('');
+  const [prodAskWhatsApp, setProdAskWhatsApp] = useState(false);
+  const [prodVariantLabel, setProdVariantLabel] = useState('');
+  const [prodVariantsInput, setProdVariantsInput] = useState('');
   const [prodStock, setProdStock] = useState(10);
   const [prodImageUrl, setProdImageUrl] = useState('');
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
+
+  const resetProductForm = () => {
+    setEditingProduct(null);
+    setProdName('');
+    setProdDesc('');
+    setProdImageUrl('');
+    setProdComparePrice('');
+    setProdAskWhatsApp(false);
+    setProdVariantLabel('');
+    setProdVariantsInput('');
+  };
 
   useEffect(() => {
     let active = true;
@@ -1019,18 +1034,13 @@ export function ServicesAndResourcesView({
                   {editingProduct ? `Edit product — ${editingProduct.name}` : 'Add retail product'}
                 </h3>
                 <p className="text-xs text-neutral-500 mt-0.5">
-                  Published automatically on your salon website at <span className="font-mono">/products</span> with WhatsApp cart checkout.
+                  Published automatically on your salon website at <span className="font-mono">/products</span> with WhatsApp price inquiry, size/option selection, and cart checkout.
                 </p>
               </div>
               {editingProduct && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditingProduct(null);
-                    setProdName('');
-                    setProdDesc('');
-                    setProdImageUrl('');
-                  }}
+                  onClick={resetProductForm}
                   className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 cursor-pointer"
                   aria-label="Cancel edit"
                 >
@@ -1062,8 +1072,10 @@ export function ServicesAndResourcesView({
                   className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
                 />
               </label>
-              <label className="block">
-                <span className="text-xs font-medium text-neutral-700">Price (RWF)</span>
+              <label className={`block ${prodAskWhatsApp ? 'opacity-60' : ''}`}>
+                <span className="text-xs font-medium text-neutral-700">
+                  {prodAskWhatsApp ? 'Price (hidden)' : 'Price (RWF)'}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -1091,6 +1103,15 @@ export function ServicesAndResourcesView({
                     setError('Enter a product name.');
                     return;
                   }
+                  const parsedCompare = prodComparePrice.trim()
+                    ? Math.max(0, Math.round(Number(prodComparePrice) || 0))
+                    : null;
+                  const parsedVariants = prodVariantsInput
+                    .split(',')
+                    .map((v) => v.trim().slice(0, 32))
+                    .filter(Boolean)
+                    .slice(0, 20);
+                  const cleanVariantLabel = prodVariantLabel.trim().slice(0, 40);
                   setSaving(true);
                   setError(null);
                   try {
@@ -1101,9 +1122,12 @@ export function ServicesAndResourcesView({
                         description: prodDesc.trim().slice(0, 300),
                         imageUrl: prodImageUrl.trim().slice(0, 180000),
                         priceRwf: Math.max(0, Math.round(prodPrice)),
+                        compareAtPriceRwf: parsedCompare && parsedCompare > 0 ? parsedCompare : null,
+                        askPriceOnWhatsApp: prodAskWhatsApp,
+                        variantLabel: cleanVariantLabel,
+                        variants: parsedVariants,
                         stockQty: Math.max(0, Math.round(prodStock)),
                       });
-                      setEditingProduct(null);
                       showToast(`Updated "${prodName.trim()}" and synced shop.`);
                     } else {
                       await createProduct(user, business.id, {
@@ -1112,13 +1136,15 @@ export function ServicesAndResourcesView({
                         description: prodDesc,
                         imageUrl: prodImageUrl,
                         priceRwf: prodPrice,
+                        ...(parsedCompare && parsedCompare > 0 ? { compareAtPriceRwf: parsedCompare } : {}),
+                        askPriceOnWhatsApp: prodAskWhatsApp,
+                        ...(cleanVariantLabel ? { variantLabel: cleanVariantLabel } : {}),
+                        ...(parsedVariants.length > 0 ? { variants: parsedVariants } : {}),
                         stockQty: prodStock,
                       });
                       showToast(`Added "${prodName.trim()}" to your retail shop.`);
                     }
-                    setProdName('');
-                    setProdDesc('');
-                    setProdImageUrl('');
+                    resetProductForm();
                     setProducts(await loadProducts(business.id));
                     await onRefresh();
                   } catch (err) {
@@ -1133,6 +1159,55 @@ export function ServicesAndResourcesView({
                 {editingProduct ? 'Save' : 'Add product'}
               </button>
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-1">
+              <label className={`block ${prodAskWhatsApp ? 'opacity-60' : ''}`}>
+                <span className="text-xs font-medium text-neutral-700">
+                  Original / Sale price (RWF, optional)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={prodComparePrice}
+                  onChange={(e) => setProdComparePrice(e.target.value)}
+                  placeholder="e.g. 32000 (shows SALE badge)"
+                  className="mt-1 w-full px-3 py-2 text-xs font-mono tabular-nums border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Option label (optional)</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={prodVariantLabel}
+                  onChange={(e) => setProdVariantLabel(e.target.value)}
+                  placeholder="e.g. Select Size, Length, Shade"
+                  className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Options / Sizes (comma-separated)</span>
+                <input
+                  type="text"
+                  value={prodVariantsInput}
+                  onChange={(e) => setProdVariantsInput(e.target.value)}
+                  placeholder='e.g. 38, 39, 40, 41 or 14", 16", 18"'
+                  className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-[#006e51] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={prodAskWhatsApp}
+                onChange={(e) => setProdAskWhatsApp(e.target.checked)}
+                className="w-4 h-4 rounded border-emerald-400 accent-[#006e51]"
+              />
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Ask price on WhatsApp (hide fixed price on the storefront)</span>
+            </label>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
               <label className="block">
@@ -1214,9 +1289,27 @@ export function ServicesAndResourcesView({
                             )}
                             <div className="min-w-0">
                               <p className="truncate">{prod.name}</p>
-                              {prod.status === 'archived' && (
-                                <span className="text-[10px] text-amber-700 font-semibold">Archived</span>
-                              )}
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                {prod.status === 'archived' && (
+                                  <span className="text-[10px] text-amber-700 font-semibold">Archived</span>
+                                )}
+                                {prod.askPriceOnWhatsApp && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-[#006e51] border border-emerald-200 text-[10px] font-bold">
+                                    <MessageCircle className="w-2.5 h-2.5" />
+                                    Ask on WhatsApp
+                                  </span>
+                                )}
+                                {!prod.askPriceOnWhatsApp && prod.compareAtPriceRwf && prod.compareAtPriceRwf > prod.priceRwf && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold tracking-wide">
+                                    SALE
+                                  </span>
+                                )}
+                                {prod.variants && prod.variants.length > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                    {prod.variants.length} {prod.variants.length === 1 ? 'option' : 'options'}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -1224,8 +1317,19 @@ export function ServicesAndResourcesView({
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-neutral-700">
                           {prod.stockQty}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950">
-                          {formatRwf(prod.priceRwf)}
+                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums font-medium text-neutral-950 whitespace-nowrap">
+                          {prod.askPriceOnWhatsApp ? (
+                            <span className="text-[#006e51] font-sans font-semibold">WhatsApp</span>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <span>{formatRwf(prod.priceRwf)}</span>
+                              {prod.compareAtPriceRwf && prod.compareAtPriceRwf > prod.priceRwf && (
+                                <span className="text-[11px] text-neutral-400 line-through font-normal">
+                                  {formatRwf(prod.compareAtPriceRwf)}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-3">
                           <button
@@ -1236,6 +1340,14 @@ export function ServicesAndResourcesView({
                               setProdCategory(prod.category);
                               setProdDesc(prod.description ?? '');
                               setProdPrice(prod.priceRwf);
+                              setProdComparePrice(
+                                prod.compareAtPriceRwf && prod.compareAtPriceRwf > 0
+                                  ? String(prod.compareAtPriceRwf)
+                                  : '',
+                              );
+                              setProdAskWhatsApp(Boolean(prod.askPriceOnWhatsApp));
+                              setProdVariantLabel(prod.variantLabel ?? '');
+                              setProdVariantsInput((prod.variants ?? []).join(', '));
                               setProdStock(prod.stockQty);
                               setProdImageUrl(prod.imageUrl ?? '');
                             }}

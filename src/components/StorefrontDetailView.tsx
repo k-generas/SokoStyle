@@ -16,6 +16,8 @@ import {
   Home,
   Image as ImageIcon,
   Instagram,
+  LayoutGrid,
+  List,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -25,6 +27,7 @@ import {
   Plus,
   QrCode,
   Scissors,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -203,6 +206,20 @@ export function StorefrontDetailView({
   const [serviceCatFilter, setServiceCatFilter] = useState<string>('all');
   const [bookingCatFilter, setBookingCatFilter] = useState<string>('all');
   const [productCatFilter, setProductCatFilter] = useState<string>('all');
+  const [productSearch, setProductSearch] = useState<string>('');
+  const [productSort, setProductSort] = useState<'featured' | 'price_asc' | 'price_desc' | 'sale'>('featured');
+  const [productViewMode, setProductViewMode] = useState<'grid' | 'list'>('grid');
+  const [savedProductIds, setSavedProductIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(`soko_saved_products_${business.businessId}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedProductDetail, setSelectedProductDetail] = useState<PublicBusinessProductSummary | null>(null);
+  const [selectedProductVariant, setSelectedProductVariant] = useState<string>('');
   const [galleryCatFilter, setGalleryCatFilter] = useState<string>('all');
   const [remoteGallery, setRemoteGallery] = useState<PublicGalleryItemSummary[]>([]);
   const [offers, setOffers] = useState<PublicOfferRecord[]>([]);
@@ -552,13 +569,66 @@ export function StorefrontDetailView({
     return Array.from(counts.entries());
   }, [products]);
 
-  const filteredProducts = useMemo(
-    () =>
-      productCatFilter === 'all'
-        ? products
-        : products.filter((p) => (p.category || 'Hair care') === productCatFilter),
-    [products, productCatFilter],
-  );
+  const toggleSavedProduct = (productId: string) => {
+    setSavedProductIds((prev) => {
+      const next = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      try {
+        window.localStorage.setItem(
+          `soko_saved_products_${business.businessId}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Ignore storage quota or private browsing errors
+      }
+      return next;
+    });
+  };
+
+  const openProductQuickView = (prod: PublicBusinessProductSummary) => {
+    setSelectedProductDetail(prod);
+    setSelectedProductVariant(prod.variants?.[0] ?? '');
+  };
+
+  const filteredProducts = useMemo(() => {
+    const query = productSearch.trim().toLowerCase();
+    const list = products.filter((p) => {
+      const matchesCat =
+        productCatFilter === 'all' || (p.category || 'Hair care') === productCatFilter;
+      if (!matchesCat) return false;
+      if (!query) return true;
+      return (
+        p.name.toLowerCase().includes(query) ||
+        (p.category || '').toLowerCase().includes(query) ||
+        (p.description || '').toLowerCase().includes(query)
+      );
+    });
+    if (productSort === 'price_asc') {
+      return [...list].sort((a, b) => {
+        if (Boolean(a.askPriceOnWhatsApp) !== Boolean(b.askPriceOnWhatsApp)) {
+          return a.askPriceOnWhatsApp ? 1 : -1;
+        }
+        return a.priceRwf - b.priceRwf;
+      });
+    }
+    if (productSort === 'price_desc') {
+      return [...list].sort((a, b) => {
+        if (Boolean(a.askPriceOnWhatsApp) !== Boolean(b.askPriceOnWhatsApp)) {
+          return a.askPriceOnWhatsApp ? 1 : -1;
+        }
+        return b.priceRwf - a.priceRwf;
+      });
+    }
+    if (productSort === 'sale') {
+      return [...list].sort((a, b) => {
+        const aSale = !a.askPriceOnWhatsApp && a.compareAtPriceRwf && a.compareAtPriceRwf > a.priceRwf ? 1 : 0;
+        const bSale = !b.askPriceOnWhatsApp && b.compareAtPriceRwf && b.compareAtPriceRwf > b.priceRwf ? 1 : 0;
+        return bSale - aSale;
+      });
+    }
+    return list;
+  }, [products, productCatFilter, productSearch, productSort]);
 
   const cartItems = useMemo(() => {
     const list: Array<{ product: PublicBusinessProductSummary; qty: number }> = [];
@@ -619,6 +689,19 @@ export function StorefrontDetailView({
     business.whatsappPhone || contactPhone,
     `Hello ${business.name}, I saw your website and would like to inquire.`,
   );
+  const buildProductWhatsAppUrl = (
+    prod: PublicBusinessProductSummary,
+    variant?: string,
+    qty = 1,
+  ) => {
+    const phone = business.whatsappPhone || contactPhone;
+    const optionPart = variant?.trim() ? ` (${prod.variantLabel || 'Option'}: ${variant.trim()})` : '';
+    const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
+    const msg = prod.askPriceOnWhatsApp
+      ? `Hello ${business.name}, I would like to ask the price for "${prod.name}"${optionPart}.${pageUrl ? `\n${pageUrl}` : ''}`
+      : `Hello ${business.name}, I would like to order ${qty}× "${prod.name}"${optionPart} — ${formatCurrencyAmount(prod.priceRwf * qty, business.currency)}.${pageUrl ? `\n${pageUrl}` : ''}`;
+    return buildWhatsAppUrl(phone, msg);
+  };
   const countryName = getCountryConfig(business.countryCode).name;
   const currencyLabel = business.currency || 'RWF';
   const mapsQuery = encodeURIComponent(
@@ -1154,80 +1237,300 @@ export function StorefrontDetailView({
     );
   };
 
-  const renderProductCard = (prod: PublicBusinessProductSummary) => {
+  const renderProductCard = (prod: PublicBusinessProductSummary, viewMode: 'grid' | 'list' = 'grid') => {
     const qtyInCart = cart[prod.id] ?? 0;
     const outOfStock = prod.stockQty <= 0;
+    const isAskPrice = Boolean(prod.askPriceOnWhatsApp);
+    const isOnSale =
+      !isAskPrice &&
+      typeof prod.compareAtPriceRwf === 'number' &&
+      prod.compareAtPriceRwf > prod.priceRwf;
+    const isSaved = savedProductIds.includes(prod.id);
+    const waProductUrl = buildProductWhatsAppUrl(prod, prod.variants?.[0]);
+    const hasWhatsApp = Boolean(waProductUrl);
+
+    if (viewMode === 'list') {
+      return (
+        <article
+          key={prod.id}
+          className={`overflow-hidden flex flex-row items-stretch hover:shadow-md transition-all ${cardCls}`}
+          style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+        >
+          <button
+            type="button"
+            onClick={() => openProductQuickView(prod)}
+            className="relative w-28 sm:w-36 shrink-0 overflow-hidden cursor-pointer text-left"
+            style={{ backgroundColor: secondaryBg }}
+            aria-label={`View ${prod.name}`}
+          >
+            {prod.imageUrl ? (
+              <img
+                src={prod.imageUrl}
+                alt={prod.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center opacity-35" style={{ color: mutedTextColor }}>
+                <ShoppingBag className="w-8 h-8" />
+              </div>
+            )}
+            {isOnSale && (
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wide shadow-sm">
+                SALE
+              </span>
+            )}
+          </button>
+
+          <div className="p-3.5 sm:p-4 flex-1 min-w-0 flex flex-col justify-between gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => openProductQuickView(prod)}
+                  className={`${fontCls} text-sm sm:text-base font-extrabold leading-snug line-clamp-2 text-left hover:underline cursor-pointer`}
+                  style={{ color: primaryColor }}
+                >
+                  {prod.name}
+                </button>
+                {prod.description && (
+                  <p className="text-xs mt-1 line-clamp-1" style={{ color: mutedTextColor }}>
+                    {prod.description}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleSavedProduct(prod.id)}
+                aria-label={isSaved ? 'Remove from saved' : 'Save product'}
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 border cursor-pointer transition-colors"
+                style={{
+                  borderColor: borderSubtle,
+                  backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.06)' : '#ffffff',
+                  color: isSaved ? '#e11d48' : mutedTextColor,
+                }}
+              >
+                <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-baseline gap-2 flex-wrap">
+                {isAskPrice ? (
+                  <span className="text-xs sm:text-sm font-bold" style={{ color: accent }}>
+                    Ask price on WhatsApp
+                  </span>
+                ) : (
+                  <>
+                    <span className={`${fontCls} text-sm sm:text-base font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                      {formatCurrencyAmount(prod.priceRwf, business.currency)}
+                    </span>
+                    {isOnSale && (
+                      <span className="text-xs line-through tabular-nums" style={{ color: mutedTextColor }}>
+                        {formatCurrencyAmount(prod.compareAtPriceRwf!, business.currency)}
+                      </span>
+                    )}
+                  </>
+                )}
+                {prod.variants && prod.variants.length > 0 && (
+                  <span className="text-[11px]" style={{ color: mutedTextColor }}>
+                    · {prod.variants.length} options
+                  </span>
+                )}
+                {outOfStock && <span className="text-[10px] font-bold text-rose-600">Out of stock</span>}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {waProductUrl && (
+                  <a
+                    href={waProductUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`h-9 px-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity ${btnRadius}`}
+                    style={{ backgroundColor: accent, color: accentTextColor }}
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAskPrice ? 'Ask Price on WhatsApp' : 'Order on WhatsApp'}</span>
+                  </a>
+                )}
+                {!isAskPrice && !outOfStock && (
+                  <button
+                    type="button"
+                    onClick={() => addToCart(prod.id, prod.stockQty)}
+                    aria-label="Add to bag"
+                    className={`h-9 px-2.5 border text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${btnRadius}`}
+                    style={{ borderColor: borderSubtle, color: primaryColor }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {!hasWhatsApp && <span>Add</span>}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </article>
+      );
+    }
+
     return (
       <article
         key={prod.id}
-        className={`overflow-hidden flex flex-col hover:shadow-md transition-all ${cardCls}`}
+        className={`overflow-hidden flex flex-col hover:shadow-md transition-all group ${cardCls}`}
+        style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
       >
         <div className="relative aspect-square overflow-hidden" style={{ backgroundColor: secondaryBg }}>
-          {prod.imageUrl ? (
-            <img
-              src={prod.imageUrl}
-              alt={prod.name}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-slate-300">
-              <ShoppingBag className="w-10 h-10" />
-            </div>
-          )}
-          <span
-            className={`absolute top-3 left-3 px-2.5 py-1 text-white text-[10px] font-bold ${btnRadius}`}
-            style={{ backgroundColor: `${primaryColor}d9` }}
+          <button
+            type="button"
+            onClick={() => openProductQuickView(prod)}
+            className="w-full h-full block cursor-pointer"
+            aria-label={`View ${prod.name}`}
           >
-            {prod.category || 'Product'}
-          </span>
+            {prod.imageUrl ? (
+              <img
+                src={prod.imageUrl}
+                alt={prod.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center opacity-35" style={{ color: mutedTextColor }}>
+                <ShoppingBag className="w-10 h-10" />
+              </div>
+            )}
+          </button>
+
+          {isOnSale && (
+            <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wide shadow-sm pointer-events-none">
+              SALE
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={() => toggleSavedProduct(prod.id)}
+            aria-label={isSaved ? 'Remove from saved' : 'Save product'}
+            className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-sm cursor-pointer transition-transform hover:scale-105"
+            style={{
+              backgroundColor: isDarkTheme ? 'rgba(15,23,42,0.82)' : 'rgba(255,255,255,0.94)',
+              color: isSaved ? '#e11d48' : isDarkTheme ? '#e2e8f0' : '#334155',
+            }}
+          >
+            <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+          </button>
         </div>
 
-        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+        <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
           <div>
-            <h3 className={`${fontCls} text-[15px] font-extrabold leading-snug line-clamp-2`} style={{ color: primaryColor }}>
+            <button
+              type="button"
+              onClick={() => openProductQuickView(prod)}
+              className={`${fontCls} text-sm font-bold leading-snug line-clamp-2 text-left hover:underline cursor-pointer`}
+              style={{ color: primaryColor }}
+            >
               {prod.name}
-            </h3>
-            {prod.description && (
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                {prod.description}
-              </p>
-            )}
+            </button>
           </div>
 
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className={`${fontCls} text-base font-extrabold tabular-nums`} style={{ color: accent }}>
-                {formatCurrencyAmount(prod.priceRwf, business.currency)}
-              </p>
+            <div className="flex items-center justify-between gap-2 min-h-[22px]">
+              {isAskPrice ? (
+                <p className="text-xs font-bold" style={{ color: accent }}>
+                  Ask price on WhatsApp
+                </p>
+              ) : (
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <p className={`${fontCls} text-sm sm:text-[15px] font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                    {formatCurrencyAmount(prod.priceRwf, business.currency)}
+                  </p>
+                  {isOnSale && (
+                    <span className="text-[11px] line-through tabular-nums" style={{ color: mutedTextColor }}>
+                      {formatCurrencyAmount(prod.compareAtPriceRwf!, business.currency)}
+                    </span>
+                  )}
+                </div>
+              )}
               {outOfStock ? (
-                <span className="text-[10px] font-bold text-red-600">Out of stock</span>
+                <span className="text-[10px] font-bold text-rose-600 shrink-0">Out</span>
               ) : prod.stockQty <= 3 ? (
-                <span className="text-[10px] font-bold text-amber-700">{prod.stockQty} left</span>
+                <span className="text-[10px] font-bold text-amber-600 shrink-0">{prod.stockQty} left</span>
               ) : null}
             </div>
 
-            {qtyInCart > 0 ? (
-              <div className={`h-10 border border-slate-300 bg-slate-50 px-2 flex items-center justify-between ${btnRadius}`}>
+            {waProductUrl ? (
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={waProductUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`flex-1 h-9 px-2.5 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap ${btnRadius}`}
+                  style={{ backgroundColor: accent, color: accentTextColor }}
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {isAskPrice ? 'Ask Price' : 'Order on WhatsApp'}
+                  </span>
+                </a>
+                {!isAskPrice && !outOfStock && (
+                  qtyInCart > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setCartOpen(true)}
+                      aria-label={`${qtyInCart} in bag`}
+                      className={`h-9 min-w-[36px] px-2 border text-[11px] font-bold tabular-nums inline-flex items-center justify-center gap-0.5 cursor-pointer shrink-0 ${btnRadius}`}
+                      style={{ borderColor: borderSubtle, color: primaryColor, backgroundColor: secondaryBg }}
+                    >
+                      <ShoppingBag className="w-3 h-3" />
+                      {qtyInCart}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => addToCart(prod.id, prod.stockQty)}
+                      aria-label="Add to bag"
+                      title="Add to bag"
+                      className={`h-9 w-9 border inline-flex items-center justify-center cursor-pointer shrink-0 hover:opacity-80 transition-opacity ${btnRadius}`}
+                      style={{ borderColor: borderSubtle, color: primaryColor }}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  )
+                )}
+              </div>
+            ) : isAskPrice ? (
+              <button
+                type="button"
+                onClick={() => openProductQuickView(prod)}
+                className={`w-full h-9 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity ${btnRadius}`}
+                style={{ backgroundColor: accent, color: accentTextColor }}
+              >
+                View details
+              </button>
+            ) : qtyInCart > 0 ? (
+              <div
+                className={`h-9 border px-2 flex items-center justify-between ${btnRadius}`}
+                style={{ borderColor: borderSubtle, backgroundColor: secondaryBg }}
+              >
                 <button
                   type="button"
                   onClick={() => setCartQty(prod.id, qtyInCart - 1)}
-                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
-                  style={{ color: primaryColor }}
+                  className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                  style={{ backgroundColor: surfaceColor, color: primaryColor }}
                   aria-label="Decrease quantity"
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className="w-3 h-3" />
                 </button>
-                <span className="font-mono text-xs font-bold tabular-nums">{qtyInCart} in bag</span>
+                <span className="font-mono text-xs font-bold tabular-nums" style={{ color: primaryColor }}>
+                  {qtyInCart} in bag
+                </span>
                 <button
                   type="button"
                   onClick={() => addToCart(prod.id, prod.stockQty)}
                   disabled={qtyInCart >= prod.stockQty}
-                  className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center disabled:opacity-40 cursor-pointer"
-                  style={{ color: primaryColor }}
+                  className="w-6 h-6 rounded-full flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                  style={{ backgroundColor: surfaceColor, color: primaryColor }}
                   aria-label="Increase quantity"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3 h-3" />
                 </button>
               </div>
             ) : (
@@ -1235,8 +1538,8 @@ export function StorefrontDetailView({
                 type="button"
                 disabled={outOfStock}
                 onClick={() => addToCart(prod.id, prod.stockQty)}
-                className={`w-full h-10 hover:opacity-90 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity ${btnRadius}`}
-                style={{ backgroundColor: primaryColor }}
+                className={`w-full h-9 hover:opacity-90 disabled:opacity-40 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-opacity ${btnRadius}`}
+                style={{ backgroundColor: primaryColor, color: isDarkTheme ? '#09090b' : '#ffffff' }}
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add to cart</span>
@@ -2230,8 +2533,8 @@ export function StorefrontDetailView({
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {products.slice(0, websiteConfig.homepageProductsCount ?? 8).map(renderProductCard)}
+                      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        {products.slice(0, websiteConfig.homepageProductsCount ?? 8).map((prod) => renderProductCard(prod, 'grid'))}
                       </div>
                     </div>
                   </section>
@@ -2866,45 +3169,49 @@ export function StorefrontDetailView({
       {/* PAGE: PRODUCTS SHOP */}
       {storeTab === 'products' && (
         <div>
-          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
-            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-3">
-              <p className="text-xs text-slate-500 font-medium">
+          <section className="border-b" style={{ backgroundColor: secondaryBg, borderColor: borderSubtle }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-3">
+              <p className="text-xs font-medium" style={{ color: mutedTextColor }}>
                 <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
                   Home
                 </button>{' '}
                 / <span className="font-semibold" style={{ color: primaryColor }}>Products</span>
               </p>
-              <h1 className={`${fontCls} text-4xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
+              <h1 className={`${fontCls} text-3xl sm:text-5xl font-extrabold`} style={{ color: primaryColor }}>
                 {websiteConfig.pageHeaders?.products?.title?.trim() || (
-                  <>Shop <span style={{ color: accent }}>products</span></>
+                  <>Browse All <span style={{ color: accent }}>Products</span></>
                 )}
               </h1>
-              <p className="text-base text-slate-600 max-w-2xl">
+              <p className="text-sm sm:text-base max-w-2xl" style={{ color: mutedTextColor }}>
                 {websiteConfig.pageHeaders?.products?.subtitle?.trim() ||
-                  `Add items to your bag and place an order directly with ${siteTitle}. Confirm pickup or delivery directly with the salon.`}
+                  `Ask prices or order directly on WhatsApp from ${siteTitle}. Tap any product to view options and sizes.`}
               </p>
             </div>
           </section>
 
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
             {products.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-sm text-slate-500">
+              <div
+                className="border rounded-2xl p-12 text-center text-sm"
+                style={{ backgroundColor: surfaceColor, borderColor: borderSubtle, color: mutedTextColor }}
+              >
                 No retail products are listed in this salon&apos;s shop yet.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                <aside className="lg:col-span-3 space-y-2">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-3 mb-2">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                <aside className="hidden lg:block lg:col-span-3 space-y-1.5 sticky top-24">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider px-3 mb-2" style={{ color: mutedTextColor }}>
                     Categories
                   </p>
                   <button
                     type="button"
                     onClick={() => setProductCatFilter('all')}
-                    className={`w-full px-4 py-2.5 rounded-full text-xs font-bold flex items-center justify-between cursor-pointer ${
+                    className="w-full px-4 py-2.5 rounded-full text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
+                    style={
                       productCatFilter === 'all'
-                        ? 'bg-[#0b1526] text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                        ? { backgroundColor: accent, color: accentTextColor }
+                        : { color: primaryColor, backgroundColor: 'transparent' }
+                    }
                   >
                     <span>All products</span>
                     <span className="font-mono tabular-nums opacity-80">{products.length}</span>
@@ -2914,11 +3221,12 @@ export function StorefrontDetailView({
                       key={cat}
                       type="button"
                       onClick={() => setProductCatFilter(cat)}
-                      className={`w-full px-4 py-2.5 rounded-full text-xs font-bold flex items-center justify-between cursor-pointer ${
+                      className="w-full px-4 py-2.5 rounded-full text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
+                      style={
                         productCatFilter === cat
-                          ? 'bg-[#0b1526] text-white'
-                          : 'text-slate-700 hover:bg-slate-100'
-                      }`}
+                          ? { backgroundColor: accent, color: accentTextColor }
+                          : { color: primaryColor, backgroundColor: 'transparent' }
+                      }
                     >
                       <span className="truncate">{cat}</span>
                       <span className="font-mono tabular-nums opacity-80">{count}</span>
@@ -2927,12 +3235,142 @@ export function StorefrontDetailView({
                 </aside>
 
                 <div className="lg:col-span-9 space-y-4">
-                  <p className="text-xs font-semibold text-slate-500">
+                  {/* Search + Sort + Grid/List toolbar */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div className="relative flex-1">
+                      <Search
+                        className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        style={{ color: mutedTextColor }}
+                      />
+                      <input
+                        type="search"
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        placeholder="Search products..."
+                        aria-label="Search products"
+                        className={`w-full h-10 pl-10 pr-4 text-sm border outline-none ${btnRadius}`}
+                        style={{
+                          backgroundColor: surfaceColor,
+                          borderColor: borderSubtle,
+                          color: primaryColor,
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={productSort}
+                        onChange={(e) => setProductSort(e.target.value as typeof productSort)}
+                        aria-label="Sort products"
+                        className={`h-10 px-3 text-xs font-semibold border outline-none cursor-pointer ${btnRadius}`}
+                        style={{
+                          backgroundColor: surfaceColor,
+                          borderColor: borderSubtle,
+                          color: primaryColor,
+                        }}
+                      >
+                        <option value="featured">Featured</option>
+                        <option value="price_asc">Price: Low to High</option>
+                        <option value="price_desc">Price: High to Low</option>
+                        <option value="sale">On Sale</option>
+                      </select>
+                      <div
+                        className={`inline-flex items-center p-0.5 border h-10 ${btnRadius}`}
+                        style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+                        role="group"
+                        aria-label="Product view layout"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setProductViewMode('grid')}
+                          aria-label="Grid view"
+                          className={`w-8 h-8 inline-flex items-center justify-center cursor-pointer ${btnRadius}`}
+                          style={
+                            productViewMode === 'grid'
+                              ? { backgroundColor: accent, color: accentTextColor }
+                              : { color: mutedTextColor }
+                          }
+                        >
+                          <LayoutGrid className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setProductViewMode('list')}
+                          aria-label="List view"
+                          className={`w-8 h-8 inline-flex items-center justify-center cursor-pointer ${btnRadius}`}
+                          style={
+                            productViewMode === 'list'
+                              ? { backgroundColor: accent, color: accentTextColor }
+                              : { color: mutedTextColor }
+                          }
+                        >
+                          <List className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Mobile scrollable category pills */}
+                  <div className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setProductCatFilter('all')}
+                      className="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer border"
+                      style={
+                        productCatFilter === 'all'
+                          ? { backgroundColor: accent, color: accentTextColor, borderColor: accent }
+                          : { backgroundColor: surfaceColor, color: primaryColor, borderColor: borderSubtle }
+                      }
+                    >
+                      All ({products.length})
+                    </button>
+                    {productCategories.map(([cat, count]) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setProductCatFilter(cat)}
+                        className="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer border"
+                        style={
+                          productCatFilter === cat
+                            ? { backgroundColor: accent, color: accentTextColor, borderColor: accent }
+                            : { backgroundColor: surfaceColor, color: primaryColor, borderColor: borderSubtle }
+                        }
+                      >
+                        {cat} ({count})
+                      </button>
+                    ))}
+                  </div>
+
+                  <p className="text-xs font-semibold" style={{ color: mutedTextColor }}>
                     {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {filteredProducts.map(renderProductCard)}
-                  </div>
+
+                  {filteredProducts.length === 0 ? (
+                    <div
+                      className="border rounded-2xl p-10 text-center text-sm space-y-2"
+                      style={{ backgroundColor: surfaceColor, borderColor: borderSubtle, color: mutedTextColor }}
+                    >
+                      <p>No products match &ldquo;{productSearch}&rdquo;.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProductSearch('');
+                          setProductCatFilter('all');
+                        }}
+                        className="text-xs font-bold underline cursor-pointer"
+                        style={{ color: accent }}
+                      >
+                        Reset filters
+                      </button>
+                    </div>
+                  ) : productViewMode === 'list' ? (
+                    <div className="space-y-3">
+                      {filteredProducts.map((prod) => renderProductCard(prod, 'list'))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                      {filteredProducts.map((prod) => renderProductCard(prod, 'grid'))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -5042,6 +5480,239 @@ export function StorefrontDetailView({
             </div>
           </div>
         </div>,
+        document.body,
+      )}
+
+      {/* Product Quick-View Modal */}
+      {selectedProductDetail && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const prod = selectedProductDetail;
+          const isAskPrice = Boolean(prod.askPriceOnWhatsApp);
+          const isOnSale =
+            !isAskPrice &&
+            typeof prod.compareAtPriceRwf === 'number' &&
+            prod.compareAtPriceRwf > prod.priceRwf;
+          const outOfStock = prod.stockQty <= 0;
+          const isSaved = savedProductIds.includes(prod.id);
+          const activeVariant =
+            selectedProductVariant || prod.variants?.[0] || '';
+          const waModalUrl = buildProductWhatsAppUrl(prod, activeVariant, 1);
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={prod.name}
+            >
+              <div
+                className="fixed inset-0 bg-[#0b1526]/60 backdrop-blur-[2px]"
+                onClick={() => setSelectedProductDetail(null)}
+              />
+              <div
+                className="relative z-10 w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col border"
+                style={{ backgroundColor: surfaceColor, borderColor: borderSubtle }}
+              >
+                {/* Header */}
+                <div
+                  className="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0"
+                  style={{ borderColor: borderSubtle }}
+                >
+                  <h3
+                    className={`${fontCls} text-base sm:text-lg font-extrabold truncate`}
+                    style={{ color: primaryColor }}
+                  >
+                    {prod.name}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProductDetail(null)}
+                    aria-label="Close product details"
+                    className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:opacity-75"
+                    style={{ color: primaryColor }}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Scrollable body */}
+                <div className="overflow-y-auto flex-1">
+                  <div
+                    className="relative aspect-[4/3] max-h-[360px] w-full overflow-hidden"
+                    style={{ backgroundColor: secondaryBg }}
+                  >
+                    {prod.imageUrl ? (
+                      <img
+                        src={prod.imageUrl}
+                        alt={prod.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center opacity-35" style={{ color: mutedTextColor }}>
+                        <ShoppingBag className="w-12 h-12" />
+                      </div>
+                    )}
+                    {isOnSale && (
+                      <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold uppercase tracking-wide shadow-sm">
+                        SALE
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                      <div className="flex items-baseline gap-2.5 flex-wrap">
+                        {isAskPrice ? (
+                          <p className={`${fontCls} text-xl font-extrabold`} style={{ color: accent }}>
+                            Ask price on WhatsApp
+                          </p>
+                        ) : (
+                          <>
+                            <p className={`${fontCls} text-2xl font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                              {formatCurrencyAmount(prod.priceRwf, business.currency)}
+                            </p>
+                            {isOnSale && (
+                              <span className="text-sm line-through tabular-nums" style={{ color: mutedTextColor }}>
+                                {formatCurrencyAmount(prod.compareAtPriceRwf!, business.currency)}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: outOfStock ? '#e11d48' : mutedTextColor }}
+                      >
+                        {outOfStock
+                          ? 'Out of stock'
+                          : prod.stockQty <= 3
+                            ? `Only ${prod.stockQty} left`
+                            : prod.category || 'In stock'}
+                      </span>
+                    </div>
+
+                    {prod.description && (
+                      <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: mutedTextColor }}>
+                        {prod.description}
+                      </p>
+                    )}
+
+                    {prod.variants && prod.variants.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold" style={{ color: mutedTextColor }}>
+                          {prod.variantLabel || 'Select Option'}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {prod.variants.map((variant) => {
+                            const selected = activeVariant === variant;
+                            return (
+                              <button
+                                key={variant}
+                                type="button"
+                                onClick={() => setSelectedProductVariant(variant)}
+                                className="min-w-[44px] h-10 px-3.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors"
+                                style={
+                                  selected
+                                    ? {
+                                        backgroundColor: accent,
+                                        color: accentTextColor,
+                                        borderColor: accent,
+                                      }
+                                    : {
+                                        backgroundColor: surfaceColor,
+                                        color: primaryColor,
+                                        borderColor: borderSubtle,
+                                      }
+                                }
+                              >
+                                {variant}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-1 space-y-2.5">
+                      <div className="flex items-center gap-2.5">
+                        {waModalUrl ? (
+                          <a
+                            href={waModalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`flex-1 h-11 px-4 text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity ${btnRadius}`}
+                            style={{ backgroundColor: accent, color: accentTextColor }}
+                          >
+                            <MessageCircle className="w-4 h-4 shrink-0" />
+                            <span>
+                              {isAskPrice ? 'Ask Price on WhatsApp' : 'Order on WhatsApp'}
+                            </span>
+                          </a>
+                        ) : !isAskPrice && !outOfStock ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              addToCart(prod.id, prod.stockQty);
+                              setSelectedProductDetail(null);
+                              setCartOpen(true);
+                            }}
+                            className={`flex-1 h-11 px-4 text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 cursor-pointer ${btnRadius}`}
+                            style={{ backgroundColor: accent, color: accentTextColor }}
+                          >
+                            <ShoppingBag className="w-4 h-4 shrink-0" />
+                            <span>Add to bag</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedProductDetail(null);
+                              switchTab('contact');
+                            }}
+                            className={`flex-1 h-11 px-4 text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 cursor-pointer ${btnRadius}`}
+                            style={{ backgroundColor: accent, color: accentTextColor }}
+                          >
+                            Contact salon
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleSavedProduct(prod.id)}
+                          aria-label={isSaved ? 'Remove from saved' : 'Save product'}
+                          className={`w-11 h-11 border inline-flex items-center justify-center shrink-0 cursor-pointer ${btnRadius}`}
+                          style={{
+                            borderColor: borderSubtle,
+                            color: isSaved ? '#e11d48' : primaryColor,
+                            backgroundColor: surfaceColor,
+                          }}
+                        >
+                          <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+
+                      {waModalUrl && !isAskPrice && !outOfStock && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addToCart(prod.id, prod.stockQty);
+                            setSelectedProductDetail(null);
+                            setCartOpen(true);
+                          }}
+                          className={`w-full h-10 border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-80 ${btnRadius}`}
+                          style={{ borderColor: borderSubtle, color: primaryColor }}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add to bag for multi-item order</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
         document.body,
       )}
 

@@ -230,6 +230,14 @@ export async function syncPublicBusiness(
           ...(p.description ? { description: p.description.slice(0, 300) } : {}),
           ...(img ? { imageUrl: img } : {}),
           priceRwf: p.priceRwf,
+          ...(p.compareAtPriceRwf && p.compareAtPriceRwf > p.priceRwf
+            ? { compareAtPriceRwf: p.compareAtPriceRwf }
+            : {}),
+          ...(p.askPriceOnWhatsApp ? { askPriceOnWhatsApp: true } : {}),
+          ...(p.variantLabel?.trim() ? { variantLabel: p.variantLabel.trim().slice(0, 40) } : {}),
+          ...(Array.isArray(p.variants) && p.variants.length > 0
+            ? { variants: p.variants.slice(0, 20) }
+            : {}),
           stockQty: p.stockQty,
         };
       });

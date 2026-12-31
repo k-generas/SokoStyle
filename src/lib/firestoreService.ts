@@ -990,11 +990,23 @@ export async function createProduct(
     description?: string;
     imageUrl?: string;
     priceRwf: number;
+    compareAtPriceRwf?: number;
+    askPriceOnWhatsApp?: boolean;
+    variantLabel?: string;
+    variants?: string[];
     stockQty: number;
   },
 ): Promise<string> {
   const productId = makeSlugId('prd');
   const path = `businesses/${businessId}/products/${productId}`;
+  const cleanVariants = (input.variants ?? [])
+    .map((v) => v.trim().slice(0, 32))
+    .filter(Boolean)
+    .slice(0, 20);
+  const cleanCompare =
+    input.compareAtPriceRwf && input.compareAtPriceRwf > 0
+      ? Math.min(50000000, Math.round(input.compareAtPriceRwf))
+      : undefined;
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'businesses', businessId, 'products', productId), {
@@ -1003,7 +1015,13 @@ export async function createProduct(
       category: input.category.trim().slice(0, 60) || 'Hair care',
       description: (input.description ?? '').trim().slice(0, 300),
       ...(input.imageUrl?.trim() ? { imageUrl: input.imageUrl.trim().slice(0, 180000) } : {}),
-      priceRwf: Math.max(0, Math.round(input.priceRwf)),
+      priceRwf: Math.max(0, Math.min(50000000, Math.round(input.priceRwf))),
+      ...(cleanCompare !== undefined ? { compareAtPriceRwf: cleanCompare } : {}),
+      ...(input.askPriceOnWhatsApp !== undefined
+        ? { askPriceOnWhatsApp: Boolean(input.askPriceOnWhatsApp) }
+        : {}),
+      ...(input.variantLabel?.trim() ? { variantLabel: input.variantLabel.trim().slice(0, 40) } : {}),
+      ...(cleanVariants.length > 0 ? { variants: cleanVariants } : {}),
       stockQty: Math.max(0, Math.round(input.stockQty)),
       status: 'active',
       createdAt: serverTimestamp(),
@@ -1017,10 +1035,17 @@ export async function createProduct(
       version: 1,
       changedByUid: user.uid,
       changedByName: actorName(user),
-      summary: `Added retail product "${input.name.trim()}" (${input.priceRwf.toLocaleString('en-US')} RWF).`,
+      summary: input.askPriceOnWhatsApp
+        ? `Added retail product "${input.name.trim()}" (Ask price on WhatsApp).`
+        : `Added retail product "${input.name.trim()}" (${input.priceRwf.toLocaleString('en-US')} RWF).`,
       effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
       previousValues: {},
-      newValues: { name: input.name.trim(), priceRwf: input.priceRwf, stockQty: input.stockQty },
+      newValues: {
+        name: input.name.trim(),
+        priceRwf: input.priceRwf,
+        stockQty: input.stockQty,
+        ...(input.askPriceOnWhatsApp ? { askPriceOnWhatsApp: true } : {}),
+      },
       createdAt: serverTimestamp(),
     });
     await batch.commit();
@@ -1040,6 +1065,10 @@ export async function updateProduct(
     description: string;
     imageUrl: string;
     priceRwf: number;
+    compareAtPriceRwf: number | null;
+    askPriceOnWhatsApp: boolean;
+    variantLabel: string;
+    variants: string[];
     stockQty: number;
     status: 'active' | 'archived';
   }>,
@@ -1048,7 +1077,19 @@ export async function updateProduct(
   try {
     const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
     (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
-      if (updates[k] !== undefined) patch[k] = updates[k];
+      if (updates[k] === undefined) return;
+      if (k === 'variants' && Array.isArray(updates.variants)) {
+        patch[k] = updates.variants.map((v) => v.trim().slice(0, 32)).filter(Boolean).slice(0, 20);
+      } else if (k === 'variantLabel' && typeof updates.variantLabel === 'string') {
+        patch[k] = updates.variantLabel.trim().slice(0, 40);
+      } else if (k === 'compareAtPriceRwf') {
+        patch[k] =
+          updates.compareAtPriceRwf && updates.compareAtPriceRwf > 0
+            ? Math.min(50000000, Math.round(updates.compareAtPriceRwf))
+            : null;
+      } else {
+        patch[k] = updates[k];
+      }
     });
     const batch = writeBatch(db);
     batch.update(doc(db, 'businesses', businessId, 'products', product.id), patch);

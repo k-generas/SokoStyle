@@ -441,6 +441,10 @@ export interface ProductRecord {
   description?: string;
   imageUrl?: string;
   priceRwf: number;
+  compareAtPriceRwf?: number;
+  askPriceOnWhatsApp?: boolean;
+  variantLabel?: string;
+  variants?: string[];
   stockQty: number;
   status: 'active' | 'archived';
   createdAt?: Timestamp | null;
@@ -755,6 +759,10 @@ export interface PublicBusinessProductSummary {
   description?: string;
   imageUrl?: string;
   priceRwf: number;
+  compareAtPriceRwf?: number;
+  askPriceOnWhatsApp?: boolean;
+  variantLabel?: string;
+  variants?: string[];
   stockQty: number;
 }
 

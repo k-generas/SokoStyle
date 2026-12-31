@@ -500,7 +500,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'businessId', 'name', 'category', 'description', 'imageUrl',
-          'priceRwf', 'stockQty', 'status', 'createdAt', 'updatedAt'
+          'priceRwf', 'compareAtPriceRwf', 'askPriceOnWhatsApp', 'variantLabel', 'variants',
+          'stockQty', 'status', 'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
@@ -508,6 +509,10 @@ service cloud.firestore {
         && isOptString(data, 'description', 300)
         && isOptString(data, 'imageUrl', 185000)
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
+        && (!('compareAtPriceRwf' in data) || data.compareAtPriceRwf == null || (data.compareAtPriceRwf is int && data.compareAtPriceRwf >= 0 && data.compareAtPriceRwf <= 50000000))
+        && (!('askPriceOnWhatsApp' in data) || data.askPriceOnWhatsApp is bool)
+        && isOptString(data, 'variantLabel', 40)
+        && (!('variants' in data) || isStringList(data.variants, 20))
         && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000
         && data.status in ['active', 'archived']
         && data.createdAt is timestamp
