@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { SokoLogo } from './SokoLogo';
+import { TemplateShowcaseRail } from './TemplateShowcaseRail';
 import {
   mapAuthError,
   registerWithCredentials,
@@ -116,9 +117,29 @@ export function AuthModal({ initialTab = 'signin', onClose, onSuccess }: AuthMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0b1526]/65 backdrop-blur-sm overflow-hidden">
+      {/* Flanking animated template rails on desktop */}
+      <div className="hidden lg:block fixed inset-y-0 left-5 xl:left-10 w-[200px] xl:w-[250px] pointer-events-none opacity-80">
+        <TemplateShowcaseRail
+          side="left"
+          direction="up"
+          fadeColor="mask"
+          durationSeconds={50}
+          className="h-full w-full"
+        />
+      </div>
+      <div className="hidden lg:block fixed inset-y-0 right-5 xl:right-10 w-[200px] xl:w-[250px] pointer-events-none opacity-80">
+        <TemplateShowcaseRail
+          side="right"
+          direction="down"
+          fadeColor="mask"
+          durationSeconds={56}
+          className="h-full w-full"
+        />
+      </div>
+
       <div
-        className="w-full max-w-md bg-white border border-neutral-200 rounded-2xl shadow-xl overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="relative z-10 w-full max-w-md bg-white border border-neutral-200 rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-label="SokoStyle authentication"

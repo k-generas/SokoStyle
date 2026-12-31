@@ -2,6 +2,7 @@ import { ArrowRight, Check, Scissors, ShieldCheck, X } from 'lucide-react';
 import { BUSINESS_CATEGORIES, formatRwf } from '../data/templates';
 import { PublicHeader } from './PublicHeader';
 import { PublicFooter } from './PublicFooter';
+import { TemplateShowcaseRail } from './TemplateShowcaseRail';
 
 interface LandingViewProps {
   onSignIn: () => void;
@@ -124,8 +125,8 @@ export function LandingView({
             className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[900px] h-[520px] rounded-full bg-[#19c35b]/[0.07] blur-3xl"
           />
           <div className="relative max-w-[1280px] mx-auto px-6 pt-14 pb-16 lg:pt-20 lg:pb-24">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-              <div className="lg:col-span-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 xl:gap-10 items-center">
+              <div className="lg:col-span-6 xl:col-span-5">
                 <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] text-[11px] font-extrabold tracking-[0.06em] uppercase text-[#006e51] mb-6">
                   <span className="w-2 h-2 rounded-full bg-[#19c35b]" />
                   SokoStyle Rwanda · RWF
@@ -181,9 +182,42 @@ export function LandingView({
                 </div>
               </div>
 
-              {/* Right: Clean CSS Deep-Pine Mobile Storefront Preview */}
-              <div className="lg:col-span-6 flex justify-center lg:justify-end">
-                <div className="w-full max-w-[400px] rounded-[34px] border-[10px] border-[#006e51] bg-slate-50 shadow-2xl shadow-[#006e51]/15 overflow-hidden">
+              {/* Right: Clean CSS Deep-Pine Mobile Storefront Preview flanked by slowly drifting template rails */}
+              <div className="lg:col-span-6 xl:col-span-7 flex items-center justify-center gap-3.5 xl:gap-4 relative">
+                <div className="hidden xl:block w-[148px] 2xl:w-[162px] h-[540px] shrink-0 opacity-95 hover:opacity-100 transition-opacity">
+                  <TemplateShowcaseRail
+                    side="left"
+                    direction="up"
+                    fadeColor="mask"
+                    compact
+                    durationSeconds={42}
+                    className="h-full w-full"
+                  />
+                </div>
+
+                {/* Soft peeking rails on md/lg viewports where side-by-side space is tighter */}
+                <div className="hidden md:block xl:hidden absolute left-0 top-1/2 -translate-y-1/2 w-[124px] h-[490px] opacity-60 pointer-events-none">
+                  <TemplateShowcaseRail
+                    side="left"
+                    direction="up"
+                    fadeColor="mask"
+                    compact
+                    durationSeconds={44}
+                    className="h-full w-full"
+                  />
+                </div>
+                <div className="hidden md:block xl:hidden absolute right-0 top-1/2 -translate-y-1/2 w-[124px] h-[490px] opacity-60 pointer-events-none">
+                  <TemplateShowcaseRail
+                    side="right"
+                    direction="down"
+                    fadeColor="mask"
+                    compact
+                    durationSeconds={48}
+                    className="h-full w-full"
+                  />
+                </div>
+
+                <div className="relative z-10 w-full max-w-[360px] xl:max-w-[356px] shrink-0 rounded-[34px] border-[10px] border-[#006e51] bg-slate-50 shadow-2xl shadow-[#006e51]/15 overflow-hidden">
                   <div className="bg-slate-50 pt-2.5 pb-1.5 flex justify-center">
                     <div className="w-20 h-1.5 rounded-full bg-[#006e51]/80" />
                   </div>
@@ -252,6 +286,17 @@ export function LandingView({
                       <span className="font-mono font-bold text-[#0b1526]">3 waiting</span>
                     </div>
                   </div>
+                </div>
+
+                <div className="hidden xl:block w-[148px] 2xl:w-[162px] h-[540px] shrink-0 opacity-95 hover:opacity-100 transition-opacity">
+                  <TemplateShowcaseRail
+                    side="right"
+                    direction="down"
+                    fadeColor="mask"
+                    compact
+                    durationSeconds={48}
+                    className="h-full w-full"
+                  />
                 </div>
               </div>
             </div>

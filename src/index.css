@@ -51,6 +51,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes soko-marquee-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes soko-marquee-down {
+  0% {
+    transform: translate3d(0, -50%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.soko-marquee-up {
+  animation: soko-marquee-up 46s linear infinite;
+  will-change: transform;
+}
+
+.soko-marquee-down {
+  animation: soko-marquee-down 52s linear infinite;
+  will-change: transform;
+}
+
+.soko-marquee-group:hover .soko-marquee-up,
+.soko-marquee-group:hover .soko-marquee-down {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soko-marquee-up,
+  .soko-marquee-down {
+    animation: none;
+  }
+}
+
 @media print {
   body * {
     visibility: hidden;

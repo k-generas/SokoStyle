@@ -21,6 +21,7 @@ import {
   signInWithGoogleAuth,
 } from '../lib/authService';
 import { SokoLogo } from './SokoLogo';
+import { TemplateShowcaseRail } from './TemplateShowcaseRail';
 
 export type LoginMode = 'signin' | 'signup' | 'reset';
 
@@ -117,9 +118,29 @@ export function LoginPageView({
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] flex flex-col">
+    <div className="relative min-h-screen bg-[#f8fafc] text-[#0b1526] flex flex-col overflow-x-clip">
+      {/* Subtle flanking animated template rails on desktop */}
+      <div className="hidden lg:block fixed inset-y-0 left-5 xl:left-10 2xl:left-16 w-[200px] xl:w-[250px] 2xl:w-[285px] z-0 pointer-events-auto">
+        <TemplateShowcaseRail
+          side="left"
+          direction="up"
+          fadeColor="#f8fafc"
+          durationSeconds={50}
+          className="h-full w-full opacity-90 hover:opacity-100 transition-opacity duration-300"
+        />
+      </div>
+      <div className="hidden lg:block fixed inset-y-0 right-5 xl:right-10 2xl:right-16 w-[200px] xl:w-[250px] 2xl:w-[285px] z-0 pointer-events-auto">
+        <TemplateShowcaseRail
+          side="right"
+          direction="down"
+          fadeColor="#f8fafc"
+          durationSeconds={56}
+          className="h-full w-full opacity-90 hover:opacity-100 transition-opacity duration-300"
+        />
+      </div>
+
       {/* Minimal Top Bar */}
-      <div className="max-w-[560px] w-full mx-auto px-5 pt-7 pb-4 flex items-center justify-between gap-4">
+      <div className="relative z-10 max-w-[520px] w-full mx-auto px-5 pt-7 pb-4 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={onExploreSalons}
@@ -138,8 +159,8 @@ export function LoginPageView({
       </div>
 
       {/* Centered Card */}
-      <main className="flex-1 flex flex-col items-center justify-start px-4 pb-12 pt-2">
-        <div className="w-full max-w-[480px] bg-white border border-slate-200 rounded-[28px] p-7 sm:p-9 shadow-sm space-y-6">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-start px-4 pb-12 pt-2">
+        <div className="w-full max-w-[468px] bg-white border border-slate-200 rounded-[28px] p-7 sm:p-9 shadow-[0_18px_50px_rgba(11,21,38,0.08)] space-y-6">
           {/* Logo Header */}
           <div className="flex flex-col items-center text-center">
             <button type="button" onClick={onBackHome} className="cursor-pointer">
