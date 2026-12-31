@@ -1291,19 +1291,151 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
                     />
                     Require booking confirmation
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-neutral-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.appointments.depositRequired}
-                      onChange={(e) =>
-                        setDraft((p) => ({
-                          ...p,
-                          appointments: { ...p.appointments, depositRequired: e.target.checked },
-                        }))
-                      }
-                    />
-                    Deposit policy enabled ({draft.appointments.depositPercent}%)
-                  </label>
+                  <div className="space-y-3 pt-2 border-t border-neutral-200">
+                    <label className="flex items-center gap-2 text-sm font-medium text-neutral-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draft.appointments.depositRequired}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            appointments: { ...p.appointments, depositRequired: e.target.checked },
+                          }))
+                        }
+                      />
+                      Require booking deposit (shown on /booking summary)
+                    </label>
+                    {draft.appointments.depositRequired && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6">
+                        <label className="block">
+                          <span className="text-xs font-medium text-neutral-600">Deposit type</span>
+                          <select
+                            value={draft.appointments.depositMode ?? 'percent'}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                appointments: {
+                                  ...p.appointments,
+                                  depositMode: e.target.value === 'fixed' ? 'fixed' : 'percent',
+                                },
+                              }))
+                            }
+                            className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white"
+                          >
+                            <option value="percent">Percentage of service (%)</option>
+                            <option value="fixed">Fixed amount ({business.currency || 'RWF'})</option>
+                          </select>
+                        </label>
+                        {(draft.appointments.depositMode ?? 'percent') === 'fixed' ? (
+                          <label className="block">
+                            <span className="text-xs font-medium text-neutral-600">Fixed deposit ({business.currency || 'RWF'})</span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.appointments.depositAmountRwf ?? 10000}
+                              onChange={(e) =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  appointments: {
+                                    ...p.appointments,
+                                    depositAmountRwf: Math.max(0, Number(e.target.value) || 0),
+                                  },
+                                }))
+                              }
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg bg-white"
+                            />
+                          </label>
+                        ) : (
+                          <label className="block">
+                            <span className="text-xs font-medium text-neutral-600">Deposit percent (%)</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={draft.appointments.depositPercent}
+                              onChange={(e) =>
+                                setDraft((p) => ({
+                                  ...p,
+                                  appointments: {
+                                    ...p.appointments,
+                                    depositPercent: Math.max(1, Math.min(100, Number(e.target.value) || 20)),
+                                  },
+                                }))
+                              }
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg bg-white"
+                            />
+                          </label>
+                        )}
+                        <label className="block">
+                          <span className="text-xs font-medium text-neutral-600">MoMo / Airtel pay number or code</span>
+                          <input
+                            type="text"
+                            value={draft.appointments.depositMomoNumber ?? ''}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                appointments: { ...p.appointments, depositMomoNumber: e.target.value.slice(0, 40) },
+                              }))
+                            }
+                            placeholder="e.g. *182*8*1*123456# or 0788..."
+                            className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg bg-white"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-xs font-medium text-neutral-600">Deposit note for clients</span>
+                          <input
+                            type="text"
+                            value={draft.appointments.depositNote ?? ''}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                appointments: { ...p.appointments, depositNote: e.target.value.slice(0, 240) },
+                              }))
+                            }
+                            placeholder="Applied toward your service total at the salon."
+                            className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white"
+                          />
+                        </label>
+                        <p className="sm:col-span-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                          Automated USSD payment prompts activate once a payment gateway API (MTN MoMo / Paypack / Flutterwave) is connected. Until then, clients see your MoMo number and send proof directly on WhatsApp.
+                        </p>
+                      </div>
+                    )}
+                    <label className="flex items-center gap-2 text-sm text-neutral-700 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={draft.appointments.freeConsultationEnabled ?? true}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            appointments: { ...p.appointments, freeConsultationEnabled: e.target.checked },
+                          }))
+                        }
+                      />
+                      Show &ldquo;Book a free consultation&rdquo; shortcut on /booking ({draft.appointments.freeConsultationMinutes ?? 15} min)
+                    </label>
+                    {(draft.appointments.freeConsultationEnabled ?? true) && (
+                      <label className="block pl-6 max-w-[180px]">
+                        <span className="text-xs font-medium text-neutral-600">Consultation duration (min)</span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={60}
+                          value={draft.appointments.freeConsultationMinutes ?? 15}
+                          onChange={(e) =>
+                            setDraft((p) => ({
+                              ...p,
+                              appointments: {
+                                ...p.appointments,
+                                freeConsultationMinutes: Math.max(5, Math.min(60, Number(e.target.value) || 15)),
+                              },
+                            }))
+                          }
+                          className="mt-1 w-full px-3 py-1.5 text-xs font-mono border border-neutral-300 rounded-lg bg-white"
+                        />
+                      </label>
+                    )}
+                  </div>
                 </>
               )}
             </div>

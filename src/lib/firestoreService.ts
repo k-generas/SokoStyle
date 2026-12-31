@@ -652,6 +652,7 @@ export async function updateBranchTransactional(
     district: string;
     address: string;
     phone: string;
+    mapEmbedUrl: string;
     status: BranchStatus;
     copyDefaults: boolean;
     hours: BranchRecord['hours'];

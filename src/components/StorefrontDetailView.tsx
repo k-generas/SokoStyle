@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -24,18 +25,23 @@ import {
   Plus,
   QrCode,
   Scissors,
+  ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Star,
   Tag,
   Ticket,
   Trash2,
+  Upload,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { User } from 'firebase/auth';
 import { formatCurrencyAmount, getCountryConfig } from '../lib/countriesConfig';
 import { buildWhatsAppUrl } from '../lib/integrations';
+import { compressImageFiles } from '../lib/imageUpload';
 import {
   generateAvailableSlots,
   getKigaliTodayKey,
@@ -51,10 +57,12 @@ import {
 import { MobileBottomNav, type MobileNavItem } from './MobileBottomNav';
 import {
   DEFAULT_CATEGORY_HIGHLIGHTS,
+  DEFAULT_WHY_CHOOSE_ITEMS,
   formatServicePrice,
   getButtonRadiusClass,
   getCardStyleClass,
   getFontClass,
+  getSafeMapEmbedUrl,
   MANDATORY_STORE_PAGES,
   resolveWebsiteConfig,
 } from '../data/websiteDefaults';
@@ -78,7 +86,7 @@ import type {
   WeeklyHours,
 } from '../types/sokostyle';
 
-export type StoreTab = 'home' | 'services' | 'products' | 'gallery' | 'about' | 'team' | 'offers' | 'reviews' | 'contact';
+export type StoreTab = 'home' | 'services' | 'products' | 'gallery' | 'about' | 'team' | 'offers' | 'reviews' | 'contact' | 'booking';
 
 interface StorefrontDetailViewProps {
   user: User | null;
@@ -104,6 +112,12 @@ interface StorefrontDetailViewProps {
   onChangeBookingDate: (val: string) => void;
   bookingTime: string;
   onChangeBookingTime: (val: string) => void;
+  bookingNotes?: string;
+  onChangeBookingNotes?: (val: string) => void;
+  referencePhotos?: string[];
+  onChangeReferencePhotos?: (urls: string[]) => void;
+  consultationMode?: boolean;
+  onChangeConsultationMode?: (val: boolean) => void;
   slotLocks: PublicSlotLockRecord[];
   slotsLoading: boolean;
   flowMode: 'queue' | 'book';
@@ -165,6 +179,12 @@ export function StorefrontDetailView({
   onChangeBookingDate,
   bookingTime,
   onChangeBookingTime,
+  bookingNotes = '',
+  onChangeBookingNotes,
+  referencePhotos = [],
+  onChangeReferencePhotos,
+  consultationMode = false,
+  onChangeConsultationMode,
   slotLocks,
   slotsLoading,
   flowMode,
@@ -180,6 +200,7 @@ export function StorefrontDetailView({
   void t;
   const [storeTab, setStoreTab] = useState<StoreTab>(initialSubpage);
   const [serviceCatFilter, setServiceCatFilter] = useState<string>('all');
+  const [bookingCatFilter, setBookingCatFilter] = useState<string>('all');
   const [productCatFilter, setProductCatFilter] = useState<string>('all');
   const [galleryCatFilter, setGalleryCatFilter] = useState<string>('all');
   const [remoteGallery, setRemoteGallery] = useState<PublicGalleryItemSummary[]>([]);
@@ -206,6 +227,9 @@ export function StorefrontDetailView({
   const [msgBody, setMsgBody] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPromo, setCopiedPromo] = useState<string | null>(null);
+  const [copiedMomo, setCopiedMomo] = useState(false);
+  const [refUploading, setRefUploading] = useState(false);
+  const [refError, setRefError] = useState<string | null>(null);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [selectedServiceDetail, setSelectedServiceDetail] = useState<PublicBusinessServiceSummary | null>(null);
   const [selectedProName, setSelectedProName] = useState<string | null>(null);
@@ -227,7 +251,7 @@ export function StorefrontDetailView({
     );
     if (!match) return;
     const target = match.toPath.replace(/^\/+/, '').replace(/\/+$/, '') || 'home';
-    const validTabs: StoreTab[] = ['home', 'services', 'products', 'gallery', 'about', 'team', 'offers', 'reviews', 'contact'];
+    const validTabs: StoreTab[] = ['home', 'services', 'products', 'gallery', 'about', 'team', 'offers', 'reviews', 'contact', 'booking'];
     if (validTabs.includes(target as StoreTab) && target !== storeTab) {
       setStoreTab(target as StoreTab);
       onSubpageChange?.(target as StoreTab);
@@ -262,6 +286,7 @@ export function StorefrontDetailView({
       offers: 'Offers',
       reviews: 'Reviews',
       contact: 'Contact & Hours',
+      booking: 'Book an Appointment',
     };
     const subLabel = subpageLabelMap[storeTab];
     const baseTitle = seo?.title?.trim() || auto.title;
@@ -309,6 +334,12 @@ export function StorefrontDetailView({
       : business.brandColor && /^#[0-9a-fA-F]{6}$/.test(business.brandColor)
         ? business.brandColor
         : '#006e51';
+  const accentEnd =
+    websiteConfig.accentSecondaryColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.accentSecondaryColor)
+      ? websiteConfig.accentSecondaryColor
+      : accent;
+  const hasGradient = accentEnd.toLowerCase() !== accent.toLowerCase();
+  const brandGradient = hasGradient ? `linear-gradient(135deg, ${accent}, ${accentEnd})` : accent;
   const primaryColor =
     websiteConfig.primaryColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.primaryColor)
       ? websiteConfig.primaryColor
@@ -321,6 +352,7 @@ export function StorefrontDetailView({
     websiteConfig.bgColor && /^#[0-9a-fA-F]{6}$/.test(websiteConfig.bgColor)
       ? websiteConfig.bgColor
       : '#ffffff';
+  const isDarkFooter = websiteConfig.footerTheme !== 'light';
   const btnRadius = getButtonRadiusClass(websiteConfig.buttonStyle);
   const cardCls = getCardStyleClass(websiteConfig.cardStyle);
   const fontCls = getFontClass(websiteConfig.fontPairing);
@@ -569,6 +601,91 @@ export function StorefrontDetailView({
       .join(', '),
   );
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+  const mapEmbedUrl = useMemo(
+    () =>
+      getSafeMapEmbedUrl(selectedBranch?.mapEmbedUrl, [
+        business.name,
+        selectedBranch?.address,
+        selectedBranch?.district || business.primaryDistrict,
+        countryName,
+      ]),
+    [selectedBranch?.mapEmbedUrl, selectedBranch?.address, selectedBranch?.district, business.name, business.primaryDistrict, countryName],
+  );
+
+  const depositPolicy = business.depositPolicy;
+  const computedDeposit = useMemo(() => {
+    if (!depositPolicy?.enabled || consultationMode) return 0;
+    if (depositPolicy.mode === 'fixed') {
+      return Math.max(0, Math.round(depositPolicy.amountRwf || 0));
+    }
+    return Math.max(0, Math.round(((summary.totalPriceRwf || 0) * (depositPolicy.percent || 0)) / 100));
+  }, [depositPolicy, consultationMode, summary.totalPriceRwf]);
+
+  const upcomingDays = useMemo(() => {
+    const out: Array<{ key: string; weekdayShort: string; dayNum: string; monthShort: string; closed: boolean }> = [];
+    const base = new Date(`${todayKey}T12:00:00Z`);
+    for (let i = 0; i < 12; i += 1) {
+      const d = new Date(base.getTime() + i * 86_400_000);
+      const key = d.toISOString().slice(0, 10);
+      const wk = getWeekdayKey(key);
+      const closed = Boolean(selectedBranch?.hours?.[wk]?.closed);
+      out.push({
+        key,
+        weekdayShort: i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+        dayNum: d.toLocaleDateString('en-US', { day: 'numeric', timeZone: 'UTC' }),
+        monthShort: d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+        closed,
+      });
+    }
+    return out;
+  }, [todayKey, selectedBranch?.hours]);
+
+  const handleCopyMomo = async () => {
+    const num = depositPolicy?.momoNumber || contactPhone;
+    if (!num) return;
+    try {
+      await navigator.clipboard.writeText(num);
+      setCopiedMomo(true);
+      window.setTimeout(() => setCopiedMomo(false), 2000);
+    } catch {
+      setCopiedMomo(false);
+    }
+  };
+
+  const handleReferencePhotoUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !onChangeReferencePhotos) return;
+    const remaining = Math.max(0, 5 - referencePhotos.length);
+    if (remaining <= 0) {
+      setRefError('Maximum 5 reference photos per appointment.');
+      return;
+    }
+    setRefUploading(true);
+    setRefError(null);
+    try {
+      const { images, errors } = await compressImageFiles(files, 'service', remaining);
+      if (images.length > 0) {
+        onChangeReferencePhotos([...referencePhotos, ...images].slice(0, 5));
+      }
+      if (errors.length > 0) {
+        setRefError(errors[0]);
+      }
+    } catch (err) {
+      setRefError(err instanceof Error ? err.message : 'Unable to process photo.');
+    } finally {
+      setRefUploading(false);
+    }
+  };
+
+  const renderWhyChooseIcon = (icon: string) => {
+    switch (icon) {
+      case 'award': return <Award className="w-5 h-5" />;
+      case 'wallet': return <Wallet className="w-5 h-5" />;
+      case 'heart': return <Heart className="w-5 h-5" />;
+      case 'shield': return <ShieldCheck className="w-5 h-5" />;
+      case 'calendar': return <CalendarClock className="w-5 h-5" />;
+      default: return <Sparkles className="w-5 h-5" />;
+    }
+  };
 
   const handleCopyLink = async () => {
     try {
@@ -591,14 +708,26 @@ export function StorefrontDetailView({
   };
 
   const openBookingWithService = (svc?: PublicBusinessServiceSummary, mode: 'queue' | 'book' = 'book') => {
-    if (svc && !selectedServiceIds.includes(svc.id)) {
-      onToggleService(svc.id);
+    if (svc) {
+      if (!selectedServiceIds.includes(svc.id)) onToggleService(svc.id);
+      onChangeConsultationMode?.(false);
+    }
+    if (mode === 'book' && branchAppointments) {
+      onChangeFlowMode('book');
+      setBookingDrawerOpen(false);
+      switchTab('booking');
+      return;
     }
     if (mode === 'queue' && branchWalkIns) onChangeFlowMode('queue');
-    else if (mode === 'book' && branchAppointments) onChangeFlowMode('book');
     else if (branchWalkIns) onChangeFlowMode('queue');
     setBookingDrawerOpen(true);
   };
+
+  useEffect(() => {
+    if (storeTab === 'booking' && branchAppointments && flowMode !== 'book') {
+      onChangeFlowMode('book');
+    }
+  }, [storeTab, branchAppointments, flowMode, onChangeFlowMode]);
 
   const handlePlaceOrder = async () => {
     if (cartItems.length === 0) return;
@@ -705,6 +834,7 @@ export function StorefrontDetailView({
       offers: showOffers && offers.length > 0,
       reviews: showReviews,
       contact: true,
+      booking: false,
     };
     const seen = new Set<StoreTab>();
     const out: Array<{ id: StoreTab; label: string }> = [];
@@ -974,7 +1104,7 @@ export function StorefrontDetailView({
         id: 'book',
         label: branchAppointments ? 'Book' : 'Queue',
         icon: branchAppointments ? CalendarClock : Ticket,
-        active: bookingDrawerOpen,
+        active: bookingDrawerOpen || storeTab === 'booking',
         onClick: () => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue'),
       },
       {
@@ -1074,7 +1204,7 @@ export function StorefrontDetailView({
               onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
               disabled={isTemporarilyClosed || (!branchWalkIns && !branchAppointments)}
               className="h-10 px-4 sm:px-5 rounded-full text-white text-xs sm:text-[13px] font-extrabold shadow-xs hover:opacity-95 disabled:opacity-45 whitespace-nowrap cursor-pointer"
-              style={{ backgroundColor: accent }}
+              style={{ background: brandGradient }}
             >
               {branchAppointments ? 'Book Now' : 'Join Queue'}
             </button>
@@ -1161,24 +1291,56 @@ export function StorefrontDetailView({
             .filter((s) => s.enabled)
             .map((sec) => {
               if (sec.id === 'hero') {
+                const rawTitle = (sec.title?.trim() || siteTitle).trim();
+                const words = rawTitle.split(/\s+/);
+                const leadTitle = words.length > 1 ? words.slice(0, -1).join(' ') : rawTitle;
+                const highlightWord = words.length > 1 ? words[words.length - 1] : '';
+                const useCollage = websiteConfig.heroCollageEnabled !== false && galleryEntries.length >= 2;
+                const collagePhotos = galleryEntries.slice(0, 6);
+                const leftCol = collagePhotos.filter((_, idx) => idx % 2 === 0);
+                const rightCol = collagePhotos.filter((_, idx) => idx % 2 === 1);
+                const trustPills = (websiteConfig.heroTrustPills ?? []).filter((p) => p.trim());
                 return (
                   <section
                     key="hero"
-                    className="border-b border-slate-200/70"
+                    className="border-b border-slate-200/70 overflow-hidden"
                     style={{ backgroundColor: secondaryBg }}
                   >
                     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                       <div className="lg:col-span-6 space-y-5">
-                        <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
-                          {openStatusLabel} · {selectedBranch?.district || business.primaryDistrict}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {websiteConfig.heroBadge?.trim() && (
+                            <span
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-slate-200/80 text-[11px] font-extrabold shadow-xs"
+                              style={{ color: accent }}
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              {websiteConfig.heroBadge.trim()}
+                            </span>
+                          )}
+                          <p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: accent }} />
+                            {openStatusLabel} · {selectedBranch?.district || business.primaryDistrict}
+                          </p>
+                        </div>
 
                         <h1
-                          className={`${fontCls} text-4xl sm:text-5xl font-extrabold leading-[1.05]`}
+                          className={`${fontCls} text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.04]`}
                           style={{ color: primaryColor }}
                         >
-                          {sec.title?.trim() || siteTitle}
+                          {hasGradient && highlightWord ? (
+                            <>
+                              {leadTitle}{' '}
+                              <span
+                                className="bg-clip-text text-transparent"
+                                style={{ backgroundImage: brandGradient }}
+                              >
+                                {highlightWord}
+                              </span>
+                            </>
+                          ) : (
+                            rawTitle
+                          )}
                         </h1>
 
                         {(sec.subtitle?.trim() || business.description) && (
@@ -1199,7 +1361,7 @@ export function StorefrontDetailView({
                                     ? 'text-white border-transparent'
                                     : 'bg-white border-slate-300 text-slate-700'
                                 }`}
-                                style={selectedBranch?.id === b.id ? { backgroundColor: accent } : undefined}
+                                style={selectedBranch?.id === b.id ? { background: brandGradient } : undefined}
                               >
                                 {b.name} · {b.district}
                               </button>
@@ -1213,8 +1375,8 @@ export function StorefrontDetailView({
                               type="button"
                               onClick={() => openBookingWithService(undefined, 'book')}
                               disabled={isTemporarilyClosed}
-                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-sm hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
-                              style={{ backgroundColor: accent }}
+                              className={`px-6 py-3.5 text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-md hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                              style={{ background: brandGradient }}
                             >
                               <CalendarClock className="w-4 h-4" />
                               Book an appointment
@@ -1245,42 +1407,131 @@ export function StorefrontDetailView({
                           )}
                         </div>
 
-                        {avgRating && (
-                          <p className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 pt-1">
-                            <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
-                            <span className="font-bold" style={{ color: primaryColor }}>{avgRating}</span>
-                            <span>from {storeReviews.length} verified reviews</span>
-                          </p>
+                        {trustPills.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {trustPills.map((pill) => (
+                              <span
+                                key={pill}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                                {pill}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {(avgRating || websiteConfig.socialProofLabel?.trim() || galleryEntries.length > 0) && (
+                          <div className="flex items-center gap-3 pt-1">
+                            <div className="flex -space-x-2">
+                              {galleryEntries.slice(0, 4).length > 0
+                                ? galleryEntries.slice(0, 4).map((g, i) => (
+                                    <img
+                                      key={g.id || i}
+                                      src={g.imageUrl}
+                                      alt=""
+                                      referrerPolicy="no-referrer"
+                                      className="w-8 h-8 rounded-full object-cover ring-2 ring-white bg-slate-200"
+                                    />
+                                  ))
+                                : business.staffNames.slice(0, 3).map((name) => (
+                                    <span
+                                      key={name}
+                                      className="w-8 h-8 rounded-full ring-2 ring-white text-[10px] font-bold text-white flex items-center justify-center"
+                                      style={{ background: brandGradient }}
+                                    >
+                                      {name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                  ))}
+                            </div>
+                            <div className="text-xs text-slate-700">
+                              {avgRating && (
+                                <p className="inline-flex items-center gap-1 font-semibold">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                                  <span className="font-bold" style={{ color: primaryColor }}>{avgRating}</span>
+                                  <span>from {storeReviews.length} verified reviews</span>
+                                </p>
+                              )}
+                              {websiteConfig.socialProofLabel?.trim() && (
+                                <p className="text-[11px] font-semibold text-slate-500">
+                                  {websiteConfig.socialProofLabel.trim()}
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         )}
                       </div>
 
                       <div className="lg:col-span-6">
-                        <div className="aspect-[16/11] rounded-3xl overflow-hidden border border-slate-200/80 shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]">
-                          {effectiveCover && !coverFailed ? (
-                            <img
-                              src={effectiveCover}
-                              alt={siteTitle}
-                              referrerPolicy="no-referrer"
-                              onError={() => setCoverFailed(true)}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : galleryEntries[0]?.imageUrl ? (
-                            <img
-                              src={galleryEntries[0].imageUrl}
-                              alt={`${siteTitle} work`}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-white">
-                              <Scissors className="w-12 h-12 mb-3 opacity-80" />
-                              <p className={`${fontCls} text-2xl font-extrabold`}>{siteTitle}</p>
-                              <p className="text-sm text-white/75 mt-1 capitalize">
-                                {business.category.replace('_', ' ')} · {selectedBranch?.district || business.primaryDistrict}
-                              </p>
+                        {useCollage ? (
+                          <div className="grid grid-cols-2 gap-3.5 items-start">
+                            <div className="space-y-3.5">
+                              {leftCol.map((item, idx) => (
+                                <button
+                                  key={item.id || idx}
+                                  type="button"
+                                  onClick={() => switchTab('gallery')}
+                                  className={`block w-full overflow-hidden rounded-3xl border border-white/80 shadow-lg bg-slate-100 cursor-pointer group ${
+                                    idx === 0 ? 'aspect-[4/5]' : 'aspect-square'
+                                  }`}
+                                >
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.altText || item.title || `${siteTitle} look`}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                  />
+                                </button>
+                              ))}
                             </div>
-                          )}
-                        </div>
+                            <div className="space-y-3.5 pt-8">
+                              {rightCol.map((item, idx) => (
+                                <button
+                                  key={item.id || idx}
+                                  type="button"
+                                  onClick={() => switchTab('gallery')}
+                                  className={`block w-full overflow-hidden rounded-3xl border border-white/80 shadow-lg bg-slate-100 cursor-pointer group ${
+                                    idx === 0 ? 'aspect-square' : 'aspect-[4/5]'
+                                  }`}
+                                >
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.altText || item.title || `${siteTitle} look`}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="aspect-[16/11] rounded-3xl overflow-hidden border border-slate-200/80 shadow-xl bg-gradient-to-br from-[#0b1526] to-[#1e293b]">
+                            {effectiveCover && !coverFailed ? (
+                              <img
+                                src={effectiveCover}
+                                alt={siteTitle}
+                                referrerPolicy="no-referrer"
+                                onError={() => setCoverFailed(true)}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : galleryEntries[0]?.imageUrl ? (
+                              <img
+                                src={galleryEntries[0].imageUrl}
+                                alt={`${siteTitle} work`}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-white">
+                                <Scissors className="w-12 h-12 mb-3 opacity-80" />
+                                <p className={`${fontCls} text-2xl font-extrabold`}>{siteTitle}</p>
+                                <p className="text-sm text-white/75 mt-1 capitalize">
+                                  {business.category.replace('_', ' ')} · {selectedBranch?.district || business.primaryDistrict}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </section>
@@ -1327,7 +1578,7 @@ export function StorefrontDetailView({
                       </button>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                      {branchServices.slice(0, 5).map(renderServiceCard)}
+                      {branchServices.slice(0, websiteConfig.homepageServicesCount ?? 10).map(renderServiceCard)}
                     </div>
                   </section>
                 );
@@ -1357,7 +1608,7 @@ export function StorefrontDetailView({
                         </button>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {products.slice(0, 4).map(renderProductCard)}
+                        {products.slice(0, websiteConfig.homepageProductsCount ?? 8).map(renderProductCard)}
                       </div>
                     </div>
                   </section>
@@ -1497,30 +1748,185 @@ export function StorefrontDetailView({
                 );
               }
 
-              if ((sec.id === 'hours' || sec.id === 'location' || sec.id === 'contact') && selectedBranch) {
+              if (sec.id === 'why_choose') {
+                const items =
+                  websiteConfig.whyChooseItems && websiteConfig.whyChooseItems.length > 0
+                    ? websiteConfig.whyChooseItems
+                    : DEFAULT_WHY_CHOOSE_ITEMS;
+                return (
+                  <section key="why_choose" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 space-y-7">
+                    <div className="text-center max-w-2xl mx-auto space-y-1.5">
+                      <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                        {sec.title?.trim() || websiteConfig.whyChooseTitle?.trim() || `Why choose ${siteTitle}`}
+                      </h2>
+                      <p className="text-sm text-slate-500">
+                        {sec.subtitle?.trim() || websiteConfig.whyChooseSubtitle?.trim() || 'What keeps clients coming back.'}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {items.slice(0, 6).map((item, idx) => (
+                        <div key={`${item.title}-${idx}`} className={`p-5 sm:p-6 space-y-3 ${cardCls}`}>
+                          <div
+                            className="w-11 h-11 rounded-2xl text-white flex items-center justify-center shadow-sm"
+                            style={{ background: brandGradient }}
+                          >
+                            {renderWhyChooseIcon(item.icon)}
+                          </div>
+                          <h3 className={`${fontCls} text-base font-extrabold`} style={{ color: primaryColor }}>
+                            {item.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'location' && selectedBranch) {
+                return (
+                  <section key="location" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12">
+                    <div className={`overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${cardCls}`}>
+                      <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                        <div className="space-y-3">
+                          <p className="text-xs font-extrabold uppercase tracking-wider" style={{ color: accent }}>
+                            Visit us
+                          </p>
+                          <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
+                            {sec.title?.trim() || selectedBranch.name || 'Find our studio'}
+                          </h2>
+                          <p className="text-sm text-slate-600 leading-relaxed">
+                            {[selectedBranch.address, selectedBranch.district || business.primaryDistrict, countryName]
+                              .filter(Boolean)
+                              .join(', ')}
+                          </p>
+                          <p className="text-xs font-semibold text-slate-700 inline-flex items-center gap-2">
+                            <Clock className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                            <span>{openStatusLabel}</span>
+                          </p>
+                          {contactPhone && (
+                            <p className="text-xs font-mono font-bold text-slate-800 flex items-center gap-2">
+                              <Phone className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                              <a href={`tel:${contactPhone}`} className="hover:underline">{contactPhone}</a>
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2.5">
+                          <a
+                            href={mapsHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`px-4 py-2.5 text-xs font-extrabold text-white inline-flex items-center gap-1.5 ${btnRadius}`}
+                            style={{ background: brandGradient }}
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            Get directions
+                          </a>
+                          {waHref && (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`px-4 py-2.5 text-xs font-bold border border-emerald-200 bg-emerald-50 text-[#006e51] inline-flex items-center gap-1.5 ${btnRadius}`}
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              WhatsApp
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => switchTab('contact')}
+                            className={`px-4 py-2.5 text-xs font-bold border border-slate-300 bg-white text-slate-800 cursor-pointer ${btnRadius}`}
+                          >
+                            All hours
+                          </button>
+                        </div>
+                      </div>
+                      <div className="lg:col-span-7 min-h-[280px] bg-slate-100 border-t lg:border-t-0 lg:border-l border-slate-200">
+                        {mapEmbedUrl ? (
+                          <iframe
+                            src={mapEmbedUrl}
+                            title={`${business.name} location map`}
+                            className="w-full h-full min-h-[280px] border-0"
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center p-8 text-xs text-slate-500">
+                            Map preview unavailable
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                );
+              }
+
+              if ((sec.id === 'hours' || sec.id === 'contact') && selectedBranch) {
                 return (
                   <section key={sec.id} className="max-w-[1280px] mx-auto px-4 sm:px-6 py-6">
                     <div className={`p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardCls}`}>
                       <div className="space-y-1">
                         <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
-                          {sec.title?.trim() || (sec.id === 'hours' ? 'Opening hours' : sec.id === 'location' ? 'Visit us' : 'Get in touch')}
+                          {sec.title?.trim() || (sec.id === 'hours' ? 'Opening hours' : 'Get in touch')}
                         </h3>
                         <p className="text-xs text-slate-600">
                           {sec.id === 'hours'
                             ? openStatusLabel
-                            : sec.id === 'location'
-                              ? [selectedBranch.name, selectedBranch.address, selectedBranch.district].filter(Boolean).join(' · ')
-                              : [contactPhone, selectedBranch.district || business.primaryDistrict].filter(Boolean).join(' · ')}
+                            : [contactPhone, selectedBranch.district || business.primaryDistrict].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => switchTab('contact')}
                         className={`px-4 py-2 text-xs font-bold text-white cursor-pointer shrink-0 ${btnRadius}`}
-                        style={{ backgroundColor: accent }}
+                        style={{ background: brandGradient }}
                       >
                         Hours &amp; Contact
                       </button>
+                    </div>
+                  </section>
+                );
+              }
+
+              if (sec.id === 'cta_banner') {
+                return (
+                  <section key="cta_banner" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+                    <div
+                      className="rounded-3xl p-8 sm:p-12 text-center text-white space-y-4 shadow-xl"
+                      style={{ background: brandGradient }}
+                    >
+                      <h2 className={`${fontCls} text-3xl sm:text-4xl font-extrabold leading-tight`}>
+                        {sec.title?.trim() || websiteConfig.ctaBannerTitle?.trim() || 'Ready to look your best?'}
+                      </h2>
+                      <p className="text-sm sm:text-base text-white/90 max-w-xl mx-auto">
+                        {sec.subtitle?.trim() || websiteConfig.ctaBannerSubtitle?.trim() || 'Book your appointment in seconds — quick and easy, right here.'}
+                      </p>
+                      <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
+                          className={`px-7 py-3.5 bg-white text-sm font-extrabold shadow-md hover:opacity-95 cursor-pointer inline-flex items-center gap-2 ${btnRadius}`}
+                          style={{ color: primaryColor }}
+                        >
+                          <CalendarClock className="w-4 h-4" />
+                          {websiteConfig.ctaBannerButtonLabel?.trim() || (branchAppointments ? 'Book Now' : 'Join Queue')}
+                        </button>
+                        {waHref && (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`px-6 py-3.5 border border-white/40 bg-white/10 text-white text-sm font-bold hover:bg-white/20 inline-flex items-center gap-2 ${btnRadius}`}
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            WhatsApp us
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </section>
                 );
@@ -2478,6 +2884,19 @@ export function StorefrontDetailView({
                 </div>
               )}
 
+              {mapEmbedUrl && (
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 h-60">
+                  <iframe
+                    src={mapEmbedUrl}
+                    title={`${business.name} map preview`}
+                    className="w-full h-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    allowFullScreen
+                  />
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 {business.instagramUrl && (
                   <a href={business.instagramUrl} target="_blank" rel="noreferrer" className="px-3.5 py-2 rounded-full border border-slate-200 bg-white text-xs font-bold text-[#0b1526] inline-flex items-center gap-1.5">
@@ -2505,14 +2924,623 @@ export function StorefrontDetailView({
         </div>
       )}
 
-      {/* Multi-Column Salon Footer */}
-      <footer className="mt-16 border-t border-slate-200 bg-white">
+      {/* PAGE: DEDICATED FULL-PAGE /booking EXPERIENCE */}
+      {storeTab === 'booking' && (
+        <div className="pb-16">
+          <section className="border-b border-slate-200/70" style={{ backgroundColor: secondaryBg }}>
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-2.5">
+              <p className="text-xs text-slate-500 font-medium">
+                <button type="button" onClick={() => switchTab('home')} className="hover:underline cursor-pointer">
+                  Home
+                </button>{' '}
+                / <span className="font-semibold" style={{ color: primaryColor }}>Book an Appointment</span>
+              </p>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <h1 className={`${fontCls} text-3xl sm:text-4xl font-extrabold`} style={{ color: primaryColor }}>
+                    Book your visit at{' '}
+                    <span className={hasGradient ? 'bg-clip-text text-transparent' : ''} style={hasGradient ? { backgroundImage: brandGradient } : { color: accent }}>
+                      {siteTitle}
+                    </span>
+                  </h1>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Pick your service, choose a time slot, and add inspiration photos if helpful.
+                  </p>
+                </div>
+                {branchWalkIns && (
+                  <button
+                    type="button"
+                    onClick={() => openBookingWithService(undefined, 'queue')}
+                    className={`px-4 py-2 text-xs font-bold bg-white border border-slate-300 inline-flex items-center gap-1.5 hover:border-slate-500 cursor-pointer shrink-0 ${btnRadius}`}
+                    style={{ color: primaryColor }}
+                  >
+                    <Ticket className="w-3.5 h-3.5" style={{ color: accent }} />
+                    Prefer to walk in today? Join live queue
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+            {createdCode?.kind === 'book' ? (
+              <div className="max-w-xl mx-auto p-7 sm:p-9 rounded-3xl bg-white border border-emerald-200 shadow-lg text-center space-y-5">
+                <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#006e51] mx-auto flex items-center justify-center">
+                  <CheckCircle2 className="w-8 h-8" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className={`${fontCls} text-2xl font-extrabold text-[#0b1526]`}>
+                    Appointment confirmed!
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Save your booking code below to track status or share with {business.name}.
+                  </p>
+                </div>
+                <p className="font-mono text-3xl font-extrabold tracking-wider text-[#006e51] bg-emerald-50 border border-emerald-200 rounded-2xl py-3">
+                  {createdCode.code}
+                </p>
+
+                {depositPolicy?.enabled && !consultationMode && computedDeposit > 0 && (
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                        Deposit to secure your chair
+                      </p>
+                      <span className="font-mono text-sm font-extrabold text-amber-950">
+                        {formatCurrencyAmount(computedDeposit, business.currency)}
+                      </span>
+                    </div>
+                    {(depositPolicy.momoNumber || contactPhone) && (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-amber-200">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-slate-500">MoMo / Airtel Number</p>
+                          <p className="font-mono text-sm font-bold text-[#0b1526]">
+                            {depositPolicy.momoNumber || contactPhone}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMomo()}
+                          className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-[11px] font-bold text-amber-950 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          {copiedMomo ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                    )}
+                    {depositPolicy.note && (
+                      <p className="text-[11px] text-amber-900 leading-relaxed">{depositPolicy.note}</p>
+                    )}
+                    <p className="text-[10px] text-amber-800/90 leading-relaxed">
+                      Send the deposit via Mobile Money, then tap WhatsApp below to send your confirmation proof. (Automated in-app MoMo prompt unlocks once the salon connects a payment gateway API.)
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 pt-1">
+                  {(() => {
+                    const confirmWa = buildWhatsAppUrl(
+                      business.whatsappPhone || contactPhone,
+                      `Hello ${business.name}, I just booked appointment ${createdCode.code} for ${consultationMode ? `Free consultation (${depositPolicy?.freeConsultationMinutes ?? 15} min)` : summary.combinedName} on ${bookingDate} at ${bookingTime}${selectedBranch ? ` (${selectedBranch.name})` : ''}.${depositPolicy?.enabled && !consultationMode && computedDeposit > 0 ? ` I am sending the deposit of ${formatCurrencyAmount(computedDeposit, business.currency)} now.` : ''} Please confirm!`,
+                    );
+                    if (!confirmWa) return null;
+                    return (
+                      <a
+                        href={confirmWa}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`w-full py-3.5 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:opacity-95 ${btnRadius}`}
+                        style={{ background: brandGradient }}
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        {depositPolicy?.enabled && !consultationMode && computedDeposit > 0
+                          ? 'Send payment proof on WhatsApp'
+                          : 'Send confirmation on WhatsApp'}
+                      </a>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => onTrackCode(createdCode.code)}
+                    className={`w-full py-3 bg-[#0b1526] text-white text-xs font-bold cursor-pointer ${btnRadius}`}
+                  >
+                    Track live status
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* Left Column: 01, 02, 03 */}
+                <div className="lg:col-span-8 space-y-6">
+                  {/* Step 01: Services */}
+                  <div className={`p-5 sm:p-7 space-y-5 ${cardCls}`}>
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="w-8 h-8 rounded-full text-white font-mono text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ background: brandGradient }}
+                      >
+                        01
+                      </span>
+                      <div>
+                        <h2 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                          What can we do for you?
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Select one or more services, or start with a quick consultation.
+                        </p>
+                      </div>
+                    </div>
+
+                    {depositPolicy?.freeConsultationEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeConsultationMode?.(!consultationMode)}
+                        className={`w-full p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                          consultationMode
+                            ? 'bg-emerald-50/70 border-[#006e51]'
+                            : 'bg-slate-50 border-dashed border-slate-300 hover:border-slate-400'
+                        }`}
+                      >
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-extrabold text-[#0b1526]">
+                            Not sure yet? Book a free {depositPolicy.freeConsultationMinutes ?? 15}-min consultation
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Chat with our team first so we can recommend the best style and exact price.
+                          </p>
+                        </div>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-bold shrink-0 ${
+                            consultationMode ? 'bg-[#006e51] text-white' : 'bg-white border border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {consultationMode ? 'Selected' : 'Free'}
+                        </span>
+                      </button>
+                    )}
+
+                    {serviceCategories.length > 1 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBookingCatFilter('all')}
+                          className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${btnRadius} ${
+                            bookingCatFilter === 'all' ? 'text-white' : 'bg-slate-100 text-slate-700'
+                          }`}
+                          style={bookingCatFilter === 'all' ? { backgroundColor: primaryColor } : undefined}
+                        >
+                          All ({branchServices.length})
+                        </button>
+                        {serviceCategories.map(([cat, count]) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setBookingCatFilter(cat)}
+                            className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${btnRadius} ${
+                              bookingCatFilter === cat ? 'text-white' : 'bg-slate-100 text-slate-700'
+                            }`}
+                            style={bookingCatFilter === cat ? { backgroundColor: primaryColor } : undefined}
+                          >
+                            {cat} ({count})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(bookingCatFilter === 'all'
+                        ? branchServices
+                        : branchServices.filter((s) => (s.category || 'Services') === bookingCatFilter)
+                      ).map((svc) => {
+                        const selected = !consultationMode && selectedServiceIds.includes(svc.id);
+                        return (
+                          <button
+                            key={svc.id}
+                            type="button"
+                            onClick={() => {
+                              onChangeConsultationMode?.(false);
+                              onToggleService(svc.id);
+                            }}
+                            className={`p-3.5 rounded-2xl border-2 text-left flex items-center gap-3 transition-all cursor-pointer ${
+                              selected ? 'bg-slate-50 shadow-xs' : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                            style={selected ? { borderColor: accent } : undefined}
+                          >
+                            {svc.imageUrl ? (
+                              <img
+                                src={svc.imageUrl}
+                                alt={svc.name}
+                                referrerPolicy="no-referrer"
+                                className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-100"
+                              />
+                            ) : (
+                              <div className="w-14 h-14 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: secondaryBg, color: accent }}>
+                                <Scissors className="w-5 h-5" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-extrabold text-[#0b1526] truncate">{svc.name}</p>
+                              <p className="text-[11px] text-slate-500">{formatDurationLabel(svc.durationMinutes)}</p>
+                              {showPrices && (
+                                <p className="text-xs font-extrabold tabular-nums mt-0.5" style={{ color: accent }}>
+                                  {formatServicePrice(svc, currencyLabel)}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                                selected ? 'text-white' : 'border border-slate-300 text-transparent'
+                              }`}
+                              style={selected ? { background: brandGradient } : undefined}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Step 02: Date & Time */}
+                  <div className={`p-5 sm:p-7 space-y-5 ${cardCls}`}>
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="w-8 h-8 rounded-full text-white font-mono text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ background: brandGradient }}
+                      >
+                        02
+                      </span>
+                      <div>
+                        <h2 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                          When works for you?
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Choose a branch, preferred specialist, date, and open time slot.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {business.branches.length > 1 && (
+                        <label className="block">
+                          <span className="text-xs font-bold text-slate-700">Branch</span>
+                          <select
+                            value={selectedBranch?.id ?? ''}
+                            onChange={(e) => onChangeBranch(e.target.value)}
+                            className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                          >
+                            {business.branches.map((b) => (
+                              <option key={b.id} value={b.id}>{b.name} — {b.district}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-700">
+                          Preferred specialist {requireStaff ? '*' : '(optional)'}
+                        </span>
+                        <select
+                          value={preferredStaff}
+                          onChange={(e) => onChangeStaff(e.target.value)}
+                          className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                        >
+                          <option value="">{requireStaff ? 'Select a specialist...' : 'Any available specialist'}</option>
+                          {business.staffNames.map((n) => (
+                            <option key={n} value={n}>{n}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    {/* Horizontal 12-day visual date strip */}
+                    <div className="space-y-2">
+                      <span className="text-xs font-bold text-slate-700 block">Choose a day</span>
+                      <div className="flex gap-2 overflow-x-auto pb-2">
+                        {upcomingDays.map((day) => {
+                          const active = bookingDate === day.key;
+                          return (
+                            <button
+                              key={day.key}
+                              type="button"
+                              disabled={day.closed}
+                              onClick={() => onChangeBookingDate(day.key)}
+                              className={`min-w-[68px] py-2.5 px-2 rounded-2xl border text-center shrink-0 transition-all cursor-pointer ${
+                                active
+                                  ? 'text-white border-transparent shadow-sm'
+                                  : day.closed
+                                    ? 'bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed'
+                                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-400'
+                              }`}
+                              style={active ? { background: brandGradient } : undefined}
+                            >
+                              <p className={`text-[10px] font-bold uppercase ${active ? 'text-white/85' : 'text-slate-500'}`}>
+                                {day.weekdayShort}
+                              </p>
+                              <p className="font-mono text-lg font-extrabold leading-tight my-0.5">{day.dayNum}</p>
+                              <p className={`text-[10px] font-semibold ${active ? 'text-white/80' : 'text-slate-400'}`}>
+                                {day.closed ? 'Closed' : day.monthShort}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Morning / Afternoon / Evening time slot buckets */}
+                    <div className="space-y-3">
+                      <span className="text-xs font-bold text-slate-700 block">Available time slots</span>
+                      {slotsLoading ? (
+                        <p className="text-xs text-slate-500 py-2">Checking live schedule...</p>
+                      ) : (() => {
+                        const interval = selectedBranch?.slotIntervalMinutes || 30;
+                        const staffKey = normalizeStaffKey(preferredStaff || 'any');
+                        const weekday = getWeekdayKey(bookingDate || todayKey);
+                        const dayHours = selectedBranch?.hours?.[weekday];
+                        const durationForSlots = consultationMode
+                          ? depositPolicy?.freeConsultationMinutes ?? 15
+                          : summary.totalDurationMinutes;
+                        const slots = generateAvailableSlots(
+                          dayHours?.closed ? '09:00' : dayHours?.open ?? '08:00',
+                          dayHours?.closed ? '09:00' : dayHours?.close ?? '20:00',
+                          interval,
+                          durationForSlots,
+                        );
+                        const lockedSet = new Set(
+                          slotLocks.filter((l) => l.staffKey === staffKey).map((l) => l.bucketTime),
+                        );
+                        if (dayHours?.closed || slots.length === 0) {
+                          return <p className="text-xs text-red-600 font-semibold">Closed on this day. Pick another date above.</p>;
+                        }
+                        const groups = [
+                          { label: 'Morning', items: slots.filter((s) => Number(s.slice(0, 2)) < 12) },
+                          { label: 'Afternoon', items: slots.filter((s) => { const h = Number(s.slice(0, 2)); return h >= 12 && h < 17; }) },
+                          { label: 'Evening', items: slots.filter((s) => Number(s.slice(0, 2)) >= 17) },
+                        ].filter((g) => g.items.length > 0);
+                        return (
+                          <div className="space-y-3">
+                            {groups.map((grp) => (
+                              <div key={grp.label} className="space-y-1.5">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{grp.label}</p>
+                                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+                                  {grp.items.map((slot) => {
+                                    const needed = getSlotBuckets(slot, durationForSlots);
+                                    const blocked = needed.some((b) => lockedSet.has(b));
+                                    const active = bookingTime === slot;
+                                    return (
+                                      <button
+                                        key={slot}
+                                        type="button"
+                                        disabled={blocked}
+                                        onClick={() => onChangeBookingTime(slot)}
+                                        className={`py-2.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                                          active
+                                            ? 'text-white border-transparent shadow-xs'
+                                            : blocked
+                                              ? 'bg-slate-100 text-slate-300 border-slate-100 line-through cursor-not-allowed'
+                                              : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400'
+                                        }`}
+                                        style={active ? { background: brandGradient } : undefined}
+                                      >
+                                        {slot}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Step 03: Details + Notes + Reference Photos */}
+                  <div className={`p-5 sm:p-7 space-y-5 ${cardCls}`}>
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="w-8 h-8 rounded-full text-white font-mono text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ background: brandGradient }}
+                      >
+                        03
+                      </span>
+                      <div>
+                        <h2 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                          Your details
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          We&apos;ll send your confirmation code right after you submit.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-700">Full name *</span>
+                        <input
+                          type="text"
+                          value={custName}
+                          onChange={(e) => onChangeCustName(e.target.value)}
+                          placeholder="Your full name"
+                          className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-bold text-slate-700">Phone / WhatsApp *</span>
+                        <input
+                          type="tel"
+                          value={custPhone}
+                          onChange={(e) => onChangeCustPhone(e.target.value)}
+                          placeholder="0788 000 000"
+                          className="mt-1 w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl bg-white"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block">
+                      <span className="text-xs font-bold text-slate-700">Notes (optional)</span>
+                      <textarea
+                        rows={3}
+                        value={bookingNotes}
+                        onChange={(e) => onChangeBookingNotes?.(e.target.value)}
+                        placeholder="Hair length, preferred color, allergies, or anything your stylist should know..."
+                        className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                      />
+                    </label>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">
+                          Reference photos (optional · max 5)
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-500">
+                          {referencePhotos.length}/5
+                        </span>
+                      </div>
+                      <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 hover:border-slate-400 rounded-2xl p-5 bg-slate-50/70 cursor-pointer text-center">
+                        <Upload className="w-5 h-5" style={{ color: accent }} />
+                        <span className="text-xs font-bold text-slate-800">
+                          {refUploading ? 'Compressing photos...' : 'Upload inspiration photos'}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Show your stylist the exact look you want (JPG, PNG, WebP)
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          disabled={refUploading || referencePhotos.length >= 5}
+                          onChange={(e) => {
+                            void handleReferencePhotoUpload(e.target.files);
+                            e.currentTarget.value = '';
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                      {refError && <p className="text-xs font-semibold text-red-600">{refError}</p>}
+                      {referencePhotos.length > 0 && (
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          {referencePhotos.map((url, idx) => (
+                            <div key={idx} className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                              <img src={url} alt={`Reference ${idx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => onChangeReferencePhotos?.(referencePhotos.filter((_, i) => i !== idx))}
+                                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                                aria-label="Remove photo"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Sticky Booking Summary */}
+                <aside className="lg:col-span-4 lg:sticky lg:top-24">
+                  <div className={`p-6 space-y-4 ${cardCls}`}>
+                    <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
+                      Booking summary
+                    </h3>
+                    <div className="space-y-2.5 text-xs border-b border-slate-100 pb-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-slate-500">Service</span>
+                        <span className="font-bold text-right text-[#0b1526]">
+                          {consultationMode
+                            ? `Free consultation (${depositPolicy?.freeConsultationMinutes ?? 15}m)`
+                            : summary.combinedName || 'Select a service'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Duration</span>
+                        <span className="font-semibold text-[#0b1526]">
+                          {formatDurationLabel(consultationMode ? (depositPolicy?.freeConsultationMinutes ?? 15) : summary.totalDurationMinutes)}
+                        </span>
+                      </div>
+                      {selectedBranch && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Branch</span>
+                          <span className="font-semibold text-[#0b1526]">{selectedBranch.name}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Specialist</span>
+                        <span className="font-semibold text-[#0b1526]">{preferredStaff || 'Any available'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">When</span>
+                        <span className="font-mono font-bold text-[#0b1526]">{bookingDate} · {bookingTime}</span>
+                      </div>
+                      {referencePhotos.length > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Photos</span>
+                          <span className="font-semibold text-[#006e51]">{referencePhotos.length} attached</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-600">Total</span>
+                      <span className={`${fontCls} text-2xl font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                        {consultationMode
+                          ? 'Free'
+                          : showPrices
+                            ? formatCurrencyAmount(summary.totalPriceRwf, business.currency)
+                            : 'Ask price'}
+                      </span>
+                    </div>
+
+                    {depositPolicy?.enabled && !consultationMode && computedDeposit > 0 && (
+                      <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-1 text-xs">
+                        <div className="flex items-center justify-between font-bold text-amber-950">
+                          <span>Deposit due after booking</span>
+                          <span className="font-mono">{formatCurrencyAmount(computedDeposit, business.currency)}</span>
+                        </div>
+                        <p className="text-[11px] text-amber-800 leading-relaxed">
+                          MoMo / Airtel payment instructions and WhatsApp confirmation appear right after you submit.
+                        </p>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={submitting || !custName.trim() || (requireStaff && !preferredStaff) || (!consultationMode && summary.list.length === 0)}
+                      onClick={onSubmit}
+                      className={`w-full py-3.5 text-white text-sm font-extrabold shadow-md hover:opacity-95 disabled:opacity-45 cursor-pointer ${btnRadius}`}
+                      style={{ background: brandGradient }}
+                    >
+                      {submitting ? 'Confirming...' : 'Confirm appointment'}
+                    </button>
+
+                    {business.bookingPolicy && (
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        {business.bookingPolicy}
+                      </p>
+                    )}
+                  </div>
+                </aside>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Multi-Column Salon Footer (Dark or Light) */}
+      <footer
+        className={`mt-16 border-t ${
+          isDarkFooter
+            ? 'bg-[#0f0f11] border-white/10 text-white'
+            : 'bg-white border-slate-200 text-[#0b1526]'
+        }`}
+      >
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
           <div className="md:col-span-4 space-y-3">
             <div className="flex items-center gap-2.5">
               <div
-                className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center text-white font-display font-extrabold text-xs shrink-0"
-                style={{ backgroundColor: accent }}
+                className="w-9 h-9 rounded-full overflow-hidden border border-white/15 flex items-center justify-center text-white font-display font-extrabold text-xs shrink-0"
+                style={{ background: brandGradient }}
               >
                 {effectiveLogo && !logoFailed ? (
                   <img
@@ -2525,42 +3553,91 @@ export function StorefrontDetailView({
                   siteTitle.slice(0, 2).toUpperCase()
                 )}
               </div>
-              <span className={`${fontCls} font-extrabold text-base`} style={{ color: primaryColor }}>
+              <span className={`${fontCls} font-extrabold text-base ${isDarkFooter ? 'text-white' : ''}`} style={isDarkFooter ? undefined : { color: primaryColor }}>
                 {siteTitle}
               </span>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
-              {business.description ||
+            <p className={`text-xs leading-relaxed max-w-xs ${isDarkFooter ? 'text-slate-400' : 'text-slate-500'}`}>
+              {websiteConfig.footerTagline?.trim() ||
+                business.description ||
                 `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent ${currencyLabel} pricing.`}
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {business.instagramUrl && (
-                <a href={business.instagramUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                <a
+                  href={business.instagramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
+                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
+                  }`}
+                >
                   Instagram
                 </a>
               )}
               {business.facebookUrl && (
-                <a href={business.facebookUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                <a
+                  href={business.facebookUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
+                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
+                  }`}
+                >
                   Facebook
                 </a>
               )}
               {business.tiktokUrl && (
-                <a href={business.tiktokUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-600 hover:border-slate-400">
+                <a
+                  href={business.tiktokUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
+                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
+                  }`}
+                >
                   TikTok
                 </a>
               )}
             </div>
           </div>
 
-          <div className="md:col-span-3 space-y-2.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Explore</p>
+          <div className="md:col-span-2 space-y-2.5">
+            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
+              Services
+            </p>
+            <div className="flex flex-col items-start gap-2">
+              {serviceCategories.slice(0, 6).map(([cat]) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setServiceCatFilter(cat);
+                    switchTab('services');
+                  }}
+                  className={`text-xs font-semibold cursor-pointer ${
+                    isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="md:col-span-2 space-y-2.5">
+            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
+              Explore
+            </p>
             <div className="flex flex-col items-start gap-2">
               {navItems.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => switchTab(item.id)}
-                  className="text-xs font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+                  className={`text-xs font-semibold cursor-pointer ${
+                    isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                  }`}
                 >
                   {item.label}
                 </button>
@@ -2568,9 +3645,11 @@ export function StorefrontDetailView({
             </div>
           </div>
 
-          <div className="md:col-span-5 space-y-2.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Visit &amp; Book</p>
-            <div className="space-y-1.5 text-xs text-slate-600">
+          <div className="md:col-span-4 space-y-2.5">
+            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
+              Visit &amp; Book
+            </p>
+            <div className={`space-y-1.5 text-xs ${isDarkFooter ? 'text-slate-300' : 'text-slate-600'}`}>
               <p className="inline-flex items-start gap-2">
                 <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: accent }} />
                 <span>
@@ -2595,20 +3674,24 @@ export function StorefrontDetailView({
                 type="button"
                 onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
                 className={`px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer hover:opacity-90 ${btnRadius}`}
-                style={{ backgroundColor: accent }}
+                style={{ background: brandGradient }}
               >
                 {branchAppointments ? 'Book an appointment' : 'Join walk-in queue'}
               </button>
             </div>
           </div>
         </div>
-        <div className="border-t border-slate-100 bg-slate-50/60 px-4 sm:px-6 py-4">
-          <div className="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div
+          className={`border-t px-4 sm:px-6 py-4 ${
+            isDarkFooter ? 'border-white/10 bg-black/30' : 'border-slate-100 bg-slate-50/60'
+          }`}
+        >
+          <div className={`max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] ${isDarkFooter ? 'text-slate-400' : 'text-slate-500'}`}>
             <p>
-              © {new Date().getFullYear()} <strong style={{ color: primaryColor }}>{siteTitle}</strong>. All rights reserved.
+              © {new Date().getFullYear()} <strong className={isDarkFooter ? 'text-white' : ''} style={isDarkFooter ? undefined : { color: primaryColor }}>{siteTitle}</strong>. All rights reserved.
             </p>
             <p>
-              Powered by <strong style={{ color: primaryColor }}>SokoStyle</strong>
+              Powered by <strong className={isDarkFooter ? 'text-white' : ''} style={isDarkFooter ? undefined : { color: primaryColor }}>SokoStyle</strong>
             </p>
           </div>
         </div>
@@ -2844,6 +3927,29 @@ export function StorefrontDetailView({
                   <p className="font-mono text-2xl font-extrabold tracking-wider text-[#006e51]">
                     {createdCode.code}
                   </p>
+                  {createdCode.kind === 'book' && depositPolicy?.enabled && !consultationMode && computedDeposit > 0 && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-left space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-amber-950">
+                        <span>Deposit required</span>
+                        <span className="font-mono">{formatCurrencyAmount(computedDeposit, business.currency)}</span>
+                      </div>
+                      {(depositPolicy.momoNumber || contactPhone) && (
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 text-xs">
+                          <span className="font-mono font-bold text-[#0b1526]">{depositPolicy.momoNumber || contactPhone}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyMomo()}
+                            className="font-bold text-amber-900 cursor-pointer"
+                          >
+                            {copiedMomo ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      )}
+                      <p className="text-[10px] text-amber-800 leading-relaxed">
+                        Send the deposit via Mobile Money and tap WhatsApp below to send your proof.
+                      </p>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2858,7 +3964,7 @@ export function StorefrontDetailView({
                     const confirmWa = buildWhatsAppUrl(
                       business.whatsappPhone || contactPhone,
                       createdCode.kind === 'book'
-                        ? `Hello ${business.name}, I just booked appointment ${createdCode.code}${summary.combinedName ? ` for ${summary.combinedName}` : ''}${bookingDate ? ` on ${bookingDate}` : ''}${bookingTime ? ` at ${bookingTime}` : ''}${selectedBranch ? ` (${selectedBranch.name})` : ''}. Please confirm!`
+                        ? `Hello ${business.name}, I just booked appointment ${createdCode.code}${summary.combinedName ? ` for ${summary.combinedName}` : ''}${bookingDate ? ` on ${bookingDate}` : ''}${bookingTime ? ` at ${bookingTime}` : ''}${selectedBranch ? ` (${selectedBranch.name})` : ''}.${depositPolicy?.enabled && !consultationMode && computedDeposit > 0 ? ` Deposit due: ${formatCurrencyAmount(computedDeposit, business.currency)}.` : ''} Please confirm!`
                         : `Hello ${business.name}, I just joined your walk-in queue with ticket ${createdCode.code}${summary.combinedName ? ` for ${summary.combinedName}` : ''}${selectedBranch ? ` (${selectedBranch.name})` : ''}.`,
                     );
                     if (!confirmWa) return null;
@@ -2870,7 +3976,9 @@ export function StorefrontDetailView({
                         className="w-full py-3 rounded-full border border-[#a7f3d0] bg-white text-[#006e51] text-xs font-extrabold inline-flex items-center justify-center gap-2 hover:bg-emerald-50"
                       >
                         <MessageCircle className="w-4 h-4" />
-                        Send confirmation on WhatsApp
+                        {createdCode.kind === 'book' && depositPolicy?.enabled && !consultationMode && computedDeposit > 0
+                          ? 'Send payment proof on WhatsApp'
+                          : 'Send confirmation on WhatsApp'}
                       </a>
                     );
                   })()}

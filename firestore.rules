@@ -315,7 +315,7 @@ service cloud.firestore {
           'instagramUrl', 'facebookUrl', 'tiktokUrl',
           'announcement', 'bookingPolicy', 'galleryUrls', 'galleryItems',
           'galleryCategories', 'serviceCategories', 'storefrontSettings', 'websiteConfig',
-          'seoMeta', 'hostSalonName', 'hostSalonSlug',
+          'depositPolicy', 'seoMeta', 'hostSalonName', 'hostSalonSlug',
           'branches', 'services', 'products', 'staffNames', 'staffProfiles', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
@@ -356,6 +356,7 @@ service cloud.firestore {
         && (!('serviceCategories' in data) || isStringList(data.serviceCategories, 30))
         && (!('storefrontSettings' in data) || data.storefrontSettings is map)
         && (!('websiteConfig' in data) || data.websiteConfig is map)
+        && (!('depositPolicy' in data) || data.depositPolicy is map)
         && (!('seoMeta' in data) || data.seoMeta is map)
         && isOptString(data, 'hostSalonName', 120)
         && isOptString(data, 'hostSalonSlug', 100)
@@ -375,7 +376,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'code', 'name', 'district', 'address', 'phone',
+          'businessId', 'code', 'name', 'district', 'address', 'phone', 'mapEmbedUrl',
           'status', 'copyDefaults', 'configVersion', 'hours', 'closures',
           'configOverrides', 'serviceOverrides', 'displayPrefs',
           'createdAt', 'updatedAt'
@@ -386,6 +387,7 @@ service cloud.firestore {
         && data.district is string && data.district.size() <= 80
         && data.address is string && data.address.size() <= 240
         && data.phone is string && data.phone.size() <= 40
+        && isOptString(data, 'mapEmbedUrl', 600)
         && data.status in ['draft', 'active', 'temporarily_closed', 'suspended', 'archived']
         && data.copyDefaults is bool
         && data.configVersion is int && data.configVersion >= 1
@@ -680,7 +682,8 @@ service cloud.firestore {
           'businessId', 'branchId', 'branchName', 'bookingCode', 'customerName',
           'customerPhone', 'customerUid', 'serviceId', 'serviceName',
           'assignedStaffName', 'scheduledDate', 'scheduledTime',
-          'durationMinutes', 'priceRwf', 'status', 'notes', 'createdAt', 'updatedAt'
+          'durationMinutes', 'priceRwf', 'status', 'notes', 'referencePhotos',
+          'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
         && data.branchId is string && data.branchId.size() <= 128
@@ -698,6 +701,7 @@ service cloud.firestore {
         && data.priceRwf is int && data.priceRwf >= 0 && data.priceRwf <= 50000000
         && data.status in ['pending', 'confirmed', 'checked_in', 'completed', 'no_show', 'cancelled']
         && isOptString(data, 'notes', 240)
+        && (!('referencePhotos' in data) || isBoundedList(data.referencePhotos, 5))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

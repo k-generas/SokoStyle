@@ -85,6 +85,7 @@ export function BranchesView({
   const [editDistrict, setEditDistrict] = useState(selected?.district ?? RWANDA_DISTRICTS[1]);
   const [editAddress, setEditAddress] = useState(selected?.address ?? '');
   const [editPhone, setEditPhone] = useState(selected?.phone ?? '');
+  const [editMapEmbedUrl, setEditMapEmbedUrl] = useState(selected?.mapEmbedUrl ?? '');
   const [editStatus, setEditStatus] = useState<BranchStatus>(selected?.status ?? 'active');
   const [editHours, setEditHours] = useState<WeeklyHours>(selected?.hours ?? DEFAULT_WEEKLY_HOURS);
   const [editOverrides, setEditOverrides] = useState<BranchConfigOverrides>(
@@ -102,6 +103,7 @@ export function BranchesView({
     setEditDistrict(selected.district);
     setEditAddress(selected.address);
     setEditPhone(selected.phone);
+    setEditMapEmbedUrl(selected.mapEmbedUrl ?? '');
     setEditStatus(selected.status);
     setEditHours(selected.hours);
     setEditOverrides(JSON.parse(JSON.stringify(selected.configOverrides ?? {})) as BranchConfigOverrides);
@@ -189,6 +191,7 @@ export function BranchesView({
           district: editDistrict,
           address: editAddress,
           phone: editPhone,
+          mapEmbedUrl: editMapEmbedUrl.trim().slice(0, 600),
           status: editStatus,
           hours: editHours,
           configOverrides: editOverrides,
@@ -525,6 +528,16 @@ export function BranchesView({
                         value={editAddress}
                         onChange={(e) => setEditAddress(e.target.value)}
                         className="mt-1 w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
+                      />
+                    </label>
+                    <label className="block md:col-span-2">
+                      <span className="text-xs font-medium text-neutral-700">Google Maps embed URL (optional)</span>
+                      <input
+                        type="url"
+                        value={editMapEmbedUrl}
+                        onChange={(e) => setEditMapEmbedUrl(e.target.value)}
+                        placeholder="Leave blank to auto-embed from your branch address & district"
+                        className="mt-1 w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-lg"
                       />
                     </label>
                   </div>

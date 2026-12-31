@@ -103,6 +103,9 @@ export function CustomerPortalView({
   const [custPhone, setCustPhone] = useState('+250 788 ');
   const [bookingDate, setBookingDate] = useState(getKigaliTodayKey());
   const [bookingTime, setBookingTime] = useState('10:00');
+  const [bookingNotes, setBookingNotes] = useState('');
+  const [referencePhotos, setReferencePhotos] = useState<string[]>([]);
+  const [consultationMode, setConsultationMode] = useState(false);
   const [slotLocks, setSlotLocks] = useState<PublicSlotLockRecord[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [flowMode, setFlowMode] = useState<'queue' | 'book'>('queue');
@@ -276,6 +279,9 @@ export function CustomerPortalView({
     setSelectedBranchId(activeBranch?.id ?? '');
     setSelectedServiceIds(biz.services[0]?.id ? [biz.services[0].id] : []);
     setFlowMode(activeBranch?.acceptsWalkIns !== false ? 'queue' : 'book');
+    setBookingNotes('');
+    setReferencePhotos([]);
+    setConsultationMode(false);
     setCreatedCode(null);
     setError(null);
     setStoreReviews([]);
@@ -307,7 +313,8 @@ export function CustomerPortalView({
     if (!selectedBiz) return;
     const branch = selectedBiz.branches.find((b) => b.id === selectedBranchId) ?? selectedBiz.branches[0];
     const summary = getSelectedServiceSummary(selectedBiz);
-    if (!branch || summary.list.length === 0) {
+    const isConsultation = flowMode === 'book' && consultationMode;
+    if (!branch || (!isConsultation && summary.list.length === 0)) {
       setError('Select an available branch and at least one service.');
       return;
     }
@@ -358,6 +365,11 @@ export function CustomerPortalView({
         setCreatedCode({ kind: 'queue', code: res.ticketCode, bizName: selectedBiz.name });
         setTrackCode(res.ticketCode);
       } else {
+        const consultMins = selectedBiz.depositPolicy?.freeConsultationMinutes ?? 15;
+        const aptServiceId = isConsultation ? 'free_consultation' : summary.primaryId;
+        const aptServiceName = isConsultation ? `Free consultation (${consultMins} min)` : summary.combinedName;
+        const aptDuration = isConsultation ? consultMins : summary.totalDurationMinutes;
+        const aptPrice = isConsultation ? 0 : summary.totalPriceRwf;
         const res = await createAppointment(
           {
             businessId: selectedBiz.businessId,
@@ -366,25 +378,29 @@ export function CustomerPortalView({
             branchName: branch.name,
             customerName: custName,
             customerPhone: custPhone,
-            serviceId: summary.primaryId,
-            serviceName: summary.combinedName,
+            serviceId: aptServiceId,
+            serviceName: aptServiceName,
             assignedStaffName: preferredStaff || 'Assigned on arrival',
             scheduledDate: bookingDate,
             scheduledTime: bookingTime,
-            durationMinutes: summary.totalDurationMinutes,
-            priceRwf: summary.totalPriceRwf,
+            durationMinutes: aptDuration,
+            priceRwf: aptPrice,
+            notes: bookingNotes,
+            referencePhotos,
           },
           user,
         );
         trackSeoEvent(selectedBiz.businessId, 'booking_complete', {
           pagePath: `/shops/${selectedBiz.slug}`,
           branchId: branch.id,
-          itemId: summary.primaryId,
-          itemName: summary.combinedName,
-          revenueRwf: summary.totalPriceRwf,
+          itemId: aptServiceId,
+          itemName: aptServiceName,
+          revenueRwf: aptPrice,
         });
         setCreatedCode({ kind: 'book', code: res.bookingCode, bizName: selectedBiz.name });
         setTrackCode(res.bookingCode);
+        setBookingNotes('');
+        setReferencePhotos([]);
       }
       if (user) {
         setActivity(await loadCustomerActivity(user.uid));
@@ -668,6 +684,12 @@ export function CustomerPortalView({
         onChangeBookingDate={setBookingDate}
         bookingTime={bookingTime}
         onChangeBookingTime={setBookingTime}
+        bookingNotes={bookingNotes}
+        onChangeBookingNotes={setBookingNotes}
+        referencePhotos={referencePhotos}
+        onChangeReferencePhotos={setReferencePhotos}
+        consultationMode={consultationMode}
+        onChangeConsultationMode={setConsultationMode}
         slotLocks={slotLocks}
         slotsLoading={slotsLoading}
         flowMode={flowMode}
@@ -911,6 +933,12 @@ export function CustomerPortalView({
             onChangeBookingDate={setBookingDate}
             bookingTime={bookingTime}
             onChangeBookingTime={setBookingTime}
+            bookingNotes={bookingNotes}
+            onChangeBookingNotes={setBookingNotes}
+            referencePhotos={referencePhotos}
+            onChangeReferencePhotos={setReferencePhotos}
+            consultationMode={consultationMode}
+            onChangeConsultationMode={setConsultationMode}
             slotLocks={slotLocks}
             slotsLoading={slotsLoading}
             flowMode={flowMode}

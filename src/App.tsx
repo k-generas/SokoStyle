@@ -373,6 +373,7 @@ const VALID_STORE_SUBPAGES = new Set<StoreTab>([
   'offers',
   'reviews',
   'contact',
+  'booking',
 ]);
 
 function parseStoreSubpage(raw?: string | null): StoreTab {

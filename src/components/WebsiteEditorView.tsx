@@ -65,11 +65,13 @@ const ALL_SECTION_IDS: WebsiteSectionId[] = [
   'services',
   'gallery',
   'products',
+  'why_choose',
   'team',
   'offers',
   'reviews',
   'hours',
   'location',
+  'cta_banner',
   'contact',
   'socials',
   'custom_info',
@@ -453,6 +455,7 @@ export function WebsiteEditorView({
                 {(
                   [
                     { key: 'accentColor', label: 'Accent color' },
+                    { key: 'accentSecondaryColor', label: 'Gradient end color' },
                     { key: 'primaryColor', label: 'Primary text' },
                     { key: 'secondaryColor', label: 'Tint banner' },
                     { key: 'bgColor', label: 'Page background' },
@@ -463,19 +466,151 @@ export function WebsiteEditorView({
                     <div className="mt-1 flex items-center gap-2">
                       <input
                         type="color"
-                        value={draft[c.key] || '#006e51'}
+                        value={draft[c.key] || (c.key === 'accentSecondaryColor' ? '#ea580c' : '#006e51')}
                         onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
                         className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer"
                       />
                       <input
                         type="text"
                         value={draft[c.key] || ''}
+                        placeholder={c.key === 'accentSecondaryColor' ? 'Optional' : ''}
                         onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })}
                         className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-xl"
                       />
                     </div>
                   </label>
                 ))}
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold text-[#0b1526]">Hero, Footer &amp; Showcase Polish</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        accentColor: prev.accentColor || '#e11d48',
+                        accentSecondaryColor: prev.accentSecondaryColor || '#ea580c',
+                        heroBadge: prev.heroBadge || `Top-rated ${business.category.replace(/_/g, ' ')}`,
+                        heroTrustPills:
+                          prev.heroTrustPills && prev.heroTrustPills.length > 0
+                            ? prev.heroTrustPills
+                            : ['Walk-ins welcome', 'MoMo accepted', 'Open 7 days'],
+                        heroCollageEnabled: true,
+                        homepageServicesCount: prev.homepageServicesCount || 10,
+                        homepageProductsCount: prev.homepageProductsCount || 8,
+                        footerTheme: 'dark',
+                      }))
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#0b1526] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    1-Click Polish
+                  </button>
+                </div>
+                <label className="block">
+                  <span className="text-[11px] font-bold text-slate-700">Hero badge pill</span>
+                  <input
+                    type="text"
+                    value={draft.heroBadge ?? ''}
+                    onChange={(e) => setDraft({ ...draft, heroBadge: e.target.value.slice(0, 80) })}
+                    placeholder="e.g. Kigali's most-loved hair salon"
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] font-bold text-slate-700">Hero trust pills (comma-separated)</span>
+                  <input
+                    type="text"
+                    value={(draft.heroTrustPills ?? []).join(', ')}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        heroTrustPills: e.target.value
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                          .slice(0, 4),
+                      })
+                    }
+                    placeholder="Walk-ins welcome, MoMo accepted, Open 7 days"
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] font-bold text-slate-700">Social proof caption (optional)</span>
+                  <input
+                    type="text"
+                    value={draft.socialProofLabel ?? ''}
+                    onChange={(e) => setDraft({ ...draft, socialProofLabel: e.target.value.slice(0, 80) })}
+                    placeholder="e.g. Loved by 320+ happy clients"
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-slate-700">Home services count</span>
+                    <input
+                      type="number"
+                      min={3}
+                      max={30}
+                      value={draft.homepageServicesCount ?? 10}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          homepageServicesCount: Math.max(3, Math.min(30, Number(e.target.value) || 10)),
+                        })
+                      }
+                      className="mt-1 w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-xl bg-white"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-slate-700">Home products count</span>
+                    <input
+                      type="number"
+                      min={3}
+                      max={20}
+                      value={draft.homepageProductsCount ?? 8}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          homepageProductsCount: Math.max(3, Math.min(20, Number(e.target.value) || 8)),
+                        })
+                      }
+                      className="mt-1 w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-xl bg-white"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.heroCollageEnabled ?? true}
+                      onChange={(e) => setDraft({ ...draft, heroCollageEnabled: e.target.checked })}
+                    />
+                    Hero multi-photo collage
+                  </label>
+                  <select
+                    value={draft.footerTheme ?? 'dark'}
+                    onChange={(e) =>
+                      setDraft({ ...draft, footerTheme: e.target.value === 'light' ? 'light' : 'dark' })
+                    }
+                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="dark">Dark footer</option>
+                    <option value="light">Light footer</option>
+                  </select>
+                </div>
+                <label className="block">
+                  <span className="text-[11px] font-bold text-slate-700">Footer tagline</span>
+                  <input
+                    type="text"
+                    value={draft.footerTagline ?? ''}
+                    onChange={(e) => setDraft({ ...draft, footerTagline: e.target.value.slice(0, 180) })}
+                    placeholder="Short salon description in footer..."
+                    className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                  />
+                </label>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
@@ -704,6 +839,54 @@ export function WebsiteEditorView({
                             }
                             className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                           />
+                        )}
+                        {sec.id === 'cta_banner' && (
+                          <input
+                            type="text"
+                            placeholder="Button label (e.g. Book Now)"
+                            value={draft.ctaBannerButtonLabel ?? ''}
+                            onChange={(e) => setDraft({ ...draft, ctaBannerButtonLabel: e.target.value.slice(0, 40) })}
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          />
+                        )}
+                        {sec.id === 'why_choose' && (
+                          <div className="space-y-1.5 pt-1">
+                            <p className="text-[11px] font-bold text-slate-600">Feature cards (leave blank to use defaults)</p>
+                            {(draft.whyChooseItems && draft.whyChooseItems.length > 0
+                              ? draft.whyChooseItems
+                              : [
+                                  { icon: 'award', title: 'Experienced specialists', description: 'Consistent craftsmanship across every visit.' },
+                                  { icon: 'wallet', title: 'Transparent prices', description: 'Clear prices before you sit in the chair.' },
+                                  { icon: 'heart', title: 'Clean, welcoming space', description: 'Calm, hygienic studio where you feel valued.' },
+                                  { icon: 'shield', title: 'Private & comfortable', description: 'Relaxed experience built around comfort.' },
+                                  { icon: 'calendar', title: 'Easy online booking', description: 'Reserve your slot in seconds.' },
+                                  { icon: 'sparkles', title: 'Salon-grade products', description: 'Trusted care products used & sold in-store.' },
+                                ]
+                            ).map((card, cardIdx, list) => (
+                              <div key={cardIdx} className="grid grid-cols-12 gap-1.5 items-center">
+                                <input
+                                  type="text"
+                                  value={card.title}
+                                  placeholder="Title"
+                                  onChange={(e) => {
+                                    const next = list.map((it, i) => (i === cardIdx ? { ...it, title: e.target.value } : it));
+                                    setDraft({ ...draft, whyChooseItems: next });
+                                  }}
+                                  className="col-span-5 px-2 py-1 text-[11px] bg-white border border-slate-200 rounded"
+                                />
+                                <input
+                                  type="text"
+                                  value={card.description}
+                                  placeholder="Short description"
+                                  onChange={(e) => {
+                                    const next = list.map((it, i) => (i === cardIdx ? { ...it, description: e.target.value } : it));
+                                    setDraft({ ...draft, whyChooseItems: next });
+                                  }}
+                                  className="col-span-7 px-2 py-1 text-[11px] bg-white border border-slate-200 rounded"
+                                />
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </div>
                     )}

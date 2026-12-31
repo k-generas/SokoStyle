@@ -108,6 +108,12 @@ export interface AppointmentConfig {
   confirmationRequired: boolean;
   depositRequired: boolean;
   depositPercent: number;
+  depositMode?: 'percent' | 'fixed';
+  depositAmountRwf?: number;
+  depositMomoNumber?: string;
+  depositNote?: string;
+  freeConsultationEnabled?: boolean;
+  freeConsultationMinutes?: number;
 }
 
 export interface OperationsConfig {
@@ -190,6 +196,7 @@ export type WebsiteSectionId =
   | 'services'
   | 'products'
   | 'gallery'
+  | 'why_choose'
   | 'team'
   | 'reviews'
   | 'offers'
@@ -197,6 +204,7 @@ export type WebsiteSectionId =
   | 'location'
   | 'contact'
   | 'socials'
+  | 'cta_banner'
   | 'custom_info';
 
 export type StorePageKey =
@@ -232,10 +240,25 @@ export interface WebsiteConfig {
   primaryColor?: string;
   secondaryColor?: string;
   accentColor?: string;
+  accentSecondaryColor?: string;
   bgColor?: string;
   fontPairing?: 'modern' | 'editorial' | 'minimal' | 'bold';
   buttonStyle?: 'pill' | 'rounded' | 'sharp';
   cardStyle?: 'soft' | 'bordered' | 'flat';
+  heroBadge?: string;
+  heroTrustPills?: string[];
+  heroCollageEnabled?: boolean;
+  socialProofLabel?: string;
+  homepageServicesCount?: number;
+  homepageProductsCount?: number;
+  whyChooseTitle?: string;
+  whyChooseSubtitle?: string;
+  whyChooseItems?: Array<{ icon: string; title: string; description: string }>;
+  ctaBannerTitle?: string;
+  ctaBannerSubtitle?: string;
+  ctaBannerButtonLabel?: string;
+  footerTheme?: 'light' | 'dark';
+  footerTagline?: string;
   sections: WebsiteSectionConfig[];
   navigation: WebsiteNavItemConfig[];
   pageHeaders?: Partial<Record<StorePageKey, { title?: string; subtitle?: string }>>;
@@ -326,6 +349,7 @@ export interface BranchRecord {
   district: string;
   address: string;
   phone: string;
+  mapEmbedUrl?: string;
   status: BranchStatus;
   copyDefaults: boolean;
   configVersion: number;
@@ -619,6 +643,7 @@ export interface AppointmentRecord {
   priceRwf: number;
   status: AppointmentStatus;
   notes?: string;
+  referencePhotos?: string[];
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -662,6 +687,7 @@ export interface PublicBusinessBranchSummary {
   district: string;
   address: string;
   phone?: string;
+  mapEmbedUrl?: string;
   status: BranchStatus;
   acceptsWalkIns: boolean;
   acceptsAppointments: boolean;
@@ -748,6 +774,16 @@ export interface PublicBusinessRecord {
   serviceCategories?: string[];
   storefrontSettings?: StorefrontSettings;
   websiteConfig?: WebsiteConfig;
+  depositPolicy?: {
+    enabled: boolean;
+    mode: 'percent' | 'fixed';
+    amountRwf: number;
+    percent: number;
+    momoNumber?: string;
+    note?: string;
+    freeConsultationEnabled?: boolean;
+    freeConsultationMinutes?: number;
+  };
   seoMeta?: PublicSeoMeta;
   hostSalonName?: string;
   hostSalonSlug?: string;

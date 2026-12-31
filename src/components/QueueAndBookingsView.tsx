@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PhoneCall, Play, CheckCircle2, SkipForward, XCircle, Plus, QrCode, Printer, Zap, X, Clock, UserMinus, UserX, CalendarDays, List, Lock, MessageCircle } from 'lucide-react';
+import { PhoneCall, Play, CheckCircle2, SkipForward, XCircle, Plus, QrCode, Printer, Zap, X, Clock, UserMinus, UserX, CalendarDays, List, Lock, MessageCircle, Image as ImageIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
@@ -78,6 +78,7 @@ export function QueueAndBookingsView({
   const [showQuickBlock, setShowQuickBlock] = useState(false);
   const [qbBranchId, setQbBranchId] = useState(branches[0]?.id ?? '');
   const [qbStaffName, setQbStaffName] = useState('');
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; label: string } | null>(null);
   const [qbDate, setQbDate] = useState(getKigaliTodayKey());
   const [qbTime, setQbTime] = useState('14:00');
   const [qbDuration, setQbDuration] = useState('60');
@@ -793,6 +794,30 @@ export function QueueAndBookingsView({
                         <p className="text-[11px] text-neutral-500 tabular-nums">
                           {a.branchName} · {a.assignedStaffName}{a.priceRwf > 0 ? ` · ${formatRwf(a.priceRwf)}` : ''}
                         </p>
+                        {a.notes && (
+                          <p className="text-[11px] text-slate-600 italic mt-1 line-clamp-2">
+                            “{a.notes}”
+                          </p>
+                        )}
+                        {a.referencePhotos && a.referencePhotos.length > 0 && (
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#006e51]">
+                              <ImageIcon className="w-3 h-3" />
+                              {a.referencePhotos.length} ref{a.referencePhotos.length === 1 ? '' : 's'}:
+                            </span>
+                            {a.referencePhotos.map((photoUrl, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setPreviewPhoto({ url: photoUrl, label: `${a.customerName} · ${a.bookingCode} (Photo ${idx + 1})` })}
+                                className="w-8 h-8 rounded-md overflow-hidden border border-neutral-200 hover:border-[#006e51] shrink-0 cursor-pointer"
+                                title="View reference photo"
+                              >
+                                <img src={photoUrl} alt={`Reference ${idx + 1}`} className="w-full h-full object-cover" />
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs tabular-nums text-neutral-700">
                         {a.scheduledDate} · {a.scheduledTime} ({a.durationMinutes}m)
@@ -895,6 +920,36 @@ export function QueueAndBookingsView({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Reference Photo Preview Modal */}
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-neutral-900 truncate">{previewPhoto.label}</p>
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 cursor-pointer"
+                aria-label="Close photo preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={previewPhoto.url}
+              alt={previewPhoto.label}
+              className="w-full max-h-[72vh] object-contain rounded-xl bg-neutral-100"
+            />
+          </div>
         </div>
       )}
 

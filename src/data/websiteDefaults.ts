@@ -184,12 +184,47 @@ export const DEFAULT_SECTION_META: Record<
     defaultTitle: 'Follow our studio',
     defaultSubtitle: 'Stay updated with fresh looks every week.',
   },
+  why_choose: {
+    label: 'Why Choose Us (Icon Grid)',
+    defaultTitle: 'Why clients choose us',
+    defaultSubtitle: 'What keeps clients coming back.',
+  },
+  cta_banner: {
+    label: 'Gradient CTA Banner',
+    defaultTitle: 'Ready to look your best?',
+    defaultSubtitle: 'Book your appointment in seconds — quick and easy, right here.',
+  },
   custom_info: {
     label: 'Custom Info Section',
     defaultTitle: 'Before your appointment',
     defaultSubtitle: '',
   },
 };
+
+export const DEFAULT_WHY_CHOOSE_ITEMS: Array<{ icon: string; title: string; description: string }> = [
+  { icon: 'award', title: 'Experienced specialists', description: 'Consistent craftsmanship across every cut, style, and treatment.' },
+  { icon: 'wallet', title: 'Transparent prices', description: 'Clear prices before you sit in the chair — MoMo, Airtel Money & cash welcome.' },
+  { icon: 'heart', title: 'Clean, welcoming space', description: 'Calm, hygienic chairs where every client feels valued.' },
+  { icon: 'shield', title: 'Private & comfortable', description: 'Relaxed studio experience built around comfort and trust.' },
+  { icon: 'calendar', title: 'Easy online booking', description: 'Reserve your slot or join our walk-in queue in seconds.' },
+  { icon: 'sparkles', title: 'Salon-grade products', description: 'Trusted care products used in-chair and available to take home.' },
+];
+
+export function getSafeMapEmbedUrl(customUrl: string | undefined, queryParts: Array<string | undefined>): string {
+  const trimmed = (customUrl ?? '').trim();
+  if (trimmed) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' && (parsed.hostname.includes('google.') || parsed.hostname.includes('openstreetmap.org'))) {
+        return trimmed;
+      }
+    } catch {
+      // Fall back to search embed query
+    }
+  }
+  const q = encodeURIComponent(queryParts.filter(Boolean).join(', '));
+  return q ? `https://maps.google.com/maps?q=${q}&t=&z=15&ie=UTF8&iwloc=&output=embed` : '';
+}
 
 export const DEFAULT_STORE_NAVIGATION: WebsiteNavItemConfig[] = [
   { page: 'home', label: 'Home', visible: true },
@@ -215,10 +250,13 @@ export const DEFAULT_CATEGORY_HIGHLIGHTS: Record<BusinessCategory, string[]> = {
 export const DEFAULT_SECTIONS_ORDER: WebsiteSectionConfig[] = [
   { id: 'hero', enabled: true },
   { id: 'services', enabled: true },
-  { id: 'gallery', enabled: true },
   { id: 'products', enabled: true },
-  { id: 'team', enabled: true },
   { id: 'reviews', enabled: true },
+  { id: 'gallery', enabled: true },
+  { id: 'why_choose', enabled: true },
+  { id: 'team', enabled: true },
+  { id: 'location', enabled: true },
+  { id: 'cta_banner', enabled: true },
   { id: 'hours', enabled: true },
   { id: 'contact', enabled: true },
 ];
@@ -245,6 +283,10 @@ export function buildDefaultWebsiteConfig(business: Partial<BusinessRecord>): We
     fontPairing: tpl.fontPairing,
     buttonStyle: tpl.buttonStyle,
     cardStyle: tpl.cardStyle,
+    heroCollageEnabled: true,
+    homepageServicesCount: 10,
+    homepageProductsCount: 8,
+    footerTheme: 'dark',
     sections: DEFAULT_SECTIONS_ORDER.map((s) => ({ ...s })),
     navigation: DEFAULT_STORE_NAVIGATION.map((n) => ({ ...n })),
     pageHeaders: {},

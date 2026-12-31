@@ -307,6 +307,20 @@ export async function syncPublicBusiness(
         : {}),
       ...(business.storefrontSettings ? { storefrontSettings: business.storefrontSettings } : {}),
       ...(business.websiteConfig ? { websiteConfig: business.websiteConfig } : {}),
+      depositPolicy: {
+        enabled: Boolean(business.config?.appointments?.depositRequired),
+        mode: business.config?.appointments?.depositMode === 'fixed' ? 'fixed' : 'percent',
+        amountRwf: Math.max(0, Math.round(business.config?.appointments?.depositAmountRwf ?? 0)),
+        percent: Math.max(0, Math.min(100, Math.round(business.config?.appointments?.depositPercent ?? 20))),
+        ...(business.config?.appointments?.depositMomoNumber?.trim()
+          ? { momoNumber: business.config.appointments.depositMomoNumber.trim().slice(0, 40) }
+          : {}),
+        ...(business.config?.appointments?.depositNote?.trim()
+          ? { note: business.config.appointments.depositNote.trim().slice(0, 240) }
+          : {}),
+        freeConsultationEnabled: Boolean(business.config?.appointments?.freeConsultationEnabled ?? true),
+        freeConsultationMinutes: Math.max(5, Math.min(60, Math.round(business.config?.appointments?.freeConsultationMinutes ?? 15))),
+      },
       ...(preservedSeoMeta ? { seoMeta: preservedSeoMeta } : {}),
       ...(business.hostSalonName ? { hostSalonName: business.hostSalonName.slice(0, 120) } : {}),
       ...(business.hostSalonSlug ? { hostSalonSlug: business.hostSalonSlug.slice(0, 100) } : {}),
@@ -319,6 +333,7 @@ export async function syncPublicBusiness(
           district: b.district,
           address: b.address,
           ...(b.phone ? { phone: b.phone.slice(0, 40) } : {}),
+          ...(b.mapEmbedUrl ? { mapEmbedUrl: b.mapEmbedUrl.slice(0, 600) } : {}),
           status: b.status,
           acceptsWalkIns: eff.queue.enabled,
           acceptsAppointments: eff.appointments.mode !== 'disabled',
@@ -885,6 +900,7 @@ export async function createAppointment(
     durationMinutes: number;
     priceRwf: number;
     notes?: string;
+    referencePhotos?: string[];
   },
   user: User | null,
 ): Promise<{ id: string; bookingCode: string }> {
@@ -955,6 +971,13 @@ export async function createAppointment(
         priceRwf: Math.max(0, Math.round(input.priceRwf)),
         status: 'pending' as AppointmentStatus,
         notes: (input.notes ?? '').trim().slice(0, 240),
+        ...(input.referencePhotos && input.referencePhotos.length > 0
+          ? {
+              referencePhotos: input.referencePhotos
+                .filter((u) => typeof u === 'string' && u.length > 0 && u.length <= 130_000)
+                .slice(0, 5),
+            }
+          : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
