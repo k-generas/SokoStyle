@@ -18,7 +18,9 @@ service cloud.firestore {
     }
 
     function isPlatformAdmin() {
-      return isVerified() && request.auth.token.email == 'generaskagiraneza9@gmail.com';
+      return isVerified()
+        && ('email' in request.auth.token)
+        && request.auth.token.email.lower() == 'generaskagiraneza9@gmail.com';
     }
 
     function isValidId(id) {
@@ -34,7 +36,7 @@ service cloud.firestore {
     }
 
     function isOptString(data, key, maxLen) {
-      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
     }
 
     function isBoundedList(val, maxLen) {
@@ -264,8 +266,8 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10
         && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 60
         && isOptString(data, 'website', 200)
-        && isOptString(data, 'logoUrl', 65000)
-        && isOptString(data, 'coverImageUrl', 185000)
+        && isOptString(data, 'logoUrl', 90000)
+        && isOptString(data, 'coverImageUrl', 240000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'storefrontSlug', 80)
@@ -334,8 +336,8 @@ service cloud.firestore {
         && isOptString(data, 'whatsappPhone', 40)
         && isOptString(data, 'email', 160)
         && isOptString(data, 'website', 200)
-        && isOptString(data, 'logoUrl', 65000)
-        && isOptString(data, 'coverImageUrl', 185000)
+        && isOptString(data, 'logoUrl', 90000)
+        && isOptString(data, 'coverImageUrl', 240000)
         && isOptString(data, 'brandColor', 16)
         && isOptString(data, 'customDomain', 160)
         && isOptString(data, 'storefrontSlug', 80)

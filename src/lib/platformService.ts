@@ -166,8 +166,8 @@ export async function syncPublicBusiness(
       return trimmed;
     };
 
-    const safeLogo = takeImage(business.logoUrl, 60000);
-    const safeCover = takeImage(business.coverImageUrl, 180000);
+    const safeLogo = takeImage(business.logoUrl, 85000);
+    const safeCover = takeImage(business.coverImageUrl, 230000);
 
     const normalizedDomain = (business.customDomain ?? '')
       .trim()

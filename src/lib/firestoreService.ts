@@ -444,6 +444,32 @@ export async function updateBusinessIdentity(
   summary = 'Updated business identity.',
 ): Promise<void> {
   const path = `businesses/${business.id}`;
+  const MAX_STRING_LEN: Record<string, number> = {
+    name: 120,
+    planBillingNote: 300,
+    description: 600,
+    phone: 40,
+    whatsappPhone: 40,
+    email: 160,
+    country: 80,
+    currency: 10,
+    timezone: 60,
+    website: 200,
+    logoUrl: 90000,
+    coverImageUrl: 240000,
+    brandColor: 16,
+    customDomain: 160,
+    storefrontSlug: 80,
+    customDomainToken: 120,
+    instagramUrl: 200,
+    facebookUrl: 200,
+    tiktokUrl: 200,
+    announcement: 280,
+    bookingPolicy: 500,
+    hostSalonName: 120,
+    hostSalonSlug: 100,
+    chairRentalNote: 240,
+  };
   try {
     const cleanPayload: Record<string, unknown> = {
       updatedAt: serverTimestamp(),
@@ -454,32 +480,49 @@ export async function updateBusinessIdentity(
     (Object.keys(updates) as Array<keyof typeof updates>).forEach((key) => {
       const val = updates[key];
       if (val === undefined) return;
-      cleanPayload[key] = typeof val === 'string' ? val.trim() : val;
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (key === 'logoUrl' && trimmed.length > 90000) {
+          throw new Error('Your salon logo is too large. Please re-upload it using the photo picker so it can be auto-optimized.');
+        }
+        if (key === 'coverImageUrl' && trimmed.length > 240000) {
+          throw new Error('Your hero cover photo is too large. Please re-upload it using the photo picker so it can be auto-optimized.');
+        }
+        const limit = MAX_STRING_LEN[key];
+        cleanPayload[key] = limit ? trimmed.slice(0, limit) : trimmed;
+      } else {
+        cleanPayload[key] = val;
+      }
       prevValues[key] = stripLargeDataUrls(business[key] ?? '');
       newValues[key] = stripLargeDataUrls(cleanPayload[key]);
     });
 
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'businesses', business.id), cleanPayload);
+    // Update the business document directly so any secondary audit log failure cannot block publishing.
+    await updateDoc(doc(db, 'businesses', business.id), cleanPayload);
 
-    const logId = makeSlugId('log');
-    batch.set(doc(db, 'businesses', business.id, 'auditLogs', logId), {
-      businessId: business.id,
-      scope: 'business',
-      scopeId: business.id,
-      scopeName: (updates.name ?? business.name).slice(0, 120),
-      version: business.configVersion,
-      changedByUid: user.uid,
-      changedByName: actorName(user),
-      summary: summary.slice(0, 240),
-      effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
-      previousValues: sanitizeAuditPayload(prevValues),
-      newValues: sanitizeAuditPayload(newValues),
-      createdAt: serverTimestamp(),
-    });
-
-    await batch.commit();
+    try {
+      const logId = makeSlugId('log');
+      await setDoc(doc(db, 'businesses', business.id, 'auditLogs', logId), {
+        businessId: business.id,
+        scope: 'business',
+        scopeId: business.id,
+        scopeName: (updates.name ?? business.name).slice(0, 120),
+        version: business.configVersion,
+        changedByUid: user.uid,
+        changedByName: actorName(user),
+        summary: summary.slice(0, 240),
+        effectiveAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' CAT',
+        previousValues: sanitizeAuditPayload(prevValues),
+        newValues: sanitizeAuditPayload(newValues),
+        createdAt: serverTimestamp(),
+      });
+    } catch (auditErr) {
+      console.warn('Business updated, but audit log write failed:', auditErr);
+    }
   } catch (err) {
+    if (err instanceof Error && (err.message.includes('logo is too large') || err.message.includes('cover photo is too large'))) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

@@ -159,16 +159,16 @@ export function WebsiteEditorView({
   const buildContentPatch = () => ({
     logoUrl: logoUrl.trim(),
     coverImageUrl: coverImageUrl.trim(),
-    brandColor: draft.accentColor,
-    description: description.trim(),
-    announcement: announcement.trim(),
-    bookingPolicy: bookingPolicy.trim(),
-    phone: phone.trim() || business.phone,
-    whatsappPhone: whatsappPhone.trim(),
-    email: email.trim(),
-    instagramUrl: instagramUrl.trim(),
-    facebookUrl: facebookUrl.trim(),
-    tiktokUrl: tiktokUrl.trim(),
+    brandColor: (draft.accentColor || '#006e51').trim().slice(0, 16),
+    description: description.trim().slice(0, 600),
+    announcement: announcement.trim().slice(0, 280),
+    bookingPolicy: bookingPolicy.trim().slice(0, 500),
+    phone: (phone.trim() || business.phone || '').slice(0, 40),
+    whatsappPhone: whatsappPhone.trim().slice(0, 40),
+    email: email.trim().slice(0, 160),
+    instagramUrl: instagramUrl.trim().slice(0, 200),
+    facebookUrl: facebookUrl.trim().slice(0, 200),
+    tiktokUrl: tiktokUrl.trim().slice(0, 200),
   });
 
   const handleSaveDraft = async () => {
