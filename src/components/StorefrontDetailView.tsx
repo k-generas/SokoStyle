@@ -3527,171 +3527,181 @@ export function StorefrontDetailView({
         </div>
       )}
 
-      {/* Multi-Column Salon Footer (Dark or Light) */}
+      {/* Multi-Column Salon Footer (Dark or Light) — Unified SokoStyle Type Scale */}
       <footer
         className={`mt-16 border-t ${
           isDarkFooter
-            ? 'bg-[#0f0f11] border-white/10 text-white'
-            : 'bg-white border-slate-200 text-[#0b1526]'
+            ? 'bg-[#0b1526] border-slate-800/80 text-slate-300'
+            : 'bg-white border-slate-200 text-slate-600'
         }`}
       >
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
-          <div className="md:col-span-4 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div
-                className="w-9 h-9 rounded-full overflow-hidden border border-white/15 flex items-center justify-center text-white font-display font-extrabold text-xs shrink-0"
-                style={{ background: brandGradient }}
-              >
-                {effectiveLogo && !logoFailed ? (
-                  <img
-                    src={effectiveLogo}
-                    alt={`${siteTitle} logo`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover bg-white"
-                  />
-                ) : (
-                  siteTitle.slice(0, 2).toUpperCase()
-                )}
+        <div className="max-w-[1280px] mx-auto px-6 pt-14 pb-24 md:pb-16 sm:pt-16">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
+            {/* Brand */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-full overflow-hidden border border-white/15 flex items-center justify-center text-white font-display font-extrabold text-sm shrink-0"
+                  style={{ background: brandGradient }}
+                >
+                  {effectiveLogo && !logoFailed ? (
+                    <img
+                      src={effectiveLogo}
+                      alt={`${siteTitle} logo`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover bg-white"
+                    />
+                  ) : (
+                    siteTitle.slice(0, 2).toUpperCase()
+                  )}
+                </div>
+                <span
+                  className={`${fontCls} font-extrabold text-lg tracking-tight ${isDarkFooter ? 'text-white' : ''}`}
+                  style={isDarkFooter ? undefined : { color: primaryColor }}
+                >
+                  {siteTitle}
+                </span>
               </div>
-              <span className={`${fontCls} font-extrabold text-base ${isDarkFooter ? 'text-white' : ''}`} style={isDarkFooter ? undefined : { color: primaryColor }}>
-                {siteTitle}
-              </span>
-            </div>
-            <p className={`text-xs leading-relaxed max-w-xs ${isDarkFooter ? 'text-slate-400' : 'text-slate-500'}`}>
-              {websiteConfig.footerTagline?.trim() ||
-                business.description ||
-                `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent ${currencyLabel} pricing.`}
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {business.instagramUrl && (
-                <a
-                  href={business.instagramUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
-                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
-                  }`}
-                >
-                  Instagram
-                </a>
+              <p className={`text-[15px] leading-relaxed max-w-[280px] ${isDarkFooter ? 'text-slate-400' : 'text-slate-500'}`}>
+                {websiteConfig.footerTagline?.trim() ||
+                  business.description ||
+                  `${business.category.replace(/_/g, ' ')} serving ${selectedBranch?.district || business.primaryDistrict}. Book online or walk in with transparent ${currencyLabel} pricing.`}
+              </p>
+              {(business.instagramUrl || business.facebookUrl || business.tiktokUrl) && (
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-[15px] font-medium">
+                  {business.instagramUrl && (
+                    <a
+                      href={business.instagramUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`transition-colors ${
+                        isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      Instagram
+                    </a>
+                  )}
+                  {business.facebookUrl && (
+                    <a
+                      href={business.facebookUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`transition-colors ${
+                        isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      Facebook
+                    </a>
+                  )}
+                  {business.tiktokUrl && (
+                    <a
+                      href={business.tiktokUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`transition-colors ${
+                        isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      TikTok
+                    </a>
+                  )}
+                </div>
               )}
-              {business.facebookUrl && (
-                <a
-                  href={business.facebookUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
-                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
-                  }`}
-                >
-                  Facebook
-                </a>
-              )}
-              {business.tiktokUrl && (
-                <a
-                  href={business.tiktokUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`px-3 py-1.5 rounded-full border text-[11px] font-bold ${
-                    isDarkFooter ? 'border-white/15 text-slate-300 hover:border-white/40' : 'border-slate-200 text-slate-600 hover:border-slate-400'
-                  }`}
-                >
-                  TikTok
-                </a>
-              )}
             </div>
-          </div>
 
-          <div className="md:col-span-2 space-y-2.5">
-            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
-              Services
-            </p>
-            <div className="flex flex-col items-start gap-2">
-              {serviceCategories.slice(0, 6).map(([cat]) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    setServiceCatFilter(cat);
-                    switchTab('services');
-                  }}
-                  className={`text-xs font-semibold cursor-pointer ${
-                    isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            {/* Services */}
+            <div className="space-y-4">
+              <h3 className={`text-xs font-extrabold uppercase tracking-[0.08em] ${isDarkFooter ? 'text-white' : 'text-[#0b1526]'}`}>
+                Services
+              </h3>
+              <ul className="space-y-3">
+                {serviceCategories.slice(0, 6).map(([cat]) => (
+                  <li key={cat}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setServiceCatFilter(cat);
+                        switchTab('services');
+                      }}
+                      className={`text-left text-[15px] font-medium transition-colors cursor-pointer ${
+                        isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
 
-          <div className="md:col-span-2 space-y-2.5">
-            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
-              Explore
-            </p>
-            <div className="flex flex-col items-start gap-2">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => switchTab(item.id)}
-                  className={`text-xs font-semibold cursor-pointer ${
-                    isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+            {/* Explore */}
+            <div className="space-y-4">
+              <h3 className={`text-xs font-extrabold uppercase tracking-[0.08em] ${isDarkFooter ? 'text-white' : 'text-[#0b1526]'}`}>
+                Explore
+              </h3>
+              <ul className="space-y-3">
+                {navItems.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => switchTab(item.id)}
+                      className={`text-left text-[15px] font-medium transition-colors cursor-pointer ${
+                        isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
 
-          <div className="md:col-span-4 space-y-2.5">
-            <p className={`text-[11px] font-extrabold uppercase tracking-wider ${isDarkFooter ? 'text-slate-500' : 'text-slate-400'}`}>
-              Visit &amp; Book
-            </p>
-            <div className={`space-y-1.5 text-xs ${isDarkFooter ? 'text-slate-300' : 'text-slate-600'}`}>
-              <p className="inline-flex items-start gap-2">
-                <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: accent }} />
-                <span>
+            {/* Visit & Book */}
+            <div className="space-y-4">
+              <h3 className={`text-xs font-extrabold uppercase tracking-[0.08em] ${isDarkFooter ? 'text-white' : 'text-[#0b1526]'}`}>
+                Visit &amp; Book
+              </h3>
+              <div className={`space-y-2.5 text-[15px] leading-relaxed ${isDarkFooter ? 'text-slate-400' : 'text-slate-600'}`}>
+                <p>
                   {[selectedBranch?.name, selectedBranch?.address, selectedBranch?.district || business.primaryDistrict]
                     .filter(Boolean)
                     .join(' · ')}
-                </span>
-              </p>
-              <p className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
-                <span>{openStatusLabel}</span>
-              </p>
-              {contactPhone && (
-                <p className="flex items-center gap-2 font-mono">
-                  <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
-                  <a href={`tel:${contactPhone}`} className="hover:underline">{contactPhone}</a>
                 </p>
-              )}
-            </div>
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
-                className={`px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer hover:opacity-90 ${btnRadius}`}
-                style={{ background: brandGradient }}
-              >
-                {branchAppointments ? 'Book an appointment' : 'Join walk-in queue'}
-              </button>
+                <p>{openStatusLabel}</p>
+                {contactPhone && (
+                  <p className="font-mono tabular-nums">
+                    <a
+                      href={`tel:${contactPhone}`}
+                      className={`transition-colors hover:underline ${isDarkFooter ? 'text-slate-300 hover:text-white' : 'text-slate-800'}`}
+                    >
+                      {contactPhone}
+                    </a>
+                  </p>
+                )}
+              </div>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => openBookingWithService(undefined, branchAppointments ? 'book' : 'queue')}
+                  className={`px-6 py-3 text-[15px] font-bold text-white cursor-pointer hover:opacity-95 transition-opacity ${btnRadius}`}
+                  style={{ background: brandGradient }}
+                >
+                  {branchAppointments ? 'Book an appointment' : 'Join walk-in queue'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-        <div
-          className={`border-t px-4 sm:px-6 py-4 ${
-            isDarkFooter ? 'border-white/10 bg-black/30' : 'border-slate-100 bg-slate-50/60'
-          }`}
-        >
-          <div className={`max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] ${isDarkFooter ? 'text-slate-400' : 'text-slate-500'}`}>
+
+          <div
+            className={`mt-12 pt-7 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm ${
+              isDarkFooter ? 'border-slate-800/90 text-slate-400' : 'border-slate-200 text-slate-500'
+            }`}
+          >
             <p>
-              © {new Date().getFullYear()} <strong className={isDarkFooter ? 'text-white' : ''} style={isDarkFooter ? undefined : { color: primaryColor }}>{siteTitle}</strong>. All rights reserved.
+              © {new Date().getFullYear()} <strong className={isDarkFooter ? 'text-white' : 'text-[#0b1526]'}>{siteTitle}</strong>. All rights reserved.
             </p>
             <p>
-              Powered by <strong className={isDarkFooter ? 'text-white' : ''} style={isDarkFooter ? undefined : { color: primaryColor }}>SokoStyle</strong>
+              Powered by <strong className={isDarkFooter ? 'text-white' : 'text-[#0b1526]'}>SokoStyle</strong>
             </p>
           </div>
         </div>

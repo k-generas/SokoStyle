@@ -982,6 +982,7 @@ function SokoStyleWorkspace() {
           isCustomDomain={Boolean(customDomainSlug)}
           onSignInPrompt={() => openAuthModal('signin')}
           onBackToLanding={customDomainSlug ? undefined : () => navigatePublic('/')}
+          onNavigate={customDomainSlug ? undefined : navigatePublic}
         />
         {!isStandaloneStore && (
           <>
@@ -1473,6 +1474,7 @@ function SokoStyleWorkspace() {
           initialSubpage={routeSubpage}
           isCustomDomain={Boolean(customDomainSlug)}
           onSignInPrompt={() => openAuthModal('signin')}
+          onNavigate={customDomainSlug ? undefined : navigatePublic}
         />
         {!isStandaloneStore && (
           <>

@@ -1,23 +1,29 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   CalendarClock,
+  Check,
+  CheckCircle2,
+  Clock,
   Heart,
   LifeBuoy,
   MapPin,
-  Search,
-  Ticket,
-  CheckCircle2,
-  ArrowLeft,
-  Check,
   MessageCircle,
+  Search,
   ShoppingBag,
+  SlidersHorizontal,
   Star,
+  Store,
+  Ticket,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BUSINESS_CATEGORIES, formatRwf, RWANDA_DISTRICTS } from '../data/templates';
 import { formatCurrencyAmount } from '../lib/countriesConfig';
 import { buildWhatsAppUrl } from '../lib/integrations';
+import { getSalonCardCover } from '../lib/categoryCover';
 import { SokoLogo } from './SokoLogo';
+import { PublicFooter } from './PublicFooter';
 import { StorefrontDetailView, type StoreTab } from './StorefrontDetailView';
 import {
   generateAvailableSlots,
@@ -64,6 +70,7 @@ interface CustomerPortalViewProps {
   isCustomDomain?: boolean;
   onSignInPrompt: () => void;
   onBackToLanding?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 const QUEUE_EXPLANATION: Record<QueueTicketStatus, string> = {
@@ -86,6 +93,7 @@ export function CustomerPortalView({
   isCustomDomain = false,
   onSignInPrompt,
   onBackToLanding,
+  onNavigate,
 }: CustomerPortalViewProps) {
   const { t } = useLanguage();
   const [tab, setTab] = useState<CustomerTab>('discover');
@@ -94,6 +102,8 @@ export function CustomerPortalView({
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [districtFilter, setDistrictFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'walk_in' | 'booking' | 'products'>('all');
+  const [sortBy, setSortBy] = useState<'recommended' | 'most_services' | 'lowest_price'>('recommended');
 
   const [selectedBiz, setSelectedBiz] = useState<PublicBusinessRecord | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState('');
@@ -222,21 +232,80 @@ export function CustomerPortalView({
     void loadDirectory();
   }, [user?.uid, initialSlug]);
 
-  const filtered = businesses.filter((b) => {
-    if (b.storefrontSettings?.published === false) return false;
-    if (b.storefrontSettings?.marketplaceVisible === false) return false;
-    const q = search.trim().toLowerCase();
-    const matchSearch =
-      !q ||
-      b.name.toLowerCase().includes(q) ||
-      b.services.some((s) => s.name.toLowerCase().includes(q));
-    const matchCat = categoryFilter === 'all' || b.category === categoryFilter;
-    const matchDist =
-      districtFilter === 'all' ||
-      b.primaryDistrict === districtFilter ||
-      b.branches.some((br) => br.district === districtFilter);
-    return matchSearch && matchCat && matchDist;
-  });
+  const publishedBusinesses = businesses.filter(
+    (b) =>
+      b.storefrontSettings?.published !== false &&
+      b.storefrontSettings?.marketplaceVisible !== false,
+  );
+
+  const filtered = publishedBusinesses
+    .filter((b) => {
+      const q = search.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        b.name.toLowerCase().includes(q) ||
+        (b.description ?? '').toLowerCase().includes(q) ||
+        b.primaryDistrict.toLowerCase().includes(q) ||
+        b.services.some((s) => s.name.toLowerCase().includes(q));
+      const matchCat = categoryFilter === 'all' || b.category === categoryFilter;
+      const matchDist =
+        districtFilter === 'all' ||
+        b.primaryDistrict === districtFilter ||
+        b.branches.some((br) => br.district === districtFilter);
+      const matchAvail =
+        availabilityFilter === 'all' ||
+        (availabilityFilter === 'walk_in' && b.acceptsWalkIns) ||
+        (availabilityFilter === 'booking' && b.acceptsAppointments) ||
+        (availabilityFilter === 'products' && Boolean(b.products && b.products.length > 0));
+      return matchSearch && matchCat && matchDist && matchAvail;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'most_services') {
+        return b.services.length - a.services.length;
+      }
+      if (sortBy === 'lowest_price') {
+        const minA = a.services.length ? Math.min(...a.services.map((s) => s.priceRwf)) : Number.MAX_SAFE_INTEGER;
+        const minB = b.services.length ? Math.min(...b.services.map((s) => s.priceRwf)) : Number.MAX_SAFE_INTEGER;
+        return minA - minB;
+      }
+      // Recommended: prioritize salons with real uploaded covers, more services, and multiple branches
+      const score = (biz: PublicBusinessRecord) =>
+        (biz.coverImageUrl ? 3 : 0) +
+        (biz.galleryItems && biz.galleryItems.length > 0 ? 2 : 0) +
+        Math.min(biz.services.length, 6) +
+        (biz.branches.length > 1 ? 2 : 0);
+      return score(b) - score(a);
+    });
+
+  const totalServicesListed = publishedBusinesses.reduce((sum, b) => sum + b.services.length, 0);
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    categoryFilter !== 'all' ||
+    districtFilter !== 'all' ||
+    availabilityFilter !== 'all';
+
+  const getOpenNowLabel = (biz: PublicBusinessRecord): { open: boolean; label: string } | null => {
+    const branch = biz.branches.find((b) => b.status === 'active') ?? biz.branches[0];
+    const todayKey = getKigaliTodayKey();
+    const wk = getWeekdayKey(todayKey);
+    const hrs = branch?.hours?.[wk];
+    if (!hrs) return null;
+    if (hrs.closed) return { open: false, label: 'Closed today' };
+    try {
+      const kigaliNow = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Kigali',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date());
+      if (kigaliNow >= hrs.open && kigaliNow <= hrs.close) {
+        return { open: true, label: `Open · Until ${hrs.close}` };
+      }
+      return { open: false, label: `Closed · Opens ${hrs.open}` };
+    } catch {
+      return { open: true, label: `${hrs.open}–${hrs.close}` };
+    }
+  };
 
   useEffect(() => {
     if (!selectedBiz || !selectedBranchId || flowMode !== 'book' || !bookingDate) {
@@ -713,191 +782,486 @@ export function CustomerPortalView({
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#0b1526]">
+    <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] flex flex-col">
       {onBackToLanding && (
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4">
-          <button type="button" onClick={onBackToLanding} className="cursor-pointer">
+          <button type="button" onClick={onBackToLanding} className="cursor-pointer shrink-0">
             <SokoLogo size="sm" />
           </button>
           <button
             type="button"
             onClick={onSignInPrompt}
-            className="px-4 py-2 rounded-xl bg-[#19c35b] hover:bg-[#14a84d] text-[#0b1526] text-xs font-extrabold cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-[#19c35b] hover:bg-[#14a84d] text-[#0b1526] text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
           >
             Sign in / Get Started
           </button>
         </header>
       )}
-      <div className="max-w-[1160px] mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            {onBackToLanding && (
-              <button
-                type="button"
-                onClick={onBackToLanding}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0b1526] mb-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Back to SokoStyle home
-              </button>
-            )}
-            <p className="text-xs text-[#006e51] font-bold uppercase tracking-wide">
-              Customer Discovery &amp; Queue
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0b1526] mt-1 tracking-[-0.03em]">
-              Find a barbershop, salon, or spa
-            </h1>
-            <p className="text-sm text-slate-600 mt-1.5 font-medium">
-              Browse services and local prices without an account. Join a walk-in queue or track your ticket code.
-            </p>
+
+      {/* Editorial Discovery Hero */}
+      <div className="bg-white border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 pb-7 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="max-w-2xl space-y-2">
+              {onBackToLanding && (
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#0b1526] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back to SokoStyle home
+                </button>
+              )}
+              <h1 className="font-display text-[clamp(2rem,3.6vw,2.85rem)] font-extrabold text-[#0b1526] tracking-[-0.03em] leading-[1.08] text-balance">
+                Find a barbershop, salon, or spa
+              </h1>
+              <p className="text-[15px] sm:text-base text-slate-600 leading-relaxed max-w-[60ch]">
+                Compare real services and local prices across verified businesses. Join a live walk-in queue or reserve a chair — no account required.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70 self-start lg:self-auto">
+              {(
+                [
+                  { id: 'discover', label: t('discover') },
+                  { id: 'track', label: t('trackTab') },
+                  { id: 'activity', label: t('activityTab') },
+                  { id: 'favorites', label: t('favoritesTab') },
+                  { id: 'support', label: t('supportTab') },
+                ] as Array<{ id: CustomerTab; label: string }>
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id);
+                    setSelectedBiz(null);
+                  }}
+                  className={`px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    tab === item.id
+                      ? 'bg-white text-[#006e51] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0b1526]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl">
-            {(
-              [
-                { id: 'discover', label: t('discover') },
-                { id: 'track', label: t('trackTab') },
-                { id: 'activity', label: t('activityTab') },
-                { id: 'favorites', label: t('favoritesTab') },
-                { id: 'support', label: t('supportTab') },
-              ] as Array<{ id: CustomerTab; label: string }>
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setTab(item.id);
-                  setSelectedBiz(null);
-                }}
-                className={`px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  tab === item.id
-                    ? 'bg-white text-[#006e51] shadow-sm'
-                    : 'text-slate-600 hover:text-[#0b1526]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {tab === 'discover' && !selectedBiz && (
+            <div className="space-y-4">
+              {/* Integrated Search & Filter Bar */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                <div className="md:col-span-6 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search salon, fade, braids, nails, or neighborhood..."
+                    className="w-full h-11 pl-10 pr-3.5 text-[15px] border border-slate-200 rounded-xl bg-white text-[#0b1526] placeholder:text-slate-400"
+                  />
+                </div>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="md:col-span-3 h-11 px-3.5 text-sm font-semibold border border-slate-200 rounded-xl bg-white text-[#0b1526]"
+                >
+                  <option value="all">{t('allCategories')}</option>
+                  {BUSINESS_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+                <select
+                  value={districtFilter}
+                  onChange={(e) => setDistrictFilter(e.target.value)}
+                  className="md:col-span-3 h-11 px-3.5 text-sm font-semibold border border-slate-200 rounded-xl bg-white text-[#0b1526]"
+                >
+                  <option value="all">{t('allDistricts')}</option>
+                  {RWANDA_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Interactive Category Quick-Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                    categoryFilter === 'all'
+                      ? 'bg-[#0b1526] text-white border-[#0b1526]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                  }`}
+                >
+                  All ({publishedBusinesses.length})
+                </button>
+                {BUSINESS_CATEGORIES.map((c) => {
+                  const count = publishedBusinesses.filter((b) => b.category === c.id).length;
+                  if (count === 0 && c.id === 'other') return null;
+                  const active = categoryFilter === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(active ? 'all' : c.id)}
+                      className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#006e51] text-white border-[#006e51]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                      }`}
+                    >
+                      {c.label} {count > 0 ? `(${count})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
+      </div>
 
+      <div className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-8 space-y-10">
         {error && (
-          <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800">
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">
             {error}
           </div>
         )}
 
         {tab === 'discover' && !selectedBiz && (
-          <div className="space-y-6">
-            <div className="bg-white border border-neutral-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-6 relative">
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-3" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('searchPlaceholder')}
-                  className="w-full pl-10 pr-3.5 py-2 text-sm border border-neutral-300 rounded-lg"
-                />
+          <div className="space-y-8">
+            {/* Summary, Capability Filters & Sort Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                <span className="font-bold text-[#0b1526] tabular-nums">
+                  {filtered.length} {filtered.length === 1 ? 'business' : 'businesses'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{totalServicesListed} services listed</span>
+                <span aria-hidden="true">·</span>
+                <span>Transparent local prices</span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setCategoryFilter('all');
+                      setDistrictFilter('all');
+                      setAvailabilityFilter('all');
+                    }}
+                    className="ml-2 text-xs font-bold text-[#006e51] hover:underline cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
               </div>
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="md:col-span-3 px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
-              >
-                <option value="all">{t('allCategories')}</option>
-                {BUSINESS_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
-              <select
-                value={districtFilter}
-                onChange={(e) => setDistrictFilter(e.target.value)}
-                className="md:col-span-3 px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
-              >
-                <option value="all">{t('allDistricts')}</option>
-                {RWANDA_DISTRICTS.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/70">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'walk_in', label: 'Walk-in' },
+                      { id: 'booking', label: 'Booking' },
+                      { id: 'products', label: 'Shop' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAvailabilityFilter(opt.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                        availabilityFilter === opt.id
+                          ? 'bg-white text-[#0b1526] shadow-xs'
+                          : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                    aria-label="Sort businesses"
+                    className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-lg bg-white text-[#0b1526] cursor-pointer"
+                  >
+                    <option value="recommended">Recommended</option>
+                    <option value="most_services">Most services</option>
+                    <option value="lowest_price">Lowest price</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             {loading ? (
-              <p className="py-10 text-center text-sm text-neutral-500">Loading Rwanda directory...</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="bg-white border border-slate-200 rounded-2xl overflow-hidden animate-pulse">
+                    <div className="aspect-[16/10] bg-slate-200/80" />
+                    <div className="p-5 space-y-3">
+                      <div className="h-3 w-1/3 bg-slate-200 rounded" />
+                      <div className="h-5 w-2/3 bg-slate-200 rounded" />
+                      <div className="h-3 w-full bg-slate-100 rounded" />
+                      <div className="h-10 w-full bg-slate-200 rounded-xl mt-4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : filtered.length === 0 ? (
-              <div className="bg-white border border-neutral-200 rounded-xl p-10 text-center">
-                <p className="font-display font-semibold text-neutral-900">
-                  No published salons match yet
-                </p>
-                <p className="text-sm text-neutral-500 mt-1">
-                  Once a business owner activates their workspace (or loads the Kigali Beauty Group sample), it appears here automatically.
-                </p>
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-4">
+                <Store className="w-9 h-9 text-slate-300 mx-auto" />
+                <div className="space-y-1">
+                  <p className="font-display text-xl font-extrabold text-[#0b1526]">
+                    No salons match those filters
+                  </p>
+                  <p className="text-[15px] text-slate-600 max-w-md mx-auto">
+                    Try clearing your search or switching district/category to see all verified salons open on SokoStyle.
+                  </p>
+                </div>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setCategoryFilter('all');
+                      setDistrictFilter('all');
+                      setAvailabilityFilter('all');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#006e51] hover:bg-[#005841] text-white text-sm font-bold cursor-pointer"
+                  >
+                    Show all businesses
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filtered.map((biz) => {
                   const isFav = favSet.has(biz.businessId);
+                  const cover = getSalonCardCover(biz);
+                  const openInfo = getOpenNowLabel(biz);
+                  const sortedPrices = biz.services.map((s) => s.priceRwf).filter((p) => p > 0);
+                  const minPrice = sortedPrices.length > 0 ? Math.min(...sortedPrices) : 0;
+                  const topServices = biz.services.slice(0, 3);
+                  const waHref = buildWhatsAppUrl(
+                    biz.whatsappPhone || biz.phone,
+                    `Hello ${biz.name}, I found your page on SokoStyle and would like to inquire.`,
+                  );
+                  const initials = biz.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0]?.toUpperCase() ?? '')
+                    .join('') || 'SS';
+
                   return (
                     <article
                       key={biz.slug}
-                      className="bg-white border border-neutral-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+                      className="group bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#006e51]/60 hover:shadow-[0_14px_34px_rgba(11,21,38,0.08)] transition-all duration-200"
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs text-neutral-500 capitalize">
-                              {biz.category.replace('_', ' ')} · {biz.primaryDistrict}
-                            </p>
-                            <h2 className="font-display text-lg font-bold text-neutral-950 mt-0.5">
-                              {biz.name}
-                            </h2>
-                            {biz.hostSalonName && (
-                              <p className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#006e51]">
-                                Hosted at {biz.hostSalonName}
-                              </p>
-                            )}
-                          </div>
+                        {/* Visual 16:10 Cover */}
+                        <div
+                          onClick={() => openStorefront(biz)}
+                          className="relative aspect-[16/10] bg-slate-100 overflow-hidden cursor-pointer"
+                        >
+                          <img
+                            src={cover.src}
+                            alt={`${biz.name} in ${biz.primaryDistrict}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+
+                          {/* Favorite toggle */}
                           <button
                             type="button"
-                            onClick={() => void handleToggleFav(biz)}
-                            className={`p-1.5 rounded-lg border cursor-pointer ${
-                              isFav ? 'border-red-200 text-red-600 bg-red-50' : 'border-neutral-200 text-neutral-400 hover:text-neutral-700'
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleFav(biz);
+                            }}
+                            className={`absolute top-3 right-3 w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center shadow-sm cursor-pointer transition-colors ${
+                              isFav
+                                ? 'bg-red-500 text-white'
+                                : 'bg-white/95 text-slate-600 hover:text-red-500'
                             }`}
                             aria-label="Save favorite"
                           >
                             <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
                           </button>
+
+                          {/* Bottom overlay: logo/initials + open status */}
+                          <div className="absolute inset-x-3.5 bottom-3 flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-9 h-9 rounded-full bg-white text-[#0b1526] font-display font-extrabold text-xs flex items-center justify-center overflow-hidden shadow-md shrink-0">
+                                {biz.logoUrl ? (
+                                  <img
+                                    src={biz.logoUrl}
+                                    alt={`${biz.name} logo`}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  initials
+                                )}
+                              </div>
+                              {openInfo && (
+                                <span className="text-xs font-bold text-white drop-shadow-xs truncate">
+                                  {openInfo.label}
+                                </span>
+                              )}
+                            </div>
+                            {minPrice > 0 && (
+                              <span className="text-xs font-extrabold text-white tabular-nums shrink-0 drop-shadow-xs">
+                                From {formatCurrencyAmount(minPrice, biz.currency)}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
-                        <p className="text-xs text-neutral-600 mt-2 line-clamp-2">
-                          {biz.description || `${biz.branches.length} branch(es) · ${biz.services.length} services`}
-                        </p>
+                        {/* Card Body */}
+                        <div className="p-5 space-y-3.5">
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold text-slate-500 capitalize">
+                              {biz.category.replace('_', ' ')}
+                              <span aria-hidden="true"> · </span>
+                              {biz.primaryDistrict}
+                            </p>
+                            <h2
+                              onClick={() => openStorefront(biz)}
+                              className="font-display text-xl font-extrabold text-[#0b1526] leading-snug cursor-pointer group-hover:text-[#006e51] transition-colors truncate"
+                            >
+                              {biz.name}
+                            </h2>
+                            {biz.hostSalonName && (
+                              <p className="text-xs font-semibold text-[#006e51]">
+                                Hosted at {biz.hostSalonName}
+                              </p>
+                            )}
+                            <p className="text-[14px] leading-relaxed text-slate-600 line-clamp-2 pt-0.5">
+                              {biz.description || `${biz.branches.length} branch${biz.branches.length === 1 ? '' : 'es'} offering ${biz.services.length} services with clear pricing.`}
+                            </p>
+                          </div>
 
-                        <div className="mt-4 pt-3 border-t border-neutral-100 space-y-1 text-xs text-neutral-600">
-                          <p className="flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-neutral-400" />
-                            <span>{biz.branches.map((b) => b.name).join(' · ')}</span>
-                          </p>
-                          <p className="text-neutral-500">
-                            {biz.acceptsWalkIns ? 'Walk-in queue' : ''}
-                            {biz.acceptsWalkIns && biz.acceptsAppointments ? ' · ' : ''}
-                            {biz.acceptsAppointments ? 'Online booking' : ''}
-                          </p>
+                          {/* Top 3 Real Services with Prices */}
+                          {topServices.length > 0 && (
+                            <div className="border-t border-slate-100 pt-3 space-y-2">
+                              {topServices.map((svc) => (
+                                <button
+                                  key={svc.id}
+                                  type="button"
+                                  onClick={() => openStorefront(biz)}
+                                  className="w-full flex items-center justify-between gap-2 text-left hover:text-[#006e51] transition-colors cursor-pointer"
+                                >
+                                  <span className="text-[13.5px] font-medium text-slate-800 truncate">
+                                    {svc.name}
+                                    <span className="text-slate-400 font-normal"> · {svc.durationMinutes}m</span>
+                                  </span>
+                                  <span className="text-[13px] font-extrabold text-[#0b1526] tabular-nums shrink-0">
+                                    {formatCurrencyAmount(svc.priceRwf, biz.currency)}
+                                  </span>
+                                </button>
+                              ))}
+                              {biz.services.length > 3 && (
+                                <p className="text-xs font-semibold text-[#006e51]">
+                                  +{biz.services.length - 3} more service{biz.services.length - 3 === 1 ? '' : 's'}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Quiet Metadata Line */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 pt-1">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                              {biz.branches.length > 1
+                                ? `${biz.branches.length} branches`
+                                : biz.branches[0]?.name || 'Main Branch'}
+                            </span>
+                            {(biz.acceptsWalkIns || biz.acceptsAppointments) && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {biz.acceptsWalkIns && biz.acceptsAppointments
+                                    ? 'Walk-in & Booking'
+                                    : biz.acceptsWalkIns
+                                      ? 'Walk-in queue'
+                                      : 'Online booking'}
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => openStorefront(biz)}
-                        className="w-full py-2.5 text-sm font-medium text-white bg-neutral-950 rounded-lg hover:bg-neutral-800 cursor-pointer"
-                      >
-                        View services &amp; join queue
-                      </button>
+                      {/* Clean Action Row */}
+                      <div className="px-5 pb-5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openStorefront(biz)}
+                          className="flex-1 py-2.5 px-4 text-sm font-bold text-white bg-[#006e51] hover:bg-[#005841] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <span>{biz.acceptsAppointments ? 'View services & book' : 'View services & queue'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                        {waHref && (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Message ${biz.name} on WhatsApp`}
+                            title="Chat on WhatsApp"
+                            className="w-10 h-10 rounded-xl border border-slate-200 hover:border-[#006e51] hover:bg-[#ecfdf5] text-[#006e51] flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+                        )}
+                      </div>
                     </article>
                   );
                 })}
               </div>
             )}
+
+            {/* Editorial How-It-Works Strip */}
+            <section className="pt-8 border-t border-slate-200">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[#006e51]">01</p>
+                  <h3 className="font-display text-lg font-extrabold text-[#0b1526]">
+                    Browse real local prices
+                  </h3>
+                  <p className="text-[15px] leading-relaxed text-slate-600">
+                    Every salon posts transparent service menus, durations, and photos directly from their live dashboard.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[#006e51]">02</p>
+                  <h3 className="font-display text-lg font-extrabold text-[#0b1526]">
+                    Book online or walk in
+                  </h3>
+                  <p className="text-[15px] leading-relaxed text-slate-600">
+                    Reserve a scheduled chair or grab a live walk-in queue ticket in seconds — no account needed.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[#006e51]">03</p>
+                  <h3 className="font-display text-lg font-extrabold text-[#0b1526]">
+                    Track your code live
+                  </h3>
+                  <p className="text-[15px] leading-relaxed text-slate-600">
+                    Follow your booking, queue turn, or product order status anytime, then leave a verified review after your visit.
+                  </p>
+                </div>
+              </div>
+            </section>
           </div>
         )}
 
@@ -1308,6 +1672,14 @@ export function CustomerPortalView({
           </div>
         )}
       </div>
+
+      {!isCustomDomain && onNavigate && (
+        <PublicFooter
+          onNavigate={onNavigate}
+          onSignIn={onSignInPrompt}
+          onGetStarted={onSignInPrompt}
+        />
+      )}
     </div>
   );
 }

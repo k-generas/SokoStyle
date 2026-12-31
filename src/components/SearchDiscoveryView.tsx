@@ -6,7 +6,6 @@ import {
   Clock,
   MapPin,
   Navigation,
-  Scissors,
   Search,
   Store,
   Ticket,
@@ -32,6 +31,7 @@ import { getWeekdayKey } from '../lib/dateUtils';
 import { loadPublicBusinesses } from '../lib/platformService';
 import { applyHeadSeo } from '../lib/seoHead';
 import type { PublicBusinessRecord, WeeklyHours } from '../types/sokostyle';
+import { getSalonCardCover } from '../lib/categoryCover';
 import { PublicHeader } from './PublicHeader';
 import { PublicFooter } from './PublicFooter';
 
@@ -760,29 +760,25 @@ export function SearchDiscoveryView({
               {filteredBusinesses.map((biz) => {
                 const branch = biz.branches.find((b) => b.status === 'active') ?? biz.branches[0];
                 const isOpen = checkOpenNowKigali(branch?.hours);
+                const cover = getSalonCardCover(biz);
                 return (
                   <article
                     key={biz.businessId}
-                    className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#006e51] transition-colors"
+                    className="group bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#006e51] hover:shadow-md transition-all"
                   >
                     <div>
-                      <div className="aspect-[16/9] bg-slate-100 overflow-hidden relative">
-                        {biz.coverImageUrl ? (
-                          <img
-                            src={biz.coverImageUrl}
-                            alt={`${biz.name} in ${biz.primaryDistrict}`}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-400">
-                            <Scissors className="w-8 h-8" />
-                          </div>
-                        )}
+                      <div className="aspect-[16/10] bg-slate-100 overflow-hidden relative">
+                        <img
+                          src={cover.src}
+                          alt={`${biz.name} in ${biz.primaryDistrict}`}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                         {isOpen !== null && (
                           <span
-                            className={`absolute top-3 left-3 px-2.5 py-1 rounded-md text-[11px] font-extrabold ${
+                            className={`absolute top-3 left-3 px-2.5 py-1 rounded-md text-[11px] font-extrabold shadow-xs ${
                               isOpen ? 'bg-[#19c35b] text-[#0b1526]' : 'bg-[#0b1526]/85 text-white'
                             }`}
                           >
