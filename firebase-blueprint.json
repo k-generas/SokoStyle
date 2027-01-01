@@ -98,6 +98,7 @@
         "branchIds": { "type": "array" },
         "serviceIds": { "type": "array" },
         "status": { "type": "string", "enum": ["active", "invited", "inactive", "archived"] },
+        "photoUrl": { "type": "string", "maxLength": 120000 },
         "linkedUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

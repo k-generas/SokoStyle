@@ -11,6 +11,7 @@ import {
   createProduct,
   createResource,
   createService,
+  loadGalleryItems,
   loadProducts,
   updateBusinessIdentity,
   updateProduct,
@@ -21,6 +22,7 @@ import { ImagePickerField } from './ImagePickerField';
 import type {
   BranchRecord,
   BusinessRecord,
+  GalleryItemRecord,
   ProductRecord,
   ResourceRecord,
   ResourceType,
@@ -66,6 +68,7 @@ export function ServicesAndResourcesView({
   // Add service form
   const [svcName, setSvcName] = useState('');
   const [svcCategory, setSvcCategory] = useState(serviceCategories[0] ?? 'Styling');
+  const [svcDescription, setSvcDescription] = useState('');
   const [svcImageUrl, setSvcImageUrl] = useState('');
   const [svcDuration, setSvcDuration] = useState(30);
   const [svcBuffer, setSvcBuffer] = useState(5);
@@ -125,6 +128,8 @@ export function ServicesAndResourcesView({
     setProdVariantsInput('');
   };
 
+  const [galleryPhotos, setGalleryPhotos] = useState<GalleryItemRecord[]>([]);
+
   useEffect(() => {
     let active = true;
     setProductsLoading(true);
@@ -137,6 +142,15 @@ export function ServicesAndResourcesView({
       })
       .finally(() => {
         if (active) setProductsLoading(false);
+      });
+    void loadGalleryItems(business.id)
+      .then((list) => {
+        if (active) {
+          setGalleryPhotos(list.filter((g) => g.mediaType !== 'video' && Boolean(g.imageUrl)));
+        }
+      })
+      .catch(() => {
+        if (active) setGalleryPhotos([]);
       });
     return () => {
       active = false;
@@ -166,6 +180,7 @@ export function ServicesAndResourcesView({
       await createService(user, business.id, {
         name: svcName,
         category: svcCategory,
+        ...(svcDescription.trim() ? { description: svcDescription.trim().slice(0, 300) } : {}),
         ...(svcImageUrl.trim() ? { imageUrl: svcImageUrl.trim().slice(0, 180000) } : {}),
         durationMinutes: svcDuration,
         bufferMinutes: svcBuffer,
@@ -178,6 +193,7 @@ export function ServicesAndResourcesView({
         resourceType: svcReqResource ? svcResType : 'none',
       });
       setSvcName('');
+      setSvcDescription('');
       setSvcImageUrl('');
       setSvcPriceMax(0);
       await onRefresh();
@@ -547,7 +563,18 @@ export function ServicesAndResourcesView({
                 </select>
               </label>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 space-y-3">
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Simple description (shown to customers)</span>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={svcDescription}
+                  onChange={(e) => setSvcDescription(e.target.value)}
+                  placeholder="e.g. Clean skin fade with hot towel & beard line-up"
+                  className="mt-1 w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg bg-white"
+                />
+              </label>
               <ImagePickerField
                 label="Service photo (optional)"
                 value={svcImageUrl}
@@ -555,8 +582,45 @@ export function ServicesAndResourcesView({
                 preset="service"
                 aspect="wide"
                 compact
-                hint="Shown on your salon website and booking cards."
+                hint="Upload a new photo or pick one from your salon gallery below."
               />
+              {galleryPhotos.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-neutral-600 block">
+                    Or reuse a photo from your Gallery
+                  </span>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {galleryPhotos.slice(0, 16).map((g) => {
+                      const selected = svcImageUrl === g.imageUrl;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            setSvcImageUrl(g.imageUrl);
+                            if (!svcDescription.trim() && g.caption?.trim()) {
+                              setSvcDescription(g.caption.trim().slice(0, 300));
+                            }
+                          }}
+                          title={g.title || g.category || 'Use gallery photo'}
+                          className={`relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
+                            selected
+                              ? 'border-[#006e51] ring-2 ring-[#006e51]/25'
+                              : 'border-neutral-200 hover:border-neutral-400'
+                          }`}
+                        >
+                          <img src={g.imageUrl} alt={g.title || 'Gallery photo'} className="w-full h-full object-cover" />
+                          {selected && (
+                            <span className="absolute inset-0 bg-[#006e51]/35 flex items-center justify-center text-white">
+                              <Check className="w-4 h-4" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-neutral-400 mr-1">Categories:</span>
@@ -668,7 +732,7 @@ export function ServicesAndResourcesView({
                     className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                 </label>
-                <div className="md:col-span-2">
+                <div className="md:col-span-2 space-y-2">
                   <ImagePickerField
                     label="Service photo"
                     value={editImageUrl}
@@ -676,8 +740,40 @@ export function ServicesAndResourcesView({
                     preset="service"
                     aspect="wide"
                     compact
-                    hint="Upload directly from your phone or computer."
+                    hint="Upload directly or reuse a photo from your salon gallery below."
                   />
+                  {galleryPhotos.length > 0 && (
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-semibold text-slate-600 block">
+                        Pick from your Gallery
+                      </span>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {galleryPhotos.slice(0, 16).map((g) => {
+                          const selected = editImageUrl === g.imageUrl;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              onClick={() => setEditImageUrl(g.imageUrl)}
+                              title={g.title || g.category || 'Use gallery photo'}
+                              className={`relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 cursor-pointer ${
+                                selected
+                                  ? 'border-[#006e51] ring-2 ring-[#006e51]/25'
+                                  : 'border-slate-200 hover:border-slate-400'
+                              }`}
+                            >
+                              <img src={g.imageUrl} alt={g.title || 'Gallery photo'} className="w-full h-full object-cover" />
+                              {selected && (
+                                <span className="absolute inset-0 bg-[#006e51]/35 flex items-center justify-center text-white">
+                                  <Check className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 pt-4">
                   <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">

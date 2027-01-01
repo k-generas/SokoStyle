@@ -3,13 +3,16 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Crown,
   ExternalLink,
   Eye,
   EyeOff,
+  Film,
   ImagePlus,
   Link2,
   Loader2,
   Lock,
+  Play,
   Plus,
   ShieldCheck,
   Star,
@@ -26,8 +29,10 @@ import {
   updateBusinessIdentity,
   updateGalleryItem,
 } from '../lib/firestoreService';
-import { toBusinessSlug } from '../lib/platformService';
+import { isVerifiedPlatformAdmin, toBusinessSlug } from '../lib/platformService';
+import { canAddShortVideoForPlan } from '../lib/planLimits';
 import { compressImageFiles } from '../lib/imageUpload';
+import { ImagePickerField } from './ImagePickerField';
 import type {
   BranchRecord,
   BusinessRecord,
@@ -80,6 +85,10 @@ export function GalleryManagerView({
   const [newCategory, setNewCategory] = useState('');
 
   const [showAdd, setShowAdd] = useState(false);
+  const [mediaTab, setMediaTab] = useState<'photo' | 'video'>('photo');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [videoPosterUrl, setVideoPosterUrl] = useState('');
+  const [videoDurationSec, setVideoDurationSec] = useState(15);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
@@ -96,6 +105,13 @@ export function GalleryManagerView({
   const [desiredStatus, setDesiredStatus] = useState<GalleryStatus>('private');
 
   const [editing, setEditing] = useState<GalleryItemRecord | null>(null);
+
+  const activeVideosCount = items.filter((i) => i.mediaType === 'video').length;
+  const videoPlanCheck = canAddShortVideoForPlan(
+    business,
+    activeVideosCount,
+    isVerifiedPlatformAdmin(user),
+  );
 
   const canPublish =
     activeRole === 'owner' ||
@@ -195,6 +211,76 @@ export function GalleryManagerView({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const svc = activeServices.find((s) => s.id === serviceId);
+    const stf = activeMembers.find((m) => m.id === staffId);
+    const br = activeBranches.find((b) => b.id === branchId);
+    const resolvedStatus: GalleryStatus = !canPublish
+      ? 'pending_review'
+      : desiredStatus === 'published' && !consentConfirmed
+        ? 'private'
+        : desiredStatus;
+
+    if (mediaTab === 'video') {
+      if (!videoPlanCheck.allowed) {
+        setError(videoPlanCheck.reason || 'Upgrade to a Premium plan to add short gallery videos.');
+        return;
+      }
+      const cleanVideo = videoUrl.trim();
+      if (!cleanVideo.startsWith('https://') && !cleanVideo.startsWith('http://')) {
+        setError('Paste a valid Cloudinary or direct MP4/WebM https:// video link.');
+        return;
+      }
+      const poster = videoPosterUrl.trim() || business.coverImageUrl?.trim() || business.logoUrl?.trim() || '';
+      if (!poster) {
+        setError('Upload a cover thumbnail photo so your video looks crisp in the gallery.');
+        return;
+      }
+      setSaving(true);
+      setError(null);
+      setNotice(null);
+      try {
+        await createGalleryItem(user, business.id, {
+          imageUrl: poster,
+          mediaType: 'video',
+          videoUrl: cleanVideo,
+          videoDurationSec: Math.max(0, Math.min(120, Math.round(videoDurationSec || 0))),
+          title,
+          caption,
+          category: category || categories[0] || 'Featured Work',
+          serviceId: svc?.id,
+          serviceName: svc?.name,
+          staffId: stf?.id,
+          staffName: stf?.name,
+          branchId: br?.id,
+          branchName: br?.name,
+          status: resolvedStatus,
+          featured,
+          customerConsentConfirmed: consentConfirmed,
+          sortOrder: items.length,
+        });
+        setVideoUrl('');
+        setVideoPosterUrl('');
+        setVideoDurationSec(15);
+        setTitle('');
+        setCaption('');
+        setServiceId('');
+        setStaffId('');
+        setBranchId('');
+        setFeatured(false);
+        setConsentConfirmed(false);
+        setDesiredStatus('private');
+        setShowAdd(false);
+        setNotice(`Short video added as "${STATUS_BADGE[resolvedStatus].label}".`);
+        await refreshItems();
+        await onRefresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to save short video.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const pastedUrls = imageUrlsText
       .split(/[\n,]+/)
       .map((u) => u.trim())
@@ -208,19 +294,11 @@ export function GalleryManagerView({
     setError(null);
     setNotice(null);
     try {
-      const svc = activeServices.find((s) => s.id === serviceId);
-      const stf = activeMembers.find((m) => m.id === staffId);
-      const br = activeBranches.find((b) => b.id === branchId);
-      const resolvedStatus: GalleryStatus = !canPublish
-        ? 'pending_review'
-        : desiredStatus === 'published' && !consentConfirmed
-          ? 'private'
-          : desiredStatus;
-
       await Promise.all(
         allImages.map((url, idx) =>
           createGalleryItem(user, business.id, {
             imageUrl: url,
+            mediaType: 'image',
             title: allImages.length === 1 ? title : undefined,
             caption,
             category: category || categories[0] || 'Featured Work',
@@ -401,98 +479,204 @@ export function GalleryManagerView({
       {/* Batch / Single Add Form */}
       {showAdd && (
         <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-extrabold text-[#0b1526]">
-              Add Customer Transformation Photos
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-extrabold text-[#0b1526]">
+                Add Gallery Media
+              </h2>
+              <p className="text-xs text-slate-500">
+                Real salon photos and short clips build trust so customers know you&apos;re real.
+              </p>
+            </div>
             <button type="button" onClick={() => setShowAdd(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">
-                Upload photos from your phone or computer ({uploadedImages.length}/12)
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowUrlPaste((v) => !v)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#006e51] cursor-pointer"
-              >
-                <Link2 className="w-3 h-3" />
-                {showUrlPaste ? 'Hide link paste' : 'Or paste link'}
-              </button>
-            </div>
-
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                void handleFilesSelected(e.dataTransfer.files);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-300 hover:border-[#006e51] rounded-2xl p-6 text-center bg-slate-50/70 hover:bg-[#ecfdf5]/30 transition-colors cursor-pointer"
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => setMediaTab('photo')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                mediaTab === 'photo'
+                  ? 'bg-white text-[#0b1526] shadow-xs'
+                  : 'text-slate-600 hover:text-[#0b1526]'
+              }`}
             >
-              {uploadingFiles ? (
-                <div className="flex flex-col items-center gap-2">
-                  <Loader2 className="w-7 h-7 text-[#006e51] animate-spin" />
-                  <p className="text-xs font-bold text-[#0b1526]">Optimizing photos for fast loading…</p>
+              <ImagePlus className="w-3.5 h-3.5" />
+              Photos
+            </button>
+            <button
+              type="button"
+              onClick={() => setMediaTab('video')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                mediaTab === 'video'
+                  ? 'bg-white text-[#0b1526] shadow-xs'
+                  : 'text-slate-600 hover:text-[#0b1526]'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Short Video
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                <Crown className="w-2.5 h-2.5" /> PRO
+              </span>
+            </button>
+          </div>
+
+          {mediaTab === 'video' ? (
+            <div className="space-y-4">
+              {!videoPlanCheck.allowed ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 space-y-2">
+                  <p className="text-sm font-extrabold text-amber-950 inline-flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-amber-600" />
+                    Short Showcase Videos — Premium Feature
+                  </p>
+                  <p className="text-xs text-amber-900 leading-relaxed">
+                    {videoPlanCheck.reason}
+                  </p>
                 </div>
               ) : (
-                <div className="flex flex-col items-center gap-2">
-                  <div className="w-11 h-11 rounded-2xl bg-[#ecfdf5] text-[#006e51] flex items-center justify-center">
-                    <Upload className="w-5 h-5" />
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0b1526]">
+                      Short video clip ({activeVideosCount}/{videoPlanCheck.limit} used)
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Paste a Cloudinary or direct MP4/WebM link (10–60s recommended)
+                    </span>
                   </div>
-                  <p className="text-sm font-extrabold text-[#0b1526]">
-                    Tap to choose photos from gallery or computer
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Select up to 12 JPG, PNG, or WebP photos — automatically resized &amp; optimized.
-                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <label className="sm:col-span-3 block">
+                      <span className="text-xs font-semibold text-slate-700">Video URL (Cloudinary / MP4 / WebM) *</span>
+                      <input
+                        type="url"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                        placeholder="https://res.cloudinary.com/your-cloud/video/upload/..."
+                        className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl bg-white"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-700">Length (sec)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={videoDurationSec}
+                        onChange={(e) => setVideoDurationSec(Number(e.target.value) || 0)}
+                        className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl bg-white"
+                      />
+                    </label>
+                  </div>
+                  <ImagePickerField
+                    label="Video cover / poster photo *"
+                    value={videoPosterUrl}
+                    onChange={setVideoPosterUrl}
+                    preset="gallery"
+                    aspect="wide"
+                    compact
+                    hint="Shown in the gallery grid before customers press play."
+                  />
+                  {videoUrl.trim().startsWith('http') && (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-black max-w-sm">
+                      <video
+                        src={videoUrl.trim()}
+                        poster={videoPosterUrl || undefined}
+                        controls
+                        playsInline
+                        muted
+                        className="w-full max-h-56 object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => void handleFilesSelected(e.target.files)}
-              />
             </div>
-
-            {uploadedImages.length > 0 && (
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                {uploadedImages.map((src, idx) => (
-                  <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                    <img src={src} alt={`Upload ${idx + 1}`} className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setUploadedImages((prev) => prev.filter((_, i) => i !== idx));
-                      }}
-                      aria-label="Remove photo"
-                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Upload photos from your phone or computer ({uploadedImages.length}/12)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowUrlPaste((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#006e51] cursor-pointer"
+                >
+                  <Link2 className="w-3 h-3" />
+                  {showUrlPaste ? 'Hide link paste' : 'Or paste link'}
+                </button>
               </div>
-            )}
 
-            {showUrlPaste && (
-              <textarea
-                rows={2}
-                value={imageUrlsText}
-                onChange={(e) => setImageUrlsText(e.target.value)}
-                placeholder={'Optional: paste https:// photo links, one per line'}
-                className="w-full px-3.5 py-2.5 text-xs font-mono border border-slate-300 rounded-xl"
-              />
-            )}
-          </div>
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void handleFilesSelected(e.dataTransfer.files);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-slate-300 hover:border-[#006e51] rounded-2xl p-6 text-center bg-slate-50/70 hover:bg-[#ecfdf5]/30 transition-colors cursor-pointer"
+              >
+                {uploadingFiles ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 className="w-7 h-7 text-[#006e51] animate-spin" />
+                    <p className="text-xs font-bold text-[#0b1526]">Optimizing photos for fast loading…</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="w-11 h-11 rounded-2xl bg-[#ecfdf5] text-[#006e51] flex items-center justify-center">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-extrabold text-[#0b1526]">
+                      Tap to choose photos from gallery or computer
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Select up to 12 JPG, PNG, or WebP photos — reuse them for your services too.
+                    </p>
+                  </div>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => void handleFilesSelected(e.target.files)}
+                />
+              </div>
+
+              {uploadedImages.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                  {uploadedImages.map((src, idx) => (
+                    <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                      <img src={src} alt={`Upload ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setUploadedImages((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                        aria-label="Remove photo"
+                        className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showUrlPaste && (
+                <textarea
+                  rows={2}
+                  value={imageUrlsText}
+                  onChange={(e) => setImageUrlsText(e.target.value)}
+                  placeholder={'Optional: paste https:// photo links, one per line'}
+                  className="w-full px-3.5 py-2.5 text-xs font-mono border border-slate-300 rounded-xl"
+                />
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             <label className="block">
@@ -741,10 +925,23 @@ export function GalleryManagerView({
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
+                  {item.mediaType === 'video' && item.videoUrl && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/25 pointer-events-none">
+                      <span className="w-11 h-11 rounded-full bg-white/90 text-[#0b1526] flex items-center justify-center shadow-lg">
+                        <Play className="w-5 h-5 fill-[#0b1526] ml-0.5" />
+                      </span>
+                    </div>
+                  )}
                   <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>
                       {badge.label}
                     </span>
+                    {item.mediaType === 'video' && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0b1526]/90 text-white inline-flex items-center gap-1">
+                        <Film className="w-3 h-3" />
+                        Video{item.videoDurationSec ? ` · ${item.videoDurationSec}s` : ''}
+                      </span>
+                    )}
                     {item.featured && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0b1526] text-[#fbbf24]">
                         Featured

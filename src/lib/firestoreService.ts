@@ -1156,6 +1156,9 @@ export async function createGalleryItem(
   businessId: string,
   input: {
     imageUrl: string;
+    mediaType?: 'image' | 'video';
+    videoUrl?: string;
+    videoDurationSec?: number;
     title?: string;
     caption?: string;
     category: string;
@@ -1178,9 +1181,17 @@ export async function createGalleryItem(
       input.status === 'published' && !input.customerConsentConfirmed
         ? 'private'
         : input.status;
+    const cleanVideoUrl = (input.videoUrl ?? '').trim().slice(0, 500);
+    const mediaType: 'image' | 'video' =
+      input.mediaType === 'video' && cleanVideoUrl ? 'video' : 'image';
     await setDoc(doc(db, 'businesses', businessId, 'gallery', itemId), {
       businessId,
       imageUrl: input.imageUrl.trim().slice(0, 180000),
+      mediaType,
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : {}),
+      ...(input.videoDurationSec !== undefined
+        ? { videoDurationSec: Math.max(0, Math.min(120, Math.round(input.videoDurationSec))) }
+        : {}),
       ...(input.title?.trim() ? { title: input.title.trim().slice(0, 100) } : {}),
       ...(input.caption?.trim() ? { caption: input.caption.trim().slice(0, 300) } : {}),
       category: input.category.trim().slice(0, 60) || 'Featured Work',
@@ -1209,6 +1220,9 @@ export async function updateGalleryItem(
   item: GalleryItemRecord,
   updates: Partial<{
     imageUrl: string;
+    mediaType: 'image' | 'video';
+    videoUrl: string;
+    videoDurationSec: number;
     title: string;
     caption: string;
     altText: string;
@@ -1238,7 +1252,14 @@ export async function updateGalleryItem(
     };
     (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
       if (k === 'status') return;
-      if (updates[k] !== undefined) patch[k] = updates[k];
+      if (updates[k] === undefined) return;
+      if (k === 'videoUrl') {
+        patch[k] = String(updates[k] ?? '').trim().slice(0, 500);
+      } else if (k === 'videoDurationSec') {
+        patch[k] = Math.max(0, Math.min(120, Math.round(Number(updates[k]) || 0)));
+      } else {
+        patch[k] = updates[k];
+      }
     });
     await updateDoc(doc(db, 'businesses', businessId, 'gallery', item.id), patch);
   } catch (err) {
@@ -1378,11 +1399,13 @@ export async function createMember(
     serviceIds: string[];
     status?: MemberRecord['status'];
     commissionRatePercent?: number;
+    photoUrl?: string;
   },
 ): Promise<string> {
   const memberId = makeSlugId('mem');
   const path = `businesses/${businessId}/members/${memberId}`;
   try {
+    const cleanPhotoUrl = (input.photoUrl ?? '').trim().slice(0, 120000);
     const batch = writeBatch(db);
     batch.set(doc(db, 'businesses', businessId, 'members', memberId), {
       businessId,
@@ -1395,6 +1418,7 @@ export async function createMember(
       serviceIds: input.serviceIds.slice(0, 50),
       status: input.status ?? 'active',
       commissionRatePercent: Math.max(0, Math.min(100, Math.round(input.commissionRatePercent ?? 0))),
+      ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : {}),
       linkedUid: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1434,6 +1458,7 @@ export async function updateMember(
     serviceIds: string[];
     status: MemberRecord['status'];
     commissionRatePercent: number;
+    photoUrl: string;
   }>,
   summary: string,
 ): Promise<void> {
@@ -1441,7 +1466,12 @@ export async function updateMember(
   try {
     const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
     (Object.keys(updates) as Array<keyof typeof updates>).forEach((k) => {
-      if (updates[k] !== undefined) patch[k] = updates[k];
+      if (updates[k] === undefined) return;
+      if (k === 'photoUrl') {
+        patch[k] = String(updates[k] ?? '').trim().slice(0, 120000);
+      } else {
+        patch[k] = updates[k];
+      }
     });
     const batch = writeBatch(db);
     batch.update(doc(db, 'businesses', businessId, 'members', member.id), patch);

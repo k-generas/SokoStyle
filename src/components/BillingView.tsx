@@ -70,6 +70,7 @@ export const SOKOSTYLE_PLANS: Array<{
       'Appointments + walk-in hybrid mode',
       'Verified customer reviews & replies',
       'Staff permissions & workload reports',
+      'Up to 10 short gallery videos (Premium)',
     ],
   },
   {
@@ -87,6 +88,7 @@ export const SOKOSTYLE_PLANS: Array<{
       'Branch managers & local overrides',
       'Centralized service catalogue',
       'Cross-branch daily closing summary',
+      'Up to 50 short gallery videos (Premium)',
     ],
   },
 ];

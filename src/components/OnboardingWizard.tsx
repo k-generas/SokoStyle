@@ -4,11 +4,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Building2,
+  Camera,
   Check,
   CheckCircle2,
   Copy,
+  Crown,
   ExternalLink,
   Eye,
+  Film,
+  ImagePlus,
+  Loader2,
   MessageCircle,
   Plus,
   QrCode,
@@ -18,6 +23,7 @@ import {
   Sparkles,
   Store,
   Trash2,
+  Upload,
   User as UserIcon,
   Users,
   X,
@@ -49,15 +55,19 @@ import { buildStorefrontUrl } from '../lib/domainConfig';
 import {
   createBranch,
   createBusinessDraft,
+  createGalleryItem,
   createMember,
   createProduct,
   createService,
+  loadGalleryItems,
   loadProducts,
   updateBusinessConfigTransactional,
   updateBusinessIdentity,
+  updateMember,
   updateProduct,
   updateService,
 } from '../lib/firestoreService';
+import { compressImageFile, compressImageFiles } from '../lib/imageUpload';
 import { buildWhatsAppUrl } from '../lib/integrations';
 import { toBusinessSlug } from '../lib/platformService';
 import { ImagePickerField } from './ImagePickerField';
@@ -69,6 +79,7 @@ import type {
   BusinessRole,
   BusinessStructure,
   EntryMethod,
+  GalleryItemRecord,
   MemberRecord,
   OfferingsMode,
   OperationalConfig,
@@ -136,6 +147,7 @@ interface StarterServiceDraft {
   description: string;
   durationMinutes: number;
   priceRwf: number;
+  imageUrl?: string;
 }
 
 const STEP_META = [
@@ -292,6 +304,10 @@ export function OnboardingWizard({
   const [svcDuration, setSvcDuration] = useState(30);
   const [svcPrice, setSvcPrice] = useState(5000);
   const [svcImageUrl, setSvcImageUrl] = useState('');
+  const [galleryItems, setGalleryItems] = useState<GalleryItemRecord[]>([]);
+  const [galleryUploading, setGalleryUploading] = useState(false);
+  const [galleryConsent, setGalleryConsent] = useState(false);
+  const [pickingStarterPhotoId, setPickingStarterPhotoId] = useState<string | null>(null);
 
   // Step 7: Products
   const [products, setProducts] = useState<ProductRecord[]>([]);
@@ -311,6 +327,8 @@ export function OnboardingWizard({
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('+250 788 ');
   const [newStaffRole, setNewStaffRole] = useState<BusinessRole>('staff');
+  const [newStaffPhotoUrl, setNewStaffPhotoUrl] = useState('');
+  const [uploadingMemberPhotoId, setUploadingMemberPhotoId] = useState<string | null>(null);
 
   // Step 9 & 11: Operations & Payments config
   const [config, setConfig] = useState<OperationalConfig>(
@@ -337,6 +355,57 @@ export function OnboardingWizard({
   });
 
   // Load products when business exists
+  useEffect(() => {
+    if (!existingBusiness?.id) return;
+    let active = true;
+    void loadGalleryItems(existingBusiness.id)
+      .then((list) => {
+        if (active) setGalleryItems(list.filter((g) => g.mediaType !== 'video' && Boolean(g.imageUrl)));
+      })
+      .catch(() => {
+        if (active) setGalleryItems([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [existingBusiness?.id]);
+
+  const handleQuickGalleryUpload = async (files: FileList | null) => {
+    if (!existingBusiness || !files || files.length === 0) return;
+    setGalleryUploading(true);
+    setError(null);
+    try {
+      const { images, errors } = await compressImageFiles(files, 'gallery', 12);
+      if (images.length === 0) {
+        setError(errors[0] || 'Could not process selected images.');
+        return;
+      }
+      await Promise.all(
+        images.map((url, idx) =>
+          createGalleryItem(user, existingBusiness.id, {
+            imageUrl: url,
+            mediaType: 'image',
+            category: 'Featured Work',
+            status: galleryConsent ? 'published' : 'private',
+            featured: idx === 0 && galleryItems.length === 0,
+            customerConsentConfirmed: galleryConsent,
+            sortOrder: galleryItems.length + idx,
+          }),
+        ),
+      );
+      const refreshed = await loadGalleryItems(existingBusiness.id);
+      setGalleryItems(refreshed.filter((g) => g.mediaType !== 'video' && Boolean(g.imageUrl)));
+      showSuccess(
+        `Uploaded ${images.length} photo${images.length > 1 ? 's' : ''} to your Gallery${galleryConsent ? ' (published)' : ' (private until consent)'}. Tap any photo below to use it on a service!`,
+      );
+      if (errors.length > 0) setError(errors[0]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload gallery photos.');
+    } finally {
+      setGalleryUploading(false);
+    }
+  };
+
   useEffect(() => {
     if (!existingBusiness) return;
     let active = true;
@@ -787,6 +856,7 @@ export function OnboardingWizard({
             name: s.name.trim(),
             category: s.category.trim() || 'Services',
             description: s.description.trim(),
+            ...(s.imageUrl?.trim() ? { imageUrl: s.imageUrl.trim() } : {}),
             durationMinutes: Math.max(5, Math.round(s.durationMinutes)),
             bufferMinutes: 0,
             priceRwf: Math.max(0, Math.round(s.priceRwf)),
@@ -887,14 +957,59 @@ export function OnboardingWizard({
         branchIds: branches.map((b) => b.id),
         serviceIds: [],
         status: 'active',
+        ...(newStaffPhotoUrl.trim() ? { photoUrl: newStaffPhotoUrl.trim() } : {}),
       });
       setNewStaffName('');
+      setNewStaffPhotoUrl('');
       await onRefresh(existingBusiness.id);
       showSuccess('Team member added.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add team member.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleMemberPhotoUpload = async (member: MemberRecord, file?: File | null) => {
+    if (!existingBusiness || !file) return;
+    setUploadingMemberPhotoId(member.id);
+    setError(null);
+    try {
+      const dataUrl = await compressImageFile(file, 'staff');
+      await updateMember(
+        user,
+        existingBusiness.id,
+        member,
+        { photoUrl: dataUrl },
+        `Updated profile photo for ${member.name}.`,
+      );
+      await onRefresh(existingBusiness.id);
+      showSuccess(`Photo saved for ${member.name}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload photo.');
+    } finally {
+      setUploadingMemberPhotoId(null);
+    }
+  };
+
+  const handleMemberPhotoRemove = async (member: MemberRecord) => {
+    if (!existingBusiness) return;
+    setUploadingMemberPhotoId(member.id);
+    setError(null);
+    try {
+      await updateMember(
+        user,
+        existingBusiness.id,
+        member,
+        { photoUrl: '' },
+        `Removed profile photo for ${member.name}.`,
+      );
+      await onRefresh(existingBusiness.id);
+      showSuccess(`Removed photo for ${member.name}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to remove photo.');
+    } finally {
+      setUploadingMemberPhotoId(null);
     }
   };
 
@@ -1814,10 +1929,63 @@ export function OnboardingWizard({
         {step === 6 && existingBusiness && (
           <div className="space-y-6">
             <div>
-              <h3 className="font-display text-xl font-bold text-[#0b1526]">Set up your services</h3>
+              <h3 className="font-display text-xl font-bold text-[#0b1526]">Services, Prices &amp; Gallery</h3>
               <p className="text-sm text-slate-500 mt-1">
-                Edit or remove starter suggestions, set your real RWF prices, or add custom services right away.
+                Fast setup: upload your real salon photos once, then reuse them on any service with clear RWF prices and simple descriptions.
               </p>
+            </div>
+
+            {/* Express Gallery Upload */}
+            <div className="p-4 rounded-xl bg-[#ecfdf5]/45 border border-[#a7f3d0] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ImagePlus className="w-4 h-4 text-[#006e51]" />
+                  <p className="text-xs font-extrabold text-[#0b1526]">
+                    Salon Gallery ({galleryItems.length} photo{galleryItems.length === 1 ? '' : 's'})
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full">
+                  <Crown className="w-3 h-3" />
+                  <Film className="w-3 h-3" />
+                  Short videos (Premium) in Gallery
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#006e51] text-white text-xs font-bold hover:opacity-90 transition-opacity ${galleryUploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
+                  {galleryUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  <span>{galleryUploading ? 'Uploading…' : 'Upload gallery photos (up to 12)'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = e.target.files;
+                      void handleQuickGalleryUpload(files).finally(() => {
+                        e.target.value = '';
+                      });
+                    }}
+                  />
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={galleryConsent}
+                    onChange={(e) => setGalleryConsent(e.target.checked)}
+                    className="accent-[#006e51]"
+                  />
+                  <span>Customer permission confirmed (show publicly on storefront)</span>
+                </label>
+              </div>
+              {galleryItems.length > 0 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {galleryItems.slice(0, 16).map((g) => (
+                    <div key={g.id} className="w-14 h-14 rounded-lg overflow-hidden border border-white shadow-xs shrink-0 bg-slate-100">
+                      <img src={g.imageUrl} alt={g.title || 'Salon work'} className="w-full h-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {services.length === 0 && (
@@ -1829,61 +1997,135 @@ export function OnboardingWizard({
                     onChange={(e) => setSeedStarters(e.target.checked)}
                     className="w-4 h-4 accent-[#006e51]"
                   />
-                  Import recommended starter services (edit prices or remove any)
+                  Import recommended starter services (edit prices, descriptions, or attach gallery photos)
                 </label>
                 {seedStarters && (
-                  <div className="space-y-2">
-                    {starterServices.map((s) => (
-                      <div key={s.id} className="grid grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-slate-200">
-                        <input
-                          type="text"
-                          value={s.name}
-                          onChange={(e) =>
-                            setStarterServices((prev) =>
-                              prev.map((row) => (row.id === s.id ? { ...row, name: e.target.value } : row)),
-                            )
-                          }
-                          className="col-span-5 px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-lg"
-                        />
-                        <input
-                          type="number"
-                          min={5}
-                          value={s.durationMinutes}
-                          onChange={(e) =>
-                            setStarterServices((prev) =>
-                              prev.map((row) =>
-                                row.id === s.id ? { ...row, durationMinutes: Number(e.target.value) || 30 } : row,
-                              ),
-                            )
-                          }
-                          className="col-span-2 px-2 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
-                          aria-label="Duration minutes"
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          step={500}
-                          value={s.priceRwf}
-                          onChange={(e) =>
-                            setStarterServices((prev) =>
-                              prev.map((row) =>
-                                row.id === s.id ? { ...row, priceRwf: Number(e.target.value) || 0 } : row,
-                              ),
-                            )
-                          }
-                          className="col-span-4 px-2 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
-                          aria-label="Price RWF"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setStarterServices((prev) => prev.filter((row) => row.id !== s.id))}
-                          className="col-span-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          aria-label="Remove starter service"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
+                  <div className="space-y-2.5">
+                    {starterServices.map((s) => {
+                      const isPicking = pickingStarterPhotoId === s.id;
+                      return (
+                        <div key={s.id} className="bg-white p-2.5 rounded-lg border border-slate-200 space-y-2">
+                          <div className="grid grid-cols-12 gap-2 items-center">
+                            <button
+                              type="button"
+                              onClick={() => setPickingStarterPhotoId(isPicking ? null : s.id)}
+                              title="Pick a photo from your gallery"
+                              className="col-span-2 sm:col-span-1 h-9 rounded-lg border border-dashed border-slate-300 bg-slate-50 overflow-hidden flex items-center justify-center text-slate-400 hover:border-[#006e51] hover:text-[#006e51] cursor-pointer"
+                            >
+                              {s.imageUrl ? (
+                                <img src={s.imageUrl} alt={s.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <ImagePlus className="w-4 h-4" />
+                              )}
+                            </button>
+                            <input
+                              type="text"
+                              value={s.name}
+                              onChange={(e) =>
+                                setStarterServices((prev) =>
+                                  prev.map((row) => (row.id === s.id ? { ...row, name: e.target.value } : row)),
+                                )
+                              }
+                              className="col-span-5 sm:col-span-4 px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-lg"
+                              placeholder="Service name"
+                            />
+                            <input
+                              type="number"
+                              min={5}
+                              value={s.durationMinutes}
+                              onChange={(e) =>
+                                setStarterServices((prev) =>
+                                  prev.map((row) =>
+                                    row.id === s.id ? { ...row, durationMinutes: Number(e.target.value) || 30 } : row,
+                                  ),
+                                )
+                              }
+                              className="col-span-2 px-2 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
+                              aria-label="Duration minutes"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              step={500}
+                              value={s.priceRwf}
+                              onChange={(e) =>
+                                setStarterServices((prev) =>
+                                  prev.map((row) =>
+                                    row.id === s.id ? { ...row, priceRwf: Number(e.target.value) || 0 } : row,
+                                  ),
+                                )
+                              }
+                              className="col-span-2 sm:col-span-4 px-2 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
+                              aria-label="Price RWF"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setStarterServices((prev) => prev.filter((row) => row.id !== s.id))}
+                              className="col-span-1 p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer flex justify-center"
+                              aria-label="Remove starter service"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            value={s.description}
+                            onChange={(e) =>
+                              setStarterServices((prev) =>
+                                prev.map((row) => (row.id === s.id ? { ...row, description: e.target.value } : row)),
+                              )
+                            }
+                            placeholder="Simple description shown to customers (optional)"
+                            className="w-full px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg bg-slate-50/60"
+                          />
+                          {isPicking && (
+                            <div className="pt-1 flex flex-wrap items-center gap-2">
+                              {galleryItems.length === 0 ? (
+                                <span className="text-[11px] text-slate-500">
+                                  Upload gallery photos above to reuse them here in one click.
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="text-[11px] font-semibold text-slate-600">Pick photo:</span>
+                                  {galleryItems.slice(0, 12).map((g) => (
+                                    <button
+                                      key={g.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setStarterServices((prev) =>
+                                          prev.map((row) => (row.id === s.id ? { ...row, imageUrl: g.imageUrl } : row)),
+                                        );
+                                        setPickingStarterPhotoId(null);
+                                      }}
+                                      className={`w-10 h-10 rounded-lg overflow-hidden border-2 cursor-pointer ${
+                                        s.imageUrl === g.imageUrl ? 'border-[#006e51]' : 'border-slate-200 hover:border-[#006e51]'
+                                      }`}
+                                    >
+                                      <img src={g.imageUrl} alt="Gallery" className="w-full h-full object-cover" />
+                                    </button>
+                                  ))}
+                                  {s.imageUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStarterServices((prev) =>
+                                          prev.map((row) => (row.id === s.id ? { ...row, imageUrl: '' } : row)),
+                                        );
+                                        setPickingStarterPhotoId(null);
+                                      }}
+                                      className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                                    >
+                                      Clear
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1947,7 +2189,7 @@ export function OnboardingWizard({
                   type="text"
                   value={svcDesc}
                   onChange={(e) => setSvcDesc(e.target.value)}
-                  placeholder="Short service description (optional)"
+                  placeholder="Simple service description shown to customers"
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
                 />
                 <ImagePickerField
@@ -1959,6 +2201,35 @@ export function OnboardingWizard({
                   compact
                 />
               </div>
+              {galleryItems.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <span className="text-[11px] font-semibold text-slate-600 block">
+                    Or click a photo from your Gallery
+                  </span>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {galleryItems.slice(0, 14).map((g) => {
+                      const selected = svcImageUrl === g.imageUrl;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setSvcImageUrl(g.imageUrl)}
+                          className={`relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 cursor-pointer ${
+                            selected ? 'border-[#006e51] ring-2 ring-[#006e51]/25' : 'border-slate-200 hover:border-slate-400'
+                          }`}
+                        >
+                          <img src={g.imageUrl} alt="Gallery" className="w-full h-full object-cover" />
+                          {selected && (
+                            <span className="absolute inset-0 bg-[#006e51]/35 flex items-center justify-center text-white">
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {services.length > 0 && (
@@ -2211,63 +2482,134 @@ export function OnboardingWizard({
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <label className="block sm:col-span-1">
-                <span className="text-xs font-medium text-slate-700">Full name *</span>
-                <input
-                  type="text"
-                  value={newStaffName}
-                  onChange={(e) => setNewStaffName(e.target.value)}
-                  placeholder="Eric Habimana"
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-slate-700">Phone</span>
-                <input
-                  type="tel"
-                  value={newStaffPhone}
-                  onChange={(e) => setNewStaffPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-slate-700">Role</span>
-                <select
-                  value={newStaffRole}
-                  onChange={(e) => setNewStaffRole(e.target.value as BusinessRole)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            <div className="p-4 rounded-xl border border-slate-200 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <label className="block sm:col-span-1">
+                  <span className="text-xs font-medium text-slate-700">Full name *</span>
+                  <input
+                    type="text"
+                    value={newStaffName}
+                    onChange={(e) => setNewStaffName(e.target.value)}
+                    placeholder="Eric Habimana"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Phone</span>
+                  <input
+                    type="tel"
+                    value={newStaffPhone}
+                    onChange={(e) => setNewStaffPhone(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">Role</span>
+                  <select
+                    value={newStaffRole}
+                    onChange={(e) => setNewStaffRole(e.target.value as BusinessRole)}
+                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="staff">Barber / Stylist</option>
+                    <option value="receptionist">Receptionist</option>
+                    <option value="branch_manager">Branch manager</option>
+                    <option value="business_manager">Manager</option>
+                    <option value="accountant">Accountant</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleAddInlineStaff}
+                  className="h-10 px-3 rounded-lg bg-[#006e51] text-white text-xs font-bold inline-flex items-center justify-center gap-1 hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
-                  <option value="staff">Barber / Stylist</option>
-                  <option value="receptionist">Receptionist</option>
-                  <option value="branch_manager">Branch manager</option>
-                  <option value="business_manager">Manager</option>
-                  <option value="accountant">Accountant</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleAddInlineStaff}
-                className="h-10 px-3 rounded-lg bg-[#006e51] text-white text-xs font-bold inline-flex items-center justify-center gap-1 hover:opacity-90 cursor-pointer"
-              >
-                <Users className="w-3.5 h-3.5" /> Add
-              </button>
+                  <Users className="w-3.5 h-3.5" /> Add
+                </button>
+              </div>
+              <ImagePickerField
+                label="Professional photo (optional)"
+                value={newStaffPhotoUrl}
+                onChange={setNewStaffPhotoUrl}
+                preset="staff"
+                aspect="logo"
+                compact
+                hint="Shown on your storefront team page & booking cards"
+              />
             </div>
 
             {members.length > 0 && (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                {members.map((m) => (
-                  <div key={m.id} className="px-4 py-2.5 flex items-center justify-between text-sm bg-white">
-                    <div>
-                      <p className="font-semibold text-[#0b1526]">{m.name}</p>
-                      <p className="text-xs text-slate-500 capitalize">
-                        {m.role.replace('_', ' ')}
-                      </p>
+                {members.map((m) => {
+                  const initials =
+                    m.name
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase() ?? '')
+                      .join('') || 'ST';
+                  const isBusy = uploadingMemberPhotoId === m.id;
+                  return (
+                    <div key={m.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm bg-white">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-full overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                          {m.photoUrl ? (
+                            <img
+                              src={m.photoUrl}
+                              alt={m.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-xs font-bold text-slate-600">{initials}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0b1526] truncate">{m.name}</p>
+                          <p className="text-xs text-slate-500 capitalize">
+                            {m.role.replace('_', ' ')}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-xs font-mono text-slate-400 hidden sm:inline">{m.phone}</span>
+                        <label
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:border-[#006e51] hover:text-[#006e51] transition-colors ${
+                            isBusy ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                          }`}
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Camera className="w-3.5 h-3.5" />
+                          )}
+                          <span>{m.photoUrl ? 'Change photo' : 'Add photo'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              void handleMemberPhotoUpload(m, file);
+                            }}
+                          />
+                        </label>
+                        {m.photoUrl && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleMemberPhotoRemove(m)}
+                            title={`Remove photo for ${m.name}`}
+                            aria-label={`Remove photo for ${m.name}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-xs font-mono text-slate-400">{m.phone}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

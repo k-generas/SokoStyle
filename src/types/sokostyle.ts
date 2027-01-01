@@ -474,6 +474,9 @@ export interface GalleryItemRecord {
   id: string;
   businessId: string;
   imageUrl: string;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string;
+  videoDurationSec?: number;
   title?: string;
   caption?: string;
   altText?: string;
@@ -497,6 +500,9 @@ export interface GalleryItemRecord {
 export interface PublicGalleryItemSummary {
   id: string;
   imageUrl: string;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string;
+  videoDurationSec?: number;
   title?: string;
   caption?: string;
   altText?: string;
@@ -561,6 +567,7 @@ export interface MemberRecord {
   status: 'active' | 'invited' | 'inactive' | 'archived';
   availabilityStatus?: StaffAvailabilityStatus;
   commissionRatePercent?: number;
+  photoUrl?: string;
   linkedUid: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -836,7 +843,7 @@ export interface PublicBusinessRecord {
   services: PublicBusinessServiceSummary[];
   products?: PublicBusinessProductSummary[];
   staffNames: string[];
-  staffProfiles?: Array<{ id: string; name: string; role: BusinessRole; serviceIds: string[]; branchIds: string[] }>;
+  staffProfiles?: Array<{ id: string; name: string; role: BusinessRole; serviceIds: string[]; branchIds: string[]; photoUrl?: string }>;
   updatedAt?: Timestamp | null;
 }
 

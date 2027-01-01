@@ -138,6 +138,11 @@ export async function syncPublicBusiness(
       .map((g) => ({
         id: g.id,
         imageUrl: g.imageUrl.slice(0, 180000),
+        ...(g.mediaType ? { mediaType: g.mediaType } : {}),
+        ...(g.videoUrl ? { videoUrl: g.videoUrl.slice(0, 500) } : {}),
+        ...(g.videoDurationSec !== undefined
+          ? { videoDurationSec: Math.max(0, Math.min(120, Math.round(g.videoDurationSec))) }
+          : {}),
         ...(g.title ? { title: g.title.slice(0, 100) } : {}),
         ...(g.caption ? { caption: g.caption.slice(0, 300) } : {}),
         ...(g.altText ? { altText: g.altText.slice(0, 220) } : {}),
@@ -352,13 +357,17 @@ export async function syncPublicBusiness(
       services: safeServices,
       products: safeProducts,
       staffNames: activeStaff.map((m) => m.name),
-      staffProfiles: activeStaff.map((m) => ({
-        id: m.id,
-        name: m.name,
-        role: m.role,
-        serviceIds: (m.serviceIds ?? []).slice(0, 50),
-        branchIds: (m.branchIds ?? []).slice(0, 20),
-      })),
+      staffProfiles: activeStaff.map((m) => {
+        const photo = takeImage(m.photoUrl, 120000);
+        return {
+          id: m.id,
+          name: m.name,
+          role: m.role,
+          serviceIds: (m.serviceIds ?? []).slice(0, 50),
+          branchIds: (m.branchIds ?? []).slice(0, 20),
+          ...(photo ? { photoUrl: photo } : {}),
+        };
+      }),
       updatedAt: serverTimestamp(),
     });
 
@@ -380,6 +389,9 @@ export async function syncPublicBusiness(
           businessId: business.id,
           ownerId: business.ownerId,
           imageUrl: g.imageUrl,
+          ...(g.mediaType ? { mediaType: g.mediaType } : {}),
+          ...(g.videoUrl ? { videoUrl: g.videoUrl } : {}),
+          ...(g.videoDurationSec !== undefined ? { videoDurationSec: g.videoDurationSec } : {}),
           ...(g.title ? { title: g.title } : {}),
           ...(g.caption ? { caption: g.caption } : {}),
           ...(g.altText ? { altText: g.altText } : {}),
@@ -415,6 +427,9 @@ export async function loadPublicGalleryForSlug(slug: string): Promise<PublicGall
       return {
         id: d.id,
         imageUrl: data.imageUrl,
+        ...(data.mediaType ? { mediaType: data.mediaType } : {}),
+        ...(data.videoUrl ? { videoUrl: data.videoUrl } : {}),
+        ...(data.videoDurationSec !== undefined ? { videoDurationSec: data.videoDurationSec } : {}),
         ...(data.title ? { title: data.title } : {}),
         ...(data.caption ? { caption: data.caption } : {}),
         ...(data.altText ? { altText: data.altText } : {}),

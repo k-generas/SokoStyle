@@ -12,6 +12,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Film,
   Heart,
   Home,
   Image as ImageIcon,
@@ -24,6 +25,7 @@ import {
   Minus,
   Navigation,
   Phone,
+  Play,
   Plus,
   QrCode,
   Scissors,
@@ -2363,15 +2365,26 @@ export function StorefrontDetailView({
                                       className="w-8 h-8 rounded-full object-cover ring-2 ring-white bg-slate-200"
                                     />
                                   ))
-                                : business.staffNames.slice(0, 3).map((name) => (
-                                    <span
-                                      key={name}
-                                      className="w-8 h-8 rounded-full ring-2 ring-white text-[10px] font-bold flex items-center justify-center"
-                                      style={{ background: brandGradient, color: accentTextColor }}
-                                    >
-                                      {name.slice(0, 2).toUpperCase()}
-                                    </span>
-                                  ))}
+                                : business.staffNames.slice(0, 3).map((name) => {
+                                    const profile = business.staffProfiles?.find((p) => p.name === name);
+                                    return profile?.photoUrl ? (
+                                      <img
+                                        key={name}
+                                        src={profile.photoUrl}
+                                        alt={name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-8 h-8 rounded-full object-cover ring-2 ring-white bg-slate-200"
+                                      />
+                                    ) : (
+                                      <span
+                                        key={name}
+                                        className="w-8 h-8 rounded-full ring-2 ring-white text-[10px] font-bold flex items-center justify-center"
+                                        style={{ background: brandGradient, color: accentTextColor }}
+                                      >
+                                        {name.slice(0, 2).toUpperCase()}
+                                      </span>
+                                    );
+                                  })}
                             </div>
                             <div className="text-xs" style={{ color: mutedTextColor }}>
                               {avgRating && (
@@ -2606,6 +2619,18 @@ export function StorefrontDetailView({
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
+                          {item.mediaType === 'video' && item.videoUrl && (
+                            <>
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                                <span className="w-10 h-10 rounded-full bg-white/90 text-[#0b1526] flex items-center justify-center shadow-lg">
+                                  <Play className="w-4 h-4 fill-[#0b1526] ml-0.5" />
+                                </span>
+                              </div>
+                              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold inline-flex items-center gap-1">
+                                <Film className="w-3 h-3" /> Video
+                              </span>
+                            </>
+                          )}
                           {(item.title || item.serviceName) && (
                             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3">
                               <p className="text-xs font-bold text-white truncate">
@@ -2632,14 +2657,26 @@ export function StorefrontDetailView({
                       </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {business.staffNames.slice(0, 4).map((name) => (
-                        <div key={name} className={`p-4 flex items-center gap-3 ${cardCls}`}>
-                          <div className="w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0" style={{ backgroundColor: accent }}>
-                            {name.slice(0, 2).toUpperCase()}
+                      {business.staffNames.slice(0, 4).map((name) => {
+                        const profile = business.staffProfiles?.find((p) => p.name === name);
+                        return (
+                          <div key={name} className={`p-4 flex items-center gap-3 ${cardCls}`}>
+                            <div className="w-10 h-10 rounded-full overflow-hidden text-white font-bold text-xs flex items-center justify-center shrink-0" style={{ backgroundColor: accent }}>
+                              {profile?.photoUrl ? (
+                                <img
+                                  src={profile.photoUrl}
+                                  alt={name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                name.slice(0, 2).toUpperCase()
+                              )}
+                            </div>
+                            <span className="text-sm font-bold truncate" style={{ color: primaryColor }}>{name}</span>
                           </div>
-                          <span className="text-sm font-bold truncate" style={{ color: primaryColor }}>{name}</span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 );
@@ -3470,11 +3507,21 @@ export function StorefrontDetailView({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                       />
+                      {item.mediaType === 'video' && item.videoUrl && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                          <span className="w-12 h-12 rounded-full bg-white/95 text-[#0b1526] flex items-center justify-center shadow-lg">
+                            <Play className="w-5 h-5 fill-[#0b1526] ml-0.5" />
+                          </span>
+                        </div>
+                      )}
                       <span
-                        className={`absolute top-3 left-3 px-2.5 py-1 text-[10px] font-bold text-white ${btnRadius}`}
+                        className={`absolute top-3 left-3 px-2.5 py-1 text-[10px] font-bold text-white inline-flex items-center gap-1 ${btnRadius}`}
                         style={{ backgroundColor: `${primaryColor}cc` }}
                       >
-                        {item.category}
+                        {item.mediaType === 'video' && <Film className="w-3 h-3" />}
+                        {item.mediaType === 'video'
+                          ? `Video${item.videoDurationSec ? ` · ${item.videoDurationSec}s` : ''}`
+                          : item.category}
                       </span>
                       {item.featured && (
                         <span
@@ -3587,15 +3634,24 @@ export function StorefrontDetailView({
                           />
                         )}
                         <div
-                          className="relative z-10 translate-y-6 w-16 h-16 rounded-2xl text-white font-display font-extrabold text-xl flex items-center justify-center shadow-lg border-4 border-white"
+                          className="relative z-10 translate-y-6 w-16 h-16 rounded-2xl overflow-hidden text-white font-display font-extrabold text-xl flex items-center justify-center shadow-lg border-4 border-white"
                           style={{ backgroundColor: accent }}
                         >
-                          {name
-                            .split(/\s+/)
-                            .filter(Boolean)
-                            .slice(0, 2)
-                            .map((w) => w[0]?.toUpperCase() ?? '')
-                            .join('') || 'ST'}
+                          {profile?.photoUrl ? (
+                            <img
+                              src={profile.photoUrl}
+                              alt={name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            name
+                              .split(/\s+/)
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .map((w) => w[0]?.toUpperCase() ?? '')
+                              .join('') || 'ST'
+                          )}
                         </div>
                       </div>
 
@@ -5303,15 +5359,28 @@ export function StorefrontDetailView({
             className="max-w-3xl w-full flex flex-col items-center gap-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <img
-              src={filteredGallery[lightboxIdx].imageUrl}
-              alt={filteredGallery[lightboxIdx].altText || filteredGallery[lightboxIdx].title || `Gallery ${lightboxIdx + 1}`}
-              referrerPolicy="no-referrer"
-              className="max-w-full max-h-[68vh] rounded-2xl object-contain bg-black/20"
-            />
+            {filteredGallery[lightboxIdx].mediaType === 'video' && filteredGallery[lightboxIdx].videoUrl ? (
+              <video
+                key={filteredGallery[lightboxIdx].videoUrl}
+                src={filteredGallery[lightboxIdx].videoUrl}
+                poster={filteredGallery[lightboxIdx].imageUrl}
+                controls
+                autoPlay
+                playsInline
+                className="max-w-full max-h-[68vh] rounded-2xl bg-black"
+              />
+            ) : (
+              <img
+                src={filteredGallery[lightboxIdx].imageUrl}
+                alt={filteredGallery[lightboxIdx].altText || filteredGallery[lightboxIdx].title || `Gallery ${lightboxIdx + 1}`}
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-[68vh] rounded-2xl object-contain bg-black/20"
+              />
+            )}
             <div className="w-full max-w-xl bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75 inline-flex items-center gap-1.5">
+                  {filteredGallery[lightboxIdx].mediaType === 'video' && <Film className="w-3 h-3" />}
                   {filteredGallery[lightboxIdx].category}
                 </p>
                 {(filteredGallery[lightboxIdx].title || filteredGallery[lightboxIdx].serviceName) && (
@@ -5344,18 +5413,25 @@ export function StorefrontDetailView({
                   : undefined;
                 if (!matchedSvc && !item.serviceId) return null;
                 return (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (item.staffName) onChangeStaff(item.staffName);
-                      setLightboxIdx(null);
-                      openBookingWithService(matchedSvc, branchAppointments ? 'book' : 'queue');
-                    }}
-                    className={`px-4 py-2.5 text-xs font-extrabold text-white shrink-0 cursor-pointer ${btnRadius}`}
-                    style={{ backgroundColor: accent }}
-                  >
-                    Book This Service
-                  </button>
+                  <div className="flex flex-col sm:items-end gap-1 shrink-0">
+                    {matchedSvc && (
+                      <span className="text-xs font-extrabold text-white/95 tabular-nums">
+                        {formatServicePrice(matchedSvc, currencyLabel)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (item.staffName) onChangeStaff(item.staffName);
+                        setLightboxIdx(null);
+                        openBookingWithService(matchedSvc, branchAppointments ? 'book' : 'queue');
+                      }}
+                      className={`px-4 py-2.5 text-xs font-extrabold text-white shrink-0 cursor-pointer ${btnRadius}`}
+                      style={{ backgroundColor: accent }}
+                    >
+                      Book This Service
+                    </button>
+                  </div>
                 );
               })()}
             </div>
@@ -5765,15 +5841,24 @@ export function StorefrontDetailView({
                 <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-4" style={{ backgroundColor: secondaryBg }}>
                   <div className="flex items-center gap-4 min-w-0">
                     <div
-                      className="w-14 h-14 rounded-2xl text-white font-display font-extrabold text-xl flex items-center justify-center shadow-md shrink-0"
+                      className="w-14 h-14 rounded-2xl overflow-hidden text-white font-display font-extrabold text-xl flex items-center justify-center shadow-md shrink-0"
                       style={{ backgroundColor: accent }}
                     >
-                      {selectedProName
-                        .split(/\s+/)
-                        .filter(Boolean)
-                        .slice(0, 2)
-                        .map((w) => w[0]?.toUpperCase() ?? '')
-                        .join('') || 'ST'}
+                      {profile?.photoUrl ? (
+                        <img
+                          src={profile.photoUrl}
+                          alt={selectedProName}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        selectedProName
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase() ?? '')
+                          .join('') || 'ST'
+                      )}
                     </div>
                     <div className="min-w-0">
                       <h3 className={`${fontCls} text-xl font-extrabold truncate`} style={{ color: primaryColor }}>

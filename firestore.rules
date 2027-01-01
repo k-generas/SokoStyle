@@ -535,7 +535,8 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'imageUrl', 'title', 'caption', 'altText', 'suggestedFilename', 'category',
+          'businessId', 'imageUrl', 'mediaType', 'videoUrl', 'videoDurationSec',
+          'title', 'caption', 'altText', 'suggestedFilename', 'category',
           'serviceId', 'serviceName', 'staffId', 'staffName',
           'branchId', 'branchName', 'status', 'featured',
           'customerConsentConfirmed', 'sortOrder', 'uploadedByUid',
@@ -543,6 +544,9 @@ service cloud.firestore {
         ])
         && data.businessId is string && data.businessId == businessId
         && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
+        && (!('mediaType' in data) || data.mediaType in ['image', 'video'])
+        && isOptString(data, 'videoUrl', 500)
+        && (!('videoDurationSec' in data) || (data.videoDurationSec is int && data.videoDurationSec >= 0 && data.videoDurationSec <= 120))
         && isOptString(data, 'title', 100)
         && isOptString(data, 'caption', 300)
         && isOptString(data, 'altText', 220)
@@ -567,7 +571,8 @@ service cloud.firestore {
     function isValidPublicGalleryItem(data, itemId) {
       return data.keys().hasAll(['id', 'businessId', 'ownerId', 'imageUrl', 'category', 'featured', 'sortOrder', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'businessId', 'ownerId', 'imageUrl', 'title', 'caption', 'altText', 'suggestedFilename', 'category',
+          'id', 'businessId', 'ownerId', 'imageUrl', 'mediaType', 'videoUrl', 'videoDurationSec',
+          'title', 'caption', 'altText', 'suggestedFilename', 'category',
           'serviceId', 'serviceName', 'staffName', 'branchId', 'branchName',
           'featured', 'sortOrder', 'publishedAt', 'updatedAt'
         ])
@@ -575,6 +580,9 @@ service cloud.firestore {
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 185000
+        && (!('mediaType' in data) || data.mediaType in ['image', 'video'])
+        && isOptString(data, 'videoUrl', 500)
+        && (!('videoDurationSec' in data) || (data.videoDurationSec is int && data.videoDurationSec >= 0 && data.videoDurationSec <= 120))
         && isOptString(data, 'title', 100)
         && isOptString(data, 'caption', 300)
         && isOptString(data, 'altText', 220)
@@ -628,7 +636,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'businessId', 'name', 'email', 'phone', 'role', 'permissions',
           'branchIds', 'serviceIds', 'status', 'availabilityStatus',
-          'commissionRatePercent', 'linkedUid', 'createdAt', 'updatedAt'
+          'commissionRatePercent', 'photoUrl', 'linkedUid', 'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId == businessId
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
@@ -641,6 +649,7 @@ service cloud.firestore {
         && data.status in ['active', 'invited', 'inactive', 'archived']
         && (!('availabilityStatus' in data) || data.availabilityStatus in ['available', 'serving', 'on_break', 'unavailable', 'off_duty'])
         && (!('commissionRatePercent' in data) || (data.commissionRatePercent is int && data.commissionRatePercent >= 0 && data.commissionRatePercent <= 100))
+        && isOptString(data, 'photoUrl', 120000)
         && data.linkedUid is string && data.linkedUid.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -1892,7 +1901,7 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'email', 'phone', 'role', 'permissions', 'branchIds',
                 'serviceIds', 'status', 'availabilityStatus',
-                'commissionRatePercent', 'linkedUid', 'updatedAt'
+                'commissionRatePercent', 'photoUrl', 'linkedUid', 'updatedAt'
               ])
               && (hasBusinessPermission(businessId, 'manage_users') || hasBusinessPermission(businessId, 'assign_branch_staff'))
             ) || (

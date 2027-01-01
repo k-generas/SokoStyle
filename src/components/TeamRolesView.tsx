@@ -11,6 +11,7 @@ import {
   revokeInvitation,
   revokeMemberAccess,
 } from '../lib/identityService';
+import { ImagePickerField } from './ImagePickerField';
 import type {
   BranchRecord,
   BusinessRecord,
@@ -44,6 +45,7 @@ export function TeamRolesView({
   );
   const [selectedPerms, setSelectedPerms] = useState<PermissionKey[]>([]);
   const [commissionRate, setCommissionRate] = useState('0');
+  const [photoUrl, setPhotoUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,10 +127,12 @@ export function TeamRolesView({
         serviceIds: [],
         status: 'active',
         commissionRatePercent: Number(commissionRate) || 0,
+        ...(photoUrl.trim() ? { photoUrl: photoUrl.trim() } : {}),
       });
       setName('');
       setEmail('');
       setCommissionRate('0');
+      setPhotoUrl('');
       setSelectedPerms([]);
       await onRefresh();
       showToast(`Added ${name} (${ROLE_META[role].label}).`);
@@ -153,6 +157,7 @@ export function TeamRolesView({
           permissions: editingMember.permissions,
           status: editingMember.status,
           commissionRatePercent: Number(editingMember.commissionRatePercent) || 0,
+          ...(editingMember.photoUrl !== undefined ? { photoUrl: editingMember.photoUrl } : {}),
         },
         `Updated role/branches for ${editingMember.name}.`,
       );
@@ -245,7 +250,15 @@ export function TeamRolesView({
               className="w-full px-3 py-1.5 text-sm font-mono border border-neutral-300 rounded-lg"
             />
           </label>
-          <div className="hidden md:block" />
+          <ImagePickerField
+            label="Profile photo (optional)"
+            value={photoUrl}
+            onChange={setPhotoUrl}
+            preset="staff"
+            aspect="logo"
+            compact
+            hint="Displayed on your storefront team & booking cards"
+          />
           <div>
             <span className="text-xs font-medium text-neutral-600 block mb-2">Assigned branches</span>
             <div className="flex flex-wrap gap-2">
@@ -302,10 +315,33 @@ export function TeamRolesView({
               {members.map((m) => (
                 <tr key={m.id} className="border-b border-neutral-100">
                   <td className="py-3 px-4">
-                    <p className="font-medium text-neutral-950">{m.name}</p>
-                    <p className="text-[11px] text-neutral-500">
-                      {m.linkedUid ? 'Linked account' : m.email ? m.email : 'No account linked'}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full overflow-hidden bg-neutral-100 border border-neutral-200 flex items-center justify-center shrink-0">
+                        {m.photoUrl ? (
+                          <img
+                            src={m.photoUrl}
+                            alt={m.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[11px] font-bold text-neutral-600">
+                            {m.name
+                              .split(/\s+/)
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .map((w) => w[0]?.toUpperCase() ?? '')
+                              .join('') || 'ST'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium text-neutral-950 truncate">{m.name}</p>
+                        <p className="text-[11px] text-neutral-500">
+                          {m.linkedUid ? 'Linked account' : m.email ? m.email : 'No account linked'}
+                        </p>
+                      </div>
+                    </div>
                   </td>
                   <td className="py-3 px-4 text-neutral-700">{ROLE_META[m.role]?.label ?? m.role}</td>
                   <td className="py-3 px-4 text-xs text-neutral-600">
@@ -413,6 +449,15 @@ export function TeamRolesView({
               Close
             </button>
           </div>
+          <ImagePickerField
+            label="Profile photo"
+            value={editingMember.photoUrl ?? ''}
+            onChange={(next) => setEditingMember({ ...editingMember, photoUrl: next })}
+            preset="staff"
+            aspect="logo"
+            compact
+            hint="Square portrait shown on your public storefront"
+          />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="block">
               <span className="text-xs font-medium text-neutral-700">Role</span>

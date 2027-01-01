@@ -5,6 +5,8 @@ export interface PlanLimitDefinition {
   name: string;
   maxBranches: number;
   maxStaff: number;
+  allowShortVideos: boolean;
+  maxShortVideos: number;
   priceRwf: number;
 }
 
@@ -14,6 +16,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     name: 'Free',
     maxBranches: 1,
     maxStaff: 1,
+    allowShortVideos: false,
+    maxShortVideos: 0,
     priceRwf: 0,
   },
   starter: {
@@ -21,6 +25,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     name: 'Starter',
     maxBranches: 1,
     maxStaff: 3,
+    allowShortVideos: false,
+    maxShortVideos: 0,
     priceRwf: 5000,
   },
   growth: {
@@ -28,6 +34,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     name: 'Growth',
     maxBranches: 1,
     maxStaff: 10,
+    allowShortVideos: true,
+    maxShortVideos: 10,
     priceRwf: 15000,
   },
   multi_branch: {
@@ -35,6 +43,8 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     name: 'Multi-Branch',
     maxBranches: 25,
     maxStaff: 100,
+    allowShortVideos: true,
+    maxShortVideos: 50,
     priceRwf: 35000,
   },
 };
@@ -78,4 +88,32 @@ export function canAddStaffForPlan(
     planName: plan.name,
     reason: `Your ${plan.name} plan allows up to ${plan.maxStaff} active team member${plan.maxStaff === 1 ? '' : 's'}. Request a plan upgrade in Plan & Billing to add more staff.`,
   };
+}
+
+export function canAddShortVideoForPlan(
+  business: Pick<BusinessRecord, 'planId'>,
+  activeVideosCount: number,
+  isAdminOverride = false,
+): { allowed: boolean; limit: number; planName: string; reason?: string } {
+  const plan = getPlanLimit(business.planId);
+  if (isAdminOverride) {
+    return { allowed: true, limit: Math.max(50, plan.maxShortVideos), planName: plan.name };
+  }
+  if (!plan.allowShortVideos) {
+    return {
+      allowed: false,
+      limit: 0,
+      planName: plan.name,
+      reason: `Short salon showcase videos are a Premium feature. Upgrade from ${plan.name} to Growth or Multi-Branch in Plan & Billing to showcase short clips.`,
+    };
+  }
+  if (activeVideosCount >= plan.maxShortVideos) {
+    return {
+      allowed: false,
+      limit: plan.maxShortVideos,
+      planName: plan.name,
+      reason: `Your ${plan.name} plan includes up to ${plan.maxShortVideos} short videos. Remove an older clip or upgrade to Multi-Branch for more.`,
+    };
+  }
+  return { allowed: true, limit: plan.maxShortVideos, planName: plan.name };
 }

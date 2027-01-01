@@ -1,4 +1,4 @@
-export type ImagePreset = 'logo' | 'favicon' | 'cover' | 'service' | 'product' | 'gallery';
+export type ImagePreset = 'logo' | 'favicon' | 'cover' | 'service' | 'product' | 'gallery' | 'staff';
 
 interface PresetConfig {
   maxWidth: number;
@@ -14,6 +14,7 @@ export const IMAGE_PRESETS: Record<ImagePreset, PresetConfig> = {
   service: { maxWidth: 640, maxHeight: 480, maxChars: 55000, initialQuality: 0.76 },
   product: { maxWidth: 640, maxHeight: 640, maxChars: 55000, initialQuality: 0.76 },
   gallery: { maxWidth: 920, maxHeight: 920, maxChars: 120000, initialQuality: 0.76 },
+  staff: { maxWidth: 320, maxHeight: 320, maxChars: 45000, initialQuality: 0.8 },
 };
 
 const MAX_RAW_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
