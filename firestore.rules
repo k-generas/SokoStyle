@@ -1682,7 +1682,9 @@ service cloud.firestore {
           ) || (
             (isPlatformAdmin() || existing().ownerId == request.auth.uid || hasBusinessPermission(businessId, 'edit_business_identity'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'category', 'status', 'description', 'phone', 'whatsappPhone', 'email',
+              'name', 'category', 'businessSubcategory', 'businessStructure',
+              'offeringsMode', 'locationMeta',
+              'status', 'description', 'phone', 'whatsappPhone', 'email',
               'country', 'currency', 'timezone', 'website',
               'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
               'storefrontSlug', 'customDomainStatus', 'customDomainToken',
