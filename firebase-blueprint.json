@@ -167,6 +167,7 @@
         "name": { "type": "string", "maxLength": 120 },
         "category": { "type": "string", "enum": ["barbershop", "hair_salon", "beauty_salon", "nail_studio", "spa", "other"] },
         "status": { "type": "string", "enum": ["setup", "active", "temporarily_closed", "suspended", "archived"] },
+        "planId": { "type": "string", "enum": ["free", "starter", "growth", "multi_branch"] },
         "description": { "type": "string", "maxLength": 600 },
         "primaryDistrict": { "type": "string", "maxLength": 80 },
         "currency": { "type": "string", "maxLength": 10 },

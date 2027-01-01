@@ -370,7 +370,7 @@ service cloud.firestore {
           'branches', 'services', 'staffNames', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'businessId', 'ownerId', 'slug', 'name', 'category', 'status',
+          'businessId', 'ownerId', 'slug', 'name', 'category', 'status', 'planId',
           'description', 'primaryDistrict', 'currency', 'countryCode', 'acceptsWalkIns',
           'acceptsAppointments', 'phone', 'whatsappPhone', 'email', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
@@ -387,6 +387,14 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
         && data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
         && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
+        && (!('planId' in data) || (
+          data.planId in ['free', 'starter', 'growth', 'multi_branch']
+          && (
+            isPlatformAdmin()
+            || data.planId == get(/databases/$(database)/documents/businesses/$(data.businessId)).data.planId
+            || (data.planId == 'free' && !('planId' in get(/databases/$(database)/documents/businesses/$(data.businessId)).data))
+          )
+        ))
         && isOptString(data, 'description', 600)
         && data.primaryDistrict is string && data.primaryDistrict.size() <= 80
         && data.currency is string && data.currency.size() <= 10

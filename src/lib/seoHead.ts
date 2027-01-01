@@ -13,6 +13,57 @@ export interface HeadSeoInput {
   ogImageAlt?: string;
   hreflangs?: Array<{ lang: string; href: string }>;
   jsonLd?: Record<string, unknown> | null;
+  faviconUrl?: string;
+}
+
+const DEFAULT_ICONS = [
+  { rel: 'icon', href: '/favicon.ico?v=2', sizes: 'any' },
+  { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png?v=2' },
+  { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/favicon-192x192.png?v=2' },
+  { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png?v=2' },
+];
+
+function applyFavicon(faviconUrl?: string): void {
+  if (typeof document === 'undefined') return;
+  const cleanUrl = (faviconUrl ?? '').trim();
+  const isSafe =
+    cleanUrl.length > 0 &&
+    (/^https?:\/\//i.test(cleanUrl) ||
+      /^data:image\/(png|jpeg|jpg|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,/i.test(cleanUrl));
+
+  document.head
+    .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+    .forEach((n) => n.remove());
+
+  if (isSafe) {
+    const mimeMatch = cleanUrl.match(/^data:(image\/[a-z0-9.+-]+);/i);
+    const mimeType = mimeMatch?.[1];
+    const icon = document.createElement('link');
+    icon.setAttribute('rel', 'icon');
+    if (mimeType) icon.setAttribute('type', mimeType);
+    icon.setAttribute('href', cleanUrl);
+    document.head.appendChild(icon);
+
+    const shortcut = document.createElement('link');
+    shortcut.setAttribute('rel', 'shortcut icon');
+    if (mimeType) shortcut.setAttribute('type', mimeType);
+    shortcut.setAttribute('href', cleanUrl);
+    document.head.appendChild(shortcut);
+
+    const apple = document.createElement('link');
+    apple.setAttribute('rel', 'apple-touch-icon');
+    apple.setAttribute('href', cleanUrl);
+    document.head.appendChild(apple);
+  } else {
+    for (const def of DEFAULT_ICONS) {
+      const link = document.createElement('link');
+      link.setAttribute('rel', def.rel);
+      if (def.type) link.setAttribute('type', def.type);
+      if (def.sizes) link.setAttribute('sizes', def.sizes);
+      link.setAttribute('href', def.href);
+      document.head.appendChild(link);
+    }
+  }
 }
 
 function upsertMeta(attr: 'name' | 'property', key: string, content: string): void {
@@ -46,6 +97,7 @@ export function applyHeadSeo(input: HeadSeoInput): void {
 
   document.title = input.title;
   document.documentElement.lang = input.lang || 'en';
+  applyFavicon(input.faviconUrl);
 
   upsertMeta('name', 'description', input.description);
   upsertMeta('name', 'robots', input.robots || 'index, follow');

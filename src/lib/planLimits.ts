@@ -7,6 +7,7 @@ export interface PlanLimitDefinition {
   maxStaff: number;
   allowShortVideos: boolean;
   maxShortVideos: number;
+  allowCustomFavicon: boolean;
   priceRwf: number;
 }
 
@@ -18,6 +19,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     maxStaff: 1,
     allowShortVideos: false,
     maxShortVideos: 0,
+    allowCustomFavicon: false,
     priceRwf: 0,
   },
   starter: {
@@ -27,6 +29,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     maxStaff: 3,
     allowShortVideos: false,
     maxShortVideos: 0,
+    allowCustomFavicon: false,
     priceRwf: 5000,
   },
   growth: {
@@ -36,6 +39,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     maxStaff: 10,
     allowShortVideos: true,
     maxShortVideos: 10,
+    allowCustomFavicon: true,
     priceRwf: 15000,
   },
   multi_branch: {
@@ -45,6 +49,7 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimitDefinition> = {
     maxStaff: 100,
     allowShortVideos: true,
     maxShortVideos: 50,
+    allowCustomFavicon: true,
     priceRwf: 35000,
   },
 };
@@ -116,4 +121,8 @@ export function canAddShortVideoForPlan(
     };
   }
   return { allowed: true, limit: plan.maxShortVideos, planName: plan.name };
+}
+
+export function canUseCustomFavicon(planId?: PlanId | null): boolean {
+  return getPlanLimit(planId).allowCustomFavicon;
 }

@@ -278,6 +278,7 @@ export async function syncPublicBusiness(
       name: business.name.slice(0, 120),
       category: business.category,
       status: effectiveStatus,
+      planId: business.planId ?? 'free',
       description: (business.description ?? '').slice(0, 600),
       primaryDistrict,
       countryCode: (() => {
@@ -1607,6 +1608,16 @@ export async function adminUpdateBusinessPlan(
       createdAt: serverTimestamp(),
     });
     await batch.commit();
+    try {
+      const pubSlug = business.storefrontSlug || toBusinessSlug(business.name, business.id);
+      const pubRef = doc(db, 'publicBusinesses', pubSlug);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        await updateDoc(pubRef, { planId, updatedAt: serverTimestamp() });
+      }
+    } catch {
+      // Public projection will pick up planId on next storefront sync.
+    }
     await writePlatformAuditLog(adminUser, {
       action: 'business_plan_updated',
       targetType: 'business',

@@ -797,6 +797,7 @@ export interface PublicBusinessRecord {
   name: string;
   category: BusinessCategory;
   status: BusinessStatus;
+  planId?: PlanId;
   description?: string;
   primaryDistrict: string;
   currency: string;

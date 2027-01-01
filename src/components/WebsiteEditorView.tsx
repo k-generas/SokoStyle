@@ -34,6 +34,7 @@ import {
 } from '../data/websiteDefaults';
 import { updateBusinessIdentity } from '../lib/firestoreService';
 import { syncPublicBusiness, toBusinessSlug } from '../lib/platformService';
+import { canUseCustomFavicon } from '../lib/planLimits';
 import { ImagePickerField } from './ImagePickerField';
 import { DomainSharingPanel } from './DomainSharingPanel';
 import type {
@@ -459,15 +460,26 @@ export function WebsiteEditorView({
                   aspect="logo"
                   hint="Square logo from your phone or computer."
                 />
-                <ImagePickerField
-                  label="Browser tab icon (favicon)"
-                  value={draft.faviconUrl ?? ''}
-                  onChange={(next) => setDraft({ ...draft, faviconUrl: next })}
-                  preset="favicon"
-                  aspect="logo"
-                  compact
-                  hint="Optional tiny icon shown in browser tabs."
-                />
+                <div className="space-y-1.5">
+                  <ImagePickerField
+                    label="Browser tab icon (favicon)"
+                    value={draft.faviconUrl ?? ''}
+                    onChange={(next) => setDraft({ ...draft, faviconUrl: next })}
+                    preset="favicon"
+                    aspect="logo"
+                    compact
+                    hint={
+                      canUseCustomFavicon(business.planId)
+                        ? 'Shown in Chrome and other browser tabs. Leave blank to use your salon logo automatically.'
+                        : 'Premium feature (Growth & Multi-Branch): free and Starter storefronts keep the SokoStyle browser tab icon.'
+                    }
+                  />
+                  {!canUseCustomFavicon(business.planId) && (
+                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      Upgrade to Growth or Multi-Branch to show your business logo in browser tabs.
+                    </p>
+                  )}
+                </div>
                 <ImagePickerField
                   label="Hero cover photo"
                   value={coverImageUrl}

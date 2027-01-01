@@ -80,6 +80,7 @@ import { flagPublicReview, submitPublicReview, submitVerifiedReview } from '../l
 import { REVIEW_MESSAGE_TEMPLATES } from '../lib/reviewLinks';
 import { useLanguage } from '../lib/i18n';
 import { applyHeadSeo, trackSeoEvent } from '../lib/seoHead';
+import { canUseCustomFavicon } from '../lib/planLimits';
 import {
   buildAutoMetadata,
   buildStructuredData,
@@ -589,6 +590,10 @@ export function StorefrontDetailView({
       ? buildStructuredData(business, { subpage: storeTab, reviews: storeReviews, seoMeta: seo })
       : null;
 
+    const customTabIcon = canUseCustomFavicon(business.planId)
+      ? business.websiteConfig?.faviconUrl?.trim() || business.logoUrl?.trim() || undefined
+      : undefined;
+
     applyHeadSeo({
       title: finalTitle.slice(0, 75),
       description: finalDesc.slice(0, 165),
@@ -599,6 +604,7 @@ export function StorefrontDetailView({
       ogImageAlt: seo?.ogImageAlt || `${business.name} in ${business.primaryDistrict}`,
       hreflangs,
       jsonLd,
+      faviconUrl: customTabIcon,
     });
   }, [business, storeTab, storeReviews]);
 
@@ -664,6 +670,140 @@ export function StorefrontDetailView({
   const siteTitle = websiteConfig.websiteTitle?.trim() || business.name;
   const effectiveLogo = business.logoUrl;
   const effectiveCover = business.coverImageUrl;
+
+  const renderSpecialistPicker = (labelText: string, anySubtitle = 'Fastest slot') => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-slate-700">
+          {labelText} {requireStaff ? '*' : '(optional)'}
+        </span>
+        {preferredStaff && !requireStaff && (
+          <button
+            type="button"
+            onClick={() => onChangeStaff('')}
+            className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5"
+        role="radiogroup"
+        aria-label={labelText}
+      >
+        {!requireStaff && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={preferredStaff === ''}
+            onClick={() => onChangeStaff('')}
+            className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+              preferredStaff === ''
+                ? 'shadow-xs'
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}
+            style={
+              preferredStaff === ''
+                ? { borderColor: accent, backgroundColor: secondaryBg }
+                : undefined
+            }
+          >
+            <div
+              className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: preferredStaff === '' ? accent : '#f1f5f9',
+                color: preferredStaff === '' ? '#ffffff' : '#475569',
+              }}
+            >
+              <Users className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[#0b1526] leading-tight truncate">
+                Any available
+              </p>
+              <p className="text-[10px] text-slate-500 leading-tight truncate mt-0.5">
+                {anySubtitle}
+              </p>
+            </div>
+            {preferredStaff === '' && (
+              <span
+                className="w-4 h-4 rounded-full text-white flex items-center justify-center shrink-0"
+                style={{ backgroundColor: accent }}
+              >
+                <Check className="w-2.5 h-2.5 stroke-[3]" />
+              </span>
+            )}
+          </button>
+        )}
+        {business.staffNames.map((n) => {
+          const profile = business.staffProfiles?.find((p) => p.name === n);
+          const isSelected = preferredStaff === n;
+          const roleLabel = profile?.role
+            ? profile.role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+            : 'Specialist';
+          const initials =
+            n
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase() ?? '')
+              .join('') || 'ST';
+          return (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => onChangeStaff(n)}
+              className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                isSelected
+                  ? 'shadow-xs'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+              style={
+                isSelected
+                  ? { borderColor: accent, backgroundColor: secondaryBg }
+                  : undefined
+              }
+            >
+              <div
+                className="w-11 h-11 rounded-full overflow-hidden text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 ring-1 ring-slate-200/80"
+                style={{ backgroundColor: accent }}
+              >
+                {profile?.photoUrl ? (
+                  <img
+                    src={profile.photoUrl}
+                    alt={n}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-[#0b1526] leading-tight truncate">
+                  {n}
+                </p>
+                <p className="text-[10px] text-slate-500 leading-tight truncate mt-0.5">
+                  {roleLabel}
+                </p>
+              </div>
+              {isSelected && (
+                <span
+                  className="w-4 h-4 rounded-full text-white flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: accent }}
+                >
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   const settings = business.storefrontSettings;
   const products = useMemo(() => business.products ?? [], [business.products]);
@@ -4686,21 +4826,9 @@ export function StorefrontDetailView({
                           </select>
                         </label>
                       )}
-                      <label className="block">
-                        <span className="text-xs font-bold text-slate-700">
-                          Preferred specialist {requireStaff ? '*' : '(optional)'}
-                        </span>
-                        <select
-                          value={preferredStaff}
-                          onChange={(e) => onChangeStaff(e.target.value)}
-                          className="mt-1 w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
-                        >
-                          <option value="">{requireStaff ? 'Select a specialist...' : 'Any available specialist'}</option>
-                          {business.staffNames.map((n) => (
-                            <option key={n} value={n}>{n}</option>
-                          ))}
-                        </select>
-                      </label>
+                      <div className={business.branches.length > 1 ? 'sm:col-span-2' : 'sm:col-span-2'}>
+                        {renderSpecialistPicker('Preferred specialist', 'First open specialist')}
+                      </div>
                     </div>
 
                     {/* Horizontal 12-day visual date strip */}
@@ -5494,137 +5622,7 @@ export function StorefrontDetailView({
                     </label>
                   )}
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-700">
-                        Choose your professional {requireStaff ? '*' : '(optional)'}
-                      </span>
-                      {preferredStaff && !requireStaff && (
-                        <button
-                          type="button"
-                          onClick={() => onChangeStaff('')}
-                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                    <div
-                      className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5"
-                      role="radiogroup"
-                      aria-label="Choose your professional"
-                    >
-                      {!requireStaff && (
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={preferredStaff === ''}
-                          onClick={() => onChangeStaff('')}
-                          className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            preferredStaff === ''
-                              ? 'shadow-xs'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
-                          style={
-                            preferredStaff === ''
-                              ? { borderColor: accent, backgroundColor: secondaryBg }
-                              : undefined
-                          }
-                        >
-                          <div
-                            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: preferredStaff === '' ? accent : '#f1f5f9',
-                              color: preferredStaff === '' ? '#ffffff' : '#475569',
-                            }}
-                          >
-                            <Users className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-[#0b1526] leading-tight truncate">
-                              Any available
-                            </p>
-                            <p className="text-[10px] text-slate-500 leading-tight truncate mt-0.5">
-                              Fastest slot
-                            </p>
-                          </div>
-                          {preferredStaff === '' && (
-                            <span
-                              className="w-4 h-4 rounded-full text-white flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: accent }}
-                            >
-                              <Check className="w-2.5 h-2.5 stroke-[3]" />
-                            </span>
-                          )}
-                        </button>
-                      )}
-                      {business.staffNames.map((n) => {
-                        const profile = business.staffProfiles?.find((p) => p.name === n);
-                        const isSelected = preferredStaff === n;
-                        const roleLabel = profile?.role
-                          ? profile.role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-                          : 'Specialist';
-                        const initials =
-                          n
-                            .split(/\s+/)
-                            .filter(Boolean)
-                            .slice(0, 2)
-                            .map((w) => w[0]?.toUpperCase() ?? '')
-                            .join('') || 'ST';
-                        return (
-                          <button
-                            key={n}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            onClick={() => onChangeStaff(n)}
-                            className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                              isSelected
-                                ? 'shadow-xs'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
-                            }`}
-                            style={
-                              isSelected
-                                ? { borderColor: accent, backgroundColor: secondaryBg }
-                                : undefined
-                            }
-                          >
-                            <div
-                              className="w-10 h-10 rounded-full overflow-hidden text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 ring-1 ring-slate-200/80"
-                              style={{ backgroundColor: accent }}
-                            >
-                              {profile?.photoUrl ? (
-                                <img
-                                  src={profile.photoUrl}
-                                  alt={n}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                initials
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold text-[#0b1526] leading-tight truncate">
-                                {n}
-                              </p>
-                              <p className="text-[10px] text-slate-500 leading-tight truncate mt-0.5">
-                                {roleLabel}
-                              </p>
-                            </div>
-                            {isSelected && (
-                              <span
-                                className="w-4 h-4 rounded-full text-white flex items-center justify-center shrink-0"
-                                style={{ backgroundColor: accent }}
-                              >
-                                <Check className="w-2.5 h-2.5 stroke-[3]" />
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {renderSpecialistPicker('Choose your professional', 'Fastest slot')}
 
                   {flowMode === 'book' && (
                     <>
