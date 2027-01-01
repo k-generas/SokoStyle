@@ -199,7 +199,7 @@ export function ReviewsManagerView({ business }: ReviewsManagerViewProps) {
               Desk Review QR
             </p>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Customers scan after a completed visit to open your verified review form directly.
+              Customers scan to rate in seconds — no code needed, or enter a visit code for a Verified badge.
             </p>
             <button
               type="button"
@@ -221,10 +221,10 @@ export function ReviewsManagerView({ business }: ReviewsManagerViewProps) {
         <div className="flex-1 min-w-0 space-y-2.5">
           <div>
             <h2 className="font-display text-sm font-extrabold text-[#0b1526]">
-              Collect More Verified Reviews
+              Collect More Customer Reviews
             </h2>
             <p className="text-xs text-slate-500">
-              Send a one-tap WhatsApp review link after service. Pre-fill the visit code (<span className="font-mono">SS-</span>, <span className="font-mono">BK-</span>, or <span className="font-mono">OR-</span>) so the form auto-verifies.
+              Send a one-tap WhatsApp review link after service. Leave the code blank for a quick review, or pre-fill (<span className="font-mono">SS-</span>, <span className="font-mono">BK-</span>, or <span className="font-mono">OR-</span>) for a Verified Visit badge.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -358,6 +358,19 @@ export function ReviewsManagerView({ business }: ReviewsManagerViewProps) {
                         />
                       ))}
                     </span>
+                    {(!rev.verificationType || rev.verificationType === 'verified_code') ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-[#006e51] uppercase">
+                        Verified visit
+                      </span>
+                    ) : rev.verificationType === 'phone' ? (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600 uppercase">
+                        Phone{rev.phoneLast4 ? ` · •••${rev.phoneLast4}` : ''}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600 uppercase">
+                        Customer
+                      </span>
+                    )}
                     {rev.moderationStatus === 'hidden' && (
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600 uppercase">
                         Hidden by admin
@@ -370,7 +383,10 @@ export function ReviewsManagerView({ business }: ReviewsManagerViewProps) {
                     )}
                   </div>
                   <p className="text-xs text-slate-500">
-                    {rev.serviceName} · {rev.branchName} · <span className="font-mono">{rev.ticketCode}</span>
+                    {rev.serviceName} · {rev.branchName}
+                    {(!rev.verificationType || rev.verificationType === 'verified_code') ? (
+                      <> · <span className="font-mono">{rev.ticketCode}</span></>
+                    ) : null}
                   </p>
                 </div>
 

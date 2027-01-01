@@ -76,7 +76,8 @@ import {
   MANDATORY_STORE_PAGES,
   resolveWebsiteConfig,
 } from '../data/websiteDefaults';
-import { flagPublicReview, submitVerifiedReview } from '../lib/operationsService';
+import { flagPublicReview, submitPublicReview, submitVerifiedReview } from '../lib/operationsService';
+import { REVIEW_MESSAGE_TEMPLATES } from '../lib/reviewLinks';
 import { useLanguage } from '../lib/i18n';
 import { applyHeadSeo, trackSeoEvent } from '../lib/seoHead';
 import {
@@ -263,7 +264,10 @@ export function StorefrontDetailView({
   const [coverFailed, setCoverFailed] = useState(false);
   const [localCreatedReviews, setLocalCreatedReviews] = useState<PublicReviewRecord[]>([]);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewMode, setReviewMode] = useState<'quick' | 'code'>('quick');
   const [reviewCodeInput, setReviewCodeInput] = useState('');
+  const [reviewPhoneInput, setReviewPhoneInput] = useState(custPhone || '');
+  const [reviewServiceName, setReviewServiceName] = useState('');
   const [reviewVerifying, setReviewVerifying] = useState(false);
   const [reviewVerifyError, setReviewVerifyError] = useState<string | null>(null);
   const [verifiedVisit, setVerifiedVisit] = useState<{
@@ -278,6 +282,7 @@ export function StorefrontDetailView({
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewSubmitError, setReviewSubmitError] = useState<string | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewSubmittedKind, setReviewSubmittedKind] = useState<'verified_code' | 'phone' | 'open'>('open');
 
   const displayedReviews = useMemo(() => {
     const merged = [...localCreatedReviews, ...storeReviews];
@@ -398,45 +403,89 @@ export function StorefrontDetailView({
     if (!reviewAuthor && (custName || user?.displayName)) {
       setReviewAuthor(custName || user?.displayName || '');
     }
+    if (!reviewPhoneInput && custPhone) {
+      setReviewPhoneInput(custPhone);
+    }
+    if (!reviewServiceName && business.services[0]?.name) {
+      setReviewServiceName(business.services[0].name);
+    }
     if (prefillCode) {
+      setReviewMode('code');
       setReviewCodeInput(prefillCode);
       void verifyReviewCode(prefillCode);
     } else {
+      setReviewMode('quick');
       setVerifiedVisit(null);
     }
   };
 
-  const handleSubmitVerifiedReview = async (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!verifiedVisit) return;
     setReviewSubmitting(true);
     setReviewSubmitError(null);
     try {
-      const id = await submitVerifiedReview({
-        businessId: business.businessId,
-        slug: business.slug,
-        branchName: verifiedVisit.branchName,
-        serviceName: verifiedVisit.serviceName,
-        ticketCode: verifiedVisit.code,
-        authorName: reviewAuthor.trim() || 'Verified guest',
-        rating: reviewRating,
-        comment: reviewComment.trim(),
-      });
-      const created: PublicReviewRecord = {
-        id,
-        businessId: business.businessId,
-        slug: business.slug,
-        branchName: verifiedVisit.branchName,
-        serviceName: verifiedVisit.serviceName,
-        ticketCode: verifiedVisit.code,
-        authorName: reviewAuthor.trim() || 'Verified guest',
-        rating: reviewRating,
-        comment: reviewComment.trim(),
-      };
-      setLocalCreatedReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
-      onReviewCreated?.(created);
-      setReviewSubmitted(true);
-      setReviewComment('');
+      if (reviewMode === 'code' && verifiedVisit) {
+        const id = await submitVerifiedReview({
+          businessId: business.businessId,
+          slug: business.slug,
+          branchName: verifiedVisit.branchName,
+          serviceName: verifiedVisit.serviceName,
+          ticketCode: verifiedVisit.code,
+          authorName: reviewAuthor.trim() || 'Verified guest',
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        });
+        const created: PublicReviewRecord = {
+          id,
+          businessId: business.businessId,
+          slug: business.slug,
+          branchName: verifiedVisit.branchName,
+          serviceName: verifiedVisit.serviceName,
+          ticketCode: verifiedVisit.code,
+          authorName: reviewAuthor.trim() || 'Verified guest',
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+          verificationType: 'verified_code',
+        };
+        setLocalCreatedReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        onReviewCreated?.(created);
+        setReviewSubmittedKind('verified_code');
+        setReviewSubmitted(true);
+        setReviewComment('');
+      } else {
+        const activeBranch =
+          business.branches.find((b) => b.id === selectedBranchId) ?? business.branches[0];
+        const branchLabel = activeBranch?.name || 'Main Branch';
+        const svcLabel = reviewServiceName.trim() || 'General Service';
+        const result = await submitPublicReview({
+          businessId: business.businessId,
+          slug: business.slug,
+          branchName: branchLabel,
+          serviceName: svcLabel,
+          authorName: reviewAuthor.trim() || 'Customer',
+          phone: reviewPhoneInput.trim() || undefined,
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        });
+        const created: PublicReviewRecord = {
+          id: result.id,
+          businessId: business.businessId,
+          slug: business.slug,
+          branchName: branchLabel,
+          serviceName: svcLabel,
+          ticketCode: result.ticketCode,
+          authorName: reviewAuthor.trim() || 'Customer',
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+          verificationType: result.verificationType,
+          phoneLast4: result.phoneLast4,
+        };
+        setLocalCreatedReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        onReviewCreated?.(created);
+        setReviewSubmittedKind(result.verificationType);
+        setReviewSubmitted(true);
+        setReviewComment('');
+      }
     } catch (err) {
       setReviewSubmitError(
         err instanceof Error ? err.message : 'Unable to submit your review. Please try again.',
@@ -459,8 +508,11 @@ export function StorefrontDetailView({
     setReviewSubmitted(false);
     if (!isGeneric && trimmed.length >= 4) {
       const upper = trimmed.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      setReviewMode('code');
       setReviewCodeInput(upper);
       void verifyReviewCode(upper);
+    } else {
+      setReviewMode('quick');
     }
   }, [business.businessId]);
 
@@ -4043,7 +4095,7 @@ export function StorefrontDetailView({
                   style={{ backgroundColor: accent }}
                 >
                   <Star className="w-4 h-4 fill-white" />
-                  Write a Verified Review
+                  Write a Review
                 </button>
               </div>
             </div>
@@ -4057,7 +4109,7 @@ export function StorefrontDetailView({
                   Be the first to review {siteTitle}
                 </p>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Completed a visit or order? Enter your receipt code (<span className="font-mono">SS-</span>, <span className="font-mono">BK-</span>, or <span className="font-mono">OR-</span>) to share a verified rating.
+                  No code needed — pick a quick rating and message template, use your phone number, or enter a visit code (<span className="font-mono">SS-</span>, <span className="font-mono">BK-</span>, or <span className="font-mono">OR-</span>) if you have one.
                 </p>
                 <button
                   type="button"
@@ -4065,19 +4117,38 @@ export function StorefrontDetailView({
                   className={`px-5 py-2.5 text-xs font-extrabold text-white hover:opacity-90 cursor-pointer ${btnRadius}`}
                   style={{ backgroundColor: accent }}
                 >
-                  Write a Verified Review
+                  Write a Review
                 </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {displayedReviews.map((rev) => (
+                {displayedReviews.map((rev) => {
+                  const isVerifiedCode = !rev.verificationType || rev.verificationType === 'verified_code';
+                  return (
                   <article key={rev.id} className={`p-6 space-y-3 ${cardCls}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-sm" style={{ color: primaryColor }}>{rev.authorName}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-sm" style={{ color: primaryColor }}>{rev.authorName}</p>
+                          {isVerifiedCode ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-[#006e51]">
+                              <ShieldCheck className="w-3 h-3" />
+                              Verified visit
+                            </span>
+                          ) : rev.verificationType === 'phone' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
+                              <Phone className="w-2.5 h-2.5" />
+                              Phone client
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
+                              Customer review
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-slate-500">{rev.serviceName} · {rev.branchName}</p>
                       </div>
-                      <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600">
+                      <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600 shrink-0">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                         {rev.rating}.0
                       </span>
@@ -4102,7 +4173,8 @@ export function StorefrontDetailView({
                       </button>
                     )}
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -6201,13 +6273,13 @@ export function StorefrontDetailView({
         document.body,
       )}
 
-      {/* Verified Review Modal */}
+      {/* Customer Review Modal */}
       {reviewModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Write a verified review"
+          aria-label="Write a review"
         >
           <div
             className="fixed inset-0 bg-[#0b1526]/55 backdrop-blur-[2px]"
@@ -6217,8 +6289,17 @@ export function StorefrontDetailView({
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1" style={{ color: accent }}>
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Verified Visit Review
+                  {reviewMode === 'code' && verifiedVisit ? (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Verified Visit Review
+                    </>
+                  ) : (
+                    <>
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      Customer Review
+                    </>
+                  )}
                 </p>
                 <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
                   Rate {siteTitle}
@@ -6242,7 +6323,7 @@ export function StorefrontDetailView({
                     Thank you for your review!
                   </h4>
                   <p className="text-sm text-slate-600">
-                    Your verified {reviewRating}-star review for {verifiedVisit?.serviceName} is now live on {siteTitle}&apos;s page.
+                    Your {reviewSubmittedKind === 'verified_code' ? 'verified ' : ''}{reviewRating}-star review is now live on {siteTitle}&apos;s page.
                   </p>
                   <button
                     type="button"
@@ -6258,52 +6339,86 @@ export function StorefrontDetailView({
                 </div>
               ) : (
                 <>
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Visit or order code
-                    </label>
-                    <p className="text-[11px] text-slate-500">
-                      Enter your completed queue ticket (<span className="font-mono">SS-</span>), booking (<span className="font-mono">BK-</span>), or order (<span className="font-mono">OR-</span>) code.
-                    </p>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={reviewCodeInput}
-                        onChange={(e) => setReviewCodeInput(e.target.value.toUpperCase())}
-                        placeholder="e.g. SS-ABC123"
-                        className="flex-1 px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl bg-white"
-                      />
-                      <button
-                        type="button"
-                        disabled={reviewVerifying || !reviewCodeInput.trim()}
-                        onClick={() => void verifyReviewCode(reviewCodeInput)}
-                        className={`px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${btnRadius}`}
-                        style={{ backgroundColor: primaryColor }}
-                      >
-                        {reviewVerifying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        Verify
-                      </button>
-                    </div>
-                    {reviewVerifyError && (
-                      <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                        {reviewVerifyError}
-                      </p>
-                    )}
-                    {verifiedVisit && (
-                      <div className="flex items-start gap-2 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-2.5 text-xs text-[#006e51]">
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        <div>
-                          <p className="font-bold">Verified {verifiedVisit.code}</p>
-                          <p className="text-emerald-900/80">
-                            {verifiedVisit.serviceName} · {verifiedVisit.branchName}
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                  {/* Mode switcher: No code needed vs Optional Visit Code */}
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewMode('quick');
+                        setReviewSubmitError(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        reviewMode === 'quick'
+                          ? 'bg-white text-[#0b1526] shadow-xs'
+                          : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      Quick / Phone
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewMode('code');
+                        setReviewSubmitError(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        reviewMode === 'code'
+                          ? 'bg-white text-[#0b1526] shadow-xs'
+                          : 'text-slate-600 hover:text-[#0b1526]'
+                      }`}
+                    >
+                      Have a code?
+                    </button>
                   </div>
 
-                  {verifiedVisit && (
-                    <form onSubmit={(e) => void handleSubmitVerifiedReview(e)} className="space-y-4 border-t border-slate-100 pt-4">
+                  {reviewMode === 'code' && (
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Visit or order code (for Verified badge)
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        Don&apos;t remember it? Switch to <strong>Quick / Phone</strong> above — no code is required.
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={reviewCodeInput}
+                          onChange={(e) => setReviewCodeInput(e.target.value.toUpperCase())}
+                          placeholder="e.g. SS-ABC123"
+                          className="flex-1 px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl bg-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={reviewVerifying || !reviewCodeInput.trim()}
+                          onClick={() => void verifyReviewCode(reviewCodeInput)}
+                          className={`px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${btnRadius}`}
+                          style={{ backgroundColor: primaryColor }}
+                        >
+                          {reviewVerifying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Verify
+                        </button>
+                      </div>
+                      {reviewVerifyError && (
+                        <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                          {reviewVerifyError}
+                        </p>
+                      )}
+                      {verifiedVisit && (
+                        <div className="flex items-start gap-2 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-2.5 text-xs text-[#006e51]">
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-bold">Verified {verifiedVisit.code}</p>
+                            <p className="text-emerald-900/80">
+                              {verifiedVisit.serviceName} · {verifiedVisit.branchName}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {(reviewMode === 'quick' || verifiedVisit) && (
+                    <form onSubmit={(e) => void handleSubmitReview(e)} className="space-y-4">
                       <div className="space-y-1.5">
                         <label className="block text-xs font-bold text-slate-700">Your rating</label>
                         <div className="flex items-center gap-1.5">
@@ -6328,26 +6443,102 @@ export function StorefrontDetailView({
                         </div>
                       </div>
 
+                      {reviewMode === 'quick' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-xs font-bold text-slate-700">
+                              Phone (optional)
+                            </label>
+                            <input
+                              type="tel"
+                              value={reviewPhoneInput}
+                              onChange={(e) => setReviewPhoneInput(e.target.value)}
+                              placeholder="+250 788 ..."
+                              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                            />
+                            <p className="text-[10px] text-slate-400">
+                              Never shown publicly.
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-xs font-bold text-slate-700">
+                              Service (optional)
+                            </label>
+                            {business.services.length > 0 ? (
+                              <select
+                                value={reviewServiceName}
+                                onChange={(e) => setReviewServiceName(e.target.value)}
+                                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                              >
+                                {business.services.slice(0, 30).map((svc) => (
+                                  <option key={svc.id} value={svc.name}>
+                                    {svc.name}
+                                  </option>
+                                ))}
+                                <option value="General Service">General Service</option>
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                value={reviewServiceName}
+                                onChange={(e) => setReviewServiceName(e.target.value)}
+                                placeholder="e.g. Haircut"
+                                maxLength={80}
+                                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="space-y-1">
                         <label className="block text-xs font-bold text-slate-700">Your name (optional)</label>
                         <input
                           type="text"
                           value={reviewAuthor}
                           onChange={(e) => setReviewAuthor(e.target.value)}
-                          placeholder="Verified guest"
+                          placeholder={reviewMode === 'code' ? 'Verified guest' : 'Your name'}
                           maxLength={80}
                           className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="block text-xs font-bold text-slate-700">Share your experience</label>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-bold text-slate-700">
+                            Quick message templates
+                          </label>
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            Tap to fill
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {REVIEW_MESSAGE_TEMPLATES.filter(
+                            (tpl) => reviewRating >= tpl.minRating && reviewRating <= tpl.maxRating,
+                          ).map((tpl) => {
+                            const active = reviewComment.trim() === tpl.text;
+                            return (
+                              <button
+                                key={tpl.id}
+                                type="button"
+                                onClick={() => setReviewComment(tpl.text)}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-left ${
+                                  active
+                                    ? 'bg-[#ecfdf5] border-[#006e51] text-[#006e51]'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-400'
+                                }`}
+                              >
+                                {tpl.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                         <textarea
                           value={reviewComment}
                           onChange={(e) => setReviewComment(e.target.value)}
                           rows={3}
                           maxLength={600}
-                          placeholder="What did you love about your visit?"
+                          placeholder="Tap a template above or write your own note..."
                           className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white resize-none"
                         />
                       </div>
@@ -6360,12 +6551,16 @@ export function StorefrontDetailView({
 
                       <button
                         type="submit"
-                        disabled={reviewSubmitting}
+                        disabled={reviewSubmitting || (reviewMode === 'quick' && reviewComment.trim().length < 3)}
                         className={`w-full py-3 text-xs font-extrabold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2 ${btnRadius}`}
                         style={{ backgroundColor: accent }}
                       >
                         {reviewSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {reviewSubmitting ? 'Publishing review...' : 'Submit Verified Review'}
+                        {reviewSubmitting
+                          ? 'Publishing review...'
+                          : reviewMode === 'code'
+                            ? 'Submit Verified Review'
+                            : 'Submit Review'}
                       </button>
                     </form>
                   )}

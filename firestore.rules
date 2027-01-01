@@ -1188,7 +1188,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'businessId', 'slug', 'branchName', 'serviceName', 'ticketCode',
           'authorName', 'rating', 'comment', 'businessReply', 'flagged',
-          'flagReason', 'moderationStatus', 'createdAt', 'updatedAt'
+          'flagReason', 'moderationStatus', 'verificationType', 'phoneLast4',
+          'createdAt', 'updatedAt'
         ])
         && data.businessId is string && data.businessId.size() <= 128 && data.businessId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.slug is string && data.slug.size() <= 100
@@ -1202,6 +1203,8 @@ service cloud.firestore {
         && (!('flagged' in data) || data.flagged is bool)
         && isOptString(data, 'flagReason', 240)
         && (!('moderationStatus' in data) || data.moderationStatus in ['visible', 'hidden'])
+        && (!('verificationType' in data) || data.verificationType in ['verified_code', 'phone', 'open'])
+        && (!('phoneLast4' in data) || (data.phoneLast4 is string && data.phoneLast4.size() <= 8 && data.phoneLast4.matches('^[0-9]*$')))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1358,17 +1361,38 @@ service cloud.firestore {
         && isValidPublicReview(incoming())
         && (
           (
-            exists(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode))
-            && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.businessId == incoming().businessId
-            && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.status == 'completed'
+            (!('verificationType' in incoming()) || incoming().verificationType == 'verified_code')
+            && (
+              (
+                exists(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode))
+                && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.businessId == incoming().businessId
+                && get(/databases/$(database)/documents/publicTickets/$(incoming().ticketCode)).data.status == 'completed'
+              ) || (
+                exists(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode))
+                && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.businessId == incoming().businessId
+                && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.status == 'completed'
+              ) || (
+                exists(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode))
+                && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.businessId == incoming().businessId
+                && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.status == 'completed'
+              )
+            )
           ) || (
-            exists(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode))
-            && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.businessId == incoming().businessId
-            && get(/databases/$(database)/documents/publicBookings/$(incoming().ticketCode)).data.status == 'completed'
-          ) || (
-            exists(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode))
-            && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.businessId == incoming().businessId
-            && get(/databases/$(database)/documents/publicOrders/$(incoming().ticketCode)).data.status == 'completed'
+            ('verificationType' in incoming())
+            && incoming().verificationType in ['phone', 'open']
+            && exists(businessPath(incoming().businessId))
+            && incoming().comment.size() >= 3
+            && (
+              (
+                incoming().verificationType == 'phone'
+                && incoming().ticketCode.matches('^PH_[a-zA-Z0-9_\\-]+$')
+                && reviewId.matches('^rev_ph_[a-zA-Z0-9_\\-]+$')
+              ) || (
+                incoming().verificationType == 'open'
+                && incoming().ticketCode.matches('^OPEN_[a-zA-Z0-9_\\-]+$')
+                && reviewId.matches('^rev_open_[a-zA-Z0-9_\\-]+$')
+              )
+            )
           )
         )
         && !('businessReply' in incoming())

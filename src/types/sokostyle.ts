@@ -1024,6 +1024,8 @@ export interface PublicReviewRecord {
   flagged?: boolean;
   flagReason?: string;
   moderationStatus?: 'visible' | 'hidden';
+  verificationType?: 'verified_code' | 'phone' | 'open';
+  phoneLast4?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }

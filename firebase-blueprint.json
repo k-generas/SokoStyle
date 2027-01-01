@@ -342,6 +342,30 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUid", "actorEmail", "actorName", "action", "targetType", "targetId", "targetName", "reason", "previousValues", "newValues", "createdAt"]
+    },
+    "PublicReview": {
+      "title": "PublicReview",
+      "description": "Public customer review supporting verified visit codes as well as optional phone-referenced and open reviews without leaking raw phone numbers.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 100 },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "serviceName": { "type": "string", "maxLength": 100 },
+        "ticketCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 600 },
+        "businessReply": { "type": "string", "maxLength": 500 },
+        "flagged": { "type": "boolean" },
+        "flagReason": { "type": "string", "maxLength": 240 },
+        "moderationStatus": { "type": "string", "enum": ["visible", "hidden"] },
+        "verificationType": { "type": "string", "enum": ["verified_code", "phone", "open"] },
+        "phoneLast4": { "type": "string", "maxLength": 8, "pattern": "^[0-9]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "slug", "branchName", "serviceName", "ticketCode", "authorName", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -428,6 +452,10 @@
     "/businesses/{businessId}/seoEvents/{eventId}": {
       "schema": "SeoEvent",
       "description": "Non-PII session-attributed organic landing and conversion events for search-to-revenue analytics."
+    },
+    "/publicReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PublicReview" },
+      "description": "Public customer reviews linked to a business (verified by completed visit code, phone-referenced hash, or open customer review)."
     }
   }
 }

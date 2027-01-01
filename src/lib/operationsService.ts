@@ -475,10 +475,103 @@ export async function submitVerifiedReview(input: {
       authorName: (input.authorName.trim() || 'Verified guest').slice(0, 80),
       rating: Math.max(1, Math.min(5, Math.round(input.rating))),
       comment: input.comment.trim().slice(0, 600),
+      verificationType: 'verified_code',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return id;
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('already been submitted')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+function hashPhoneKey(businessId: string, digits: string): string {
+  const str = `${businessId}:${digits}`;
+  let h1 = 0xdeadbeef ^ str.length;
+  let h2 = 0x41c6ce57 ^ str.length;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`
+    .slice(0, 12)
+    .toUpperCase();
+}
+
+export async function submitPublicReview(input: {
+  businessId: string;
+  slug: string;
+  branchName: string;
+  serviceName: string;
+  authorName: string;
+  phone?: string;
+  rating: number;
+  comment: string;
+}): Promise<{
+  id: string;
+  ticketCode: string;
+  verificationType: 'phone' | 'open';
+  phoneLast4?: string;
+}> {
+  const rawDigits = (input.phone ?? '').replace(/[^\d]/g, '');
+  const hasPhone = rawDigits.length >= 6;
+  const bizShort = input.businessId.replace(/[^a-zA-Z0-9]/g, '').slice(-10) || 'biz';
+  const commentClean = input.comment.trim().slice(0, 600);
+  if (commentClean.length < 3) {
+    throw new Error('Pick a quick message template or write at least a few words.');
+  }
+
+  let id: string;
+  let ticketCode: string;
+  let verificationType: 'phone' | 'open';
+  let phoneLast4: string | undefined;
+
+  if (hasPhone) {
+    const hash = hashPhoneKey(input.businessId, rawDigits);
+    phoneLast4 = rawDigits.slice(-4);
+    ticketCode = `PH_${hash}`;
+    id = `rev_ph_${bizShort}_${hash}`;
+    verificationType = 'phone';
+  } else {
+    const rand = `${Date.now().toString(36).toUpperCase().slice(-5)}${Math.random().toString(36).toUpperCase().slice(2, 6)}`;
+    ticketCode = `OPEN_${rand}`.slice(0, 24);
+    id = `rev_open_${bizShort}_${rand}`;
+    verificationType = 'open';
+  }
+
+  const path = `publicReviews/${id}`;
+  try {
+    const revRef = doc(db, 'publicReviews', id);
+    if (hasPhone) {
+      const existing = await getDoc(revRef);
+      if (existing.exists()) {
+        throw new Error('A review has already been submitted for this phone number at this business.');
+      }
+    }
+    const payload: Record<string, unknown> = {
+      businessId: input.businessId,
+      slug: input.slug,
+      branchName: (input.branchName.trim() || 'Main Branch').slice(0, 100),
+      serviceName: (input.serviceName.trim() || 'General Service').slice(0, 100),
+      ticketCode,
+      authorName: (input.authorName.trim() || 'Customer').slice(0, 80),
+      rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+      comment: commentClean,
+      verificationType,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (phoneLast4) {
+      payload.phoneLast4 = phoneLast4;
+    }
+    await setDoc(revRef, payload);
+    return { id, ticketCode, verificationType, phoneLast4 };
   } catch (err) {
     if (err instanceof Error && err.message.includes('already been submitted')) {
       throw err;
