@@ -724,6 +724,32 @@ export function SeoIntelligenceView({
         </div>
       </div>
 
+      {/* Plain-English Auto-SEO Status Banner */}
+      <div
+        className={`rounded-2xl border px-4 py-3 flex items-start gap-2.5 text-xs ${
+          settings.indexingEnabled
+            ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#006e51]'
+            : 'bg-amber-50 border-amber-200 text-amber-900'
+        }`}
+      >
+        {settings.indexingEnabled ? (
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+        ) : (
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        )}
+        <p className="leading-relaxed">
+          {settings.indexingEnabled ? (
+            <>
+              <strong>Auto-SEO Active:</strong> Your storefront is automatically formatted for Google, Bing, and browser previews. Changes can take 24–48 hours to update on search engines.
+            </>
+          ) : (
+            <>
+              <strong>Search indexing is paused:</strong> Your storefront is currently hidden from search engines. Turn indexing on in <strong>Meta &amp; Languages</strong> when you&apos;re ready to be discovered.
+            </>
+          )}
+        </p>
+      </div>
+
       {/* Notices */}
       {notice && (
         <div className="p-3.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-semibold text-[#006e51] flex items-center gap-2">

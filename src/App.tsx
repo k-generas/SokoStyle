@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Banknote,
   BarChart3,
+  Bell,
   Boxes,
   Building2,
   CalendarClock,
@@ -14,6 +15,7 @@ import {
   Compass,
   CreditCard,
   DoorClosed,
+  ExternalLink,
   GitBranch,
   Globe,
   History,
@@ -27,6 +29,7 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
+  MoreVertical,
   Package,
   Plus,
   Receipt,
@@ -66,6 +69,7 @@ import {
   loadPublicBusinessByCustomDomain,
   loadPublicBusinessBySubdomainOrSlug,
   syncPublicBusiness,
+  toBusinessSlug,
 } from './lib/platformService';
 import {
   extractBusinessSubdomain,
@@ -512,6 +516,7 @@ function SokoStyleWorkspace() {
   const [newBusinessMode, setNewBusinessMode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
   const [supportSubject, setSupportSubject] = useState('');
@@ -1614,11 +1619,15 @@ function SokoStyleWorkspace() {
   const waitingCount = bundle.queueTickets.filter(
     (q) => q.status === 'waiting' || q.status === 'called',
   ).length;
+  const pendingApptsCount = bundle.appointments.filter((a) => a.status === 'pending').length;
   const inServiceCount = bundle.queueTickets.filter((q) => q.status === 'in_service').length;
   const completedQueueCount = bundle.queueTickets.filter((q) => q.status === 'completed').length;
   const activeAppointmentsCount = bundle.appointments.filter(
     (a) => a.status === 'pending' || a.status === 'confirmed' || a.status === 'checked_in',
   ).length;
+  const setupPendingCount =
+    activeBusiness && !activeBusiness.onboardingCompleted && activeRole === 'owner' ? 1 : 0;
+  const totalActionAlerts = waitingCount + pendingApptsCount + setupPendingCount;
 
   const activeTabLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? 'Overview';
 
@@ -1721,6 +1730,16 @@ function SokoStyleWorkspace() {
         {renderSidebarNav(false)}
 
         <div className="p-3.5 border-t border-slate-100 space-y-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigate('/admin', 'admin')}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-300/70 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Admin Portal</span>
+            </button>
+          )}
           <div className="rounded-xl bg-[#f8fafc] border border-slate-200 p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-extrabold text-[#0b1526] truncate">
@@ -1852,21 +1871,138 @@ function SokoStyleWorkspace() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0 relative">
+            {/* Live Action Bell */}
+            {activeBusiness && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifMenuOpen((o) => !o);
+                    setAccountMenuOpen(false);
+                  }}
+                  aria-label="Open live action alerts"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer ${
+                    totalActionAlerts > 0
+                      ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                  {totalActionAlerts > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-mono font-bold tabular-nums leading-none">
+                      {totalActionAlerts}
+                    </span>
+                  )}
+                </button>
+                {notifMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setNotifMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 top-[50px] z-40 w-[280px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-[#0b1526]">Needs your attention</span>
+                        <span className="text-[11px] font-mono font-bold text-slate-400">
+                          {totalActionAlerts}
+                        </span>
+                      </div>
+                      <div className="p-2 space-y-1">
+                        {totalActionAlerts === 0 ? (
+                          <div className="px-3 py-5 text-center space-y-1">
+                            <CheckCircle2 className="w-6 h-6 text-[#006e51] mx-auto" />
+                            <p className="text-xs font-bold text-slate-800">All caught up</p>
+                            <p className="text-[11px] text-slate-500">
+                              No waiting walk-ins or pending bookings right now.
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {pendingApptsCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotifMenuOpen(false);
+                                  setTab('bookings');
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-amber-50 text-left cursor-pointer"
+                              >
+                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                                  <CalendarClock className="w-4 h-4 text-amber-600 shrink-0" />
+                                  Pending appointments
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[11px] font-bold">
+                                  {pendingApptsCount}
+                                </span>
+                              </button>
+                            )}
+                            {waitingCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotifMenuOpen(false);
+                                  setTab('queue');
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-emerald-50 text-left cursor-pointer"
+                              >
+                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                                  <Ticket className="w-4 h-4 text-[#006e51] shrink-0" />
+                                  Walk-in queue waiting
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-[#006e51] font-mono text-[11px] font-bold">
+                                  {waitingCount}
+                                </span>
+                              </button>
+                            )}
+                            {setupPendingCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotifMenuOpen(false);
+                                  setTab('onboarding');
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-left cursor-pointer"
+                              >
+                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                                  Finish studio setup
+                                </span>
+                                <span className="text-[11px] font-mono font-bold text-slate-500">
+                                  {Math.min(12, activeBusiness?.onboardingStep || 1)}/12
+                                </span>
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => navigate('/admin', 'admin')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0b1526] text-[#fbbf24] text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-                title="Open Super Admin Console"
+                onClick={() => {
+                  setAccountMenuOpen((o) => !o);
+                  setNotifMenuOpen(false);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#0b1526] text-[#fbbf24] text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                title="Open Super Admin Suite menu"
+                aria-label="Open Super Admin Suite menu"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Admin</span>
+                <ShieldCheck className="w-4 h-4" />
+                <MoreVertical className="w-3.5 h-3.5 opacity-80" />
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => setAccountMenuOpen((o) => !o)}
+              onClick={() => {
+                setAccountMenuOpen((o) => !o);
+                setNotifMenuOpen(false);
+              }}
               className="flex items-center gap-2.5 pl-2 pr-1.5 py-1 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
               aria-expanded={accountMenuOpen}
             >
@@ -1932,6 +2068,18 @@ function SokoStyleWorkspace() {
                         {businesses.length}
                       </span>
                     </button>
+                    {activeBusiness && (
+                      <a
+                        href={`/shops/${activeBusiness.storefrontSlug || toBusinessSlug(activeBusiness.name, activeBusiness.id)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <ExternalLink className="w-4 h-4 text-slate-500" />
+                        <span>View Live Storefront</span>
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

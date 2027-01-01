@@ -16,6 +16,7 @@ import {
   Scissors,
   ShoppingBag,
   SlidersHorizontal,
+  Sparkles,
   Store,
   Tag,
   Ticket,
@@ -502,8 +503,11 @@ export function OwnerOverviewView({
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] text-[11px] font-bold text-[#006e51]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] text-[11px] font-bold text-[#006e51] capitalize">
               {activeRole.replace('_', ' ')} workspace
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 capitalize">
+              {(business.planId || 'free').replace('_', ' ')} Plan
             </span>
             <span className="text-xs font-medium text-slate-500 capitalize">
               {business.category.replace('_', ' ')} · {business.currency} · {business.timezone}
@@ -616,6 +620,169 @@ export function OwnerOverviewView({
           </button>
         </div>
       </div>
+
+      {/* Guided Onboarding Status Banner */}
+      {canManageStorefront && (() => {
+        const done = Boolean(business.onboardingCompleted);
+        const step = Math.max(1, Math.min(12, business.onboardingStep || 1));
+        const pct = done ? 100 : Math.round((step / 12) * 100);
+        return (
+          <div
+            className={`rounded-2xl border px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              done
+                ? 'bg-[#ecfdf5] border-[#a7f3d0]'
+                : 'bg-amber-50/70 border-amber-200'
+            }`}
+          >
+            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  done ? 'bg-[#006e51] text-white' : 'bg-amber-500 text-white'
+                }`}
+              >
+                {done ? <CheckCircle2 className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-xs sm:text-sm font-extrabold ${done ? 'text-[#004d38]' : 'text-amber-950'}`}>
+                  {done
+                    ? 'Business Setup Complete (12/12)'
+                    : `Finish Your Setup (Step ${step} of 12 · ${pct}%)`}
+                </p>
+                <p className={`text-[11px] mt-0.5 ${done ? 'text-[#006e51]' : 'text-amber-900/80'}`}>
+                  {done
+                    ? 'Your public storefront, booking slots, and walk-in queue are live and synced.'
+                    : 'Complete your profile, services, team, and publish settings so customers can book easily.'}
+                </p>
+                {!done && (
+                  <div className="mt-2 h-1.5 w-full max-w-xs rounded-full bg-amber-200/70 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-amber-500 transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {done ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('storefront_settings')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#a7f3d0] text-xs font-bold text-[#006e51] hover:bg-emerald-50 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  Share &amp; QR
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('onboarding')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0b1526] text-white text-xs font-extrabold hover:bg-slate-800 cursor-pointer"
+                >
+                  Resume Setup
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('support')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-[#0b1526] hover:bg-white/70 cursor-pointer"
+              >
+                <LifeBuoy className="w-3.5 h-3.5" />
+                Need Help?
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Top Priority Next Action Alert Card (100% live data) */}
+      {(() => {
+        const priority: {
+          badge: string;
+          countLabel: string;
+          title: string;
+          description: string;
+          cta: string;
+          target: OverviewTargetTab;
+          icon: typeof AlertTriangle;
+        } | null =
+          stats.pendingAppointments > 0 && appointmentsEnabled
+            ? {
+                badge: 'Action Needed',
+                countLabel: `${stats.pendingAppointments} Pending Booking${stats.pendingAppointments === 1 ? '' : 's'}`,
+                title: `You have ${stats.pendingAppointments} booking${stats.pendingAppointments === 1 ? '' : 's'} waiting for confirmation.`,
+                description: 'Confirm or reply on WhatsApp promptly so customers keep their time slots.',
+                cta: 'Confirm Bookings',
+                target: 'bookings',
+                icon: CalendarClock,
+              }
+            : stats.waitingCount > 0 && canManageOps
+              ? {
+                  badge: 'Live Floor',
+                  countLabel: `${stats.waitingCount} Waiting`,
+                  title: `${stats.waitingCount} walk-in customer${stats.waitingCount === 1 ? '' : 's'} currently in your queue.`,
+                  description: 'Call the next ticket or assign an available stylist to keep wait times low.',
+                  cta: 'Open Queue',
+                  target: 'queue',
+                  icon: Ticket,
+                }
+              : stats.pendingOrdersCount > 0 && canViewCommerce
+                ? {
+                    badge: 'Retail Shop',
+                    countLabel: `${stats.pendingOrdersCount} Pending Order${stats.pendingOrdersCount === 1 ? '' : 's'}`,
+                    title: `${stats.pendingOrdersCount} product order${stats.pendingOrdersCount === 1 ? '' : 's'} waiting to be confirmed.`,
+                    description: 'Check stock and coordinate pickup or delivery directly with the customer.',
+                    cta: 'Review Orders',
+                    target: 'orders',
+                    icon: Package,
+                  }
+                : stats.activeServicesCount === 0 && canManageOps
+                  ? {
+                      badge: 'Next Step',
+                      countLabel: 'No Services Yet',
+                      title: 'Add your first service so customers can see prices and book.',
+                      description: 'Services appear immediately on your public storefront and booking calendar.',
+                      cta: 'Add First Service',
+                      target: 'services',
+                      icon: Scissors,
+                    }
+                  : null;
+
+        if (!priority) return null;
+        const PIcon = priority.icon;
+        return (
+          <div className="rounded-2xl bg-[#fff7ed] border border-orange-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
+                <PIcon className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-orange-200 text-[10px] font-extrabold uppercase tracking-wider text-orange-700">
+                    {priority.badge}
+                  </span>
+                  <span className="text-[11px] font-bold text-orange-900/80">
+                    {priority.countLabel}
+                  </span>
+                </div>
+                <p className="text-sm sm:text-base font-extrabold text-[#0b1526]">
+                  {priority.title}
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">{priority.description}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate(priority.target)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b1526] hover:bg-slate-800 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+            >
+              {priority.cta}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Business-Type Adaptive Focus Strip */}
       <div className="bg-[#f8fafc] border border-slate-200 rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
