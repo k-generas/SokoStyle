@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PhoneCall, Play, CheckCircle2, SkipForward, XCircle, Plus, QrCode, Printer, Zap, X, Clock, UserMinus, UserX, CalendarDays, List, Lock, MessageCircle, Image as ImageIcon } from 'lucide-react';
+import { PhoneCall, Play, CheckCircle2, SkipForward, XCircle, Plus, QrCode, Printer, Zap, X, Clock, UserMinus, UserX, CalendarDays, List, Lock, MessageCircle, Image as ImageIcon, Copy, Check } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
@@ -22,6 +22,7 @@ import {
   buildQueueWhatsAppMessage,
   buildWhatsAppShareUrl,
 } from '../lib/whatsappUtils';
+import { buildBusinessReviewUrl, buildReviewWhatsAppUrl } from '../lib/reviewLinks';
 import type {
   AppointmentRecord,
   BranchRecord,
@@ -84,6 +85,25 @@ export function QueueAndBookingsView({
   const [qbDuration, setQbDuration] = useState('60');
   const [qbReason, setQbReason] = useState('Phone booking');
   const [qbError, setQbError] = useState<string | null>(null);
+  const [copiedReviewCode, setCopiedReviewCode] = useState<string | null>(null);
+  const bizReviewTarget = {
+    slug: toBusinessSlug(business.name, business.id),
+    customDomain: business.customDomain,
+    customDomainStatus: business.customDomainStatus,
+  };
+  const copyReviewInvite = async (code: string) => {
+    const url = buildBusinessReviewUrl(bizReviewTarget, code);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedReviewCode(code);
+      window.setTimeout(
+        () => setCopiedReviewCode((curr) => (curr === code ? null : curr)),
+        2000,
+      );
+    } catch {
+      setCopiedReviewCode(null);
+    }
+  };
   const [issuedTicket, setIssuedTicket] = useState<{
     ticketCode: string;
     customerName: string;
@@ -660,6 +680,44 @@ export function QueueAndBookingsView({
                                 </button>
                               </>
                             )}
+                            {q.status === 'completed' && (() => {
+                              const reviewUrl = buildBusinessReviewUrl(bizReviewTarget, q.ticketCode);
+                              const waReviewUrl = buildReviewWhatsAppUrl(q.customerPhone, {
+                                businessName: business.name,
+                                reviewUrl,
+                                customerName: q.customerName,
+                                serviceName: q.serviceName,
+                                code: q.ticketCode,
+                              });
+                              return (
+                                <>
+                                  {waReviewUrl && (
+                                    <a
+                                      href={waReviewUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#006e51] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded"
+                                      title="Send verified review invite on WhatsApp"
+                                    >
+                                      <MessageCircle className="w-3 h-3" /> Review
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => void copyReviewInvite(q.ticketCode)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
+                                    title="Copy verified review link"
+                                  >
+                                    {copiedReviewCode === q.ticketCode ? (
+                                      <Check className="w-3 h-3 text-[#006e51]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                    {copiedReviewCode === q.ticketCode ? 'Copied' : 'Link'}
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </div>
                         </td>
                       </tr>
@@ -913,6 +971,44 @@ export function QueueAndBookingsView({
                             {a.serviceId === 'quick_block' ? 'Release' : 'Cancel'}
                           </button>
                         )}
+                        {a.status === 'completed' && a.serviceId !== 'quick_block' && (() => {
+                          const reviewUrl = buildBusinessReviewUrl(bizReviewTarget, a.bookingCode);
+                          const waReviewUrl = buildReviewWhatsAppUrl(a.customerPhone, {
+                            businessName: business.name,
+                            reviewUrl,
+                            customerName: a.customerName,
+                            serviceName: a.serviceName,
+                            code: a.bookingCode,
+                          });
+                          return (
+                            <span className="inline-flex items-center gap-1 ml-1">
+                              {waReviewUrl && (
+                                <a
+                                  href={waReviewUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#006e51] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded"
+                                  title="Send verified review invite on WhatsApp"
+                                >
+                                  <MessageCircle className="w-3 h-3" /> Review
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void copyReviewInvite(a.bookingCode)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
+                                title="Copy verified review link"
+                              >
+                                {copiedReviewCode === a.bookingCode ? (
+                                  <Check className="w-3 h-3 text-[#006e51]" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                {copiedReviewCode === a.bookingCode ? 'Copied' : 'Link'}
+                              </button>
+                            </span>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}

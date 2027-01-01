@@ -19,6 +19,7 @@ import {
   Instagram,
   LayoutGrid,
   List,
+  Loader2,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -58,6 +59,9 @@ import {
   createProductOrder,
   loadPublicGalleryForSlug,
   loadPublicOffersForBusiness,
+  lookupPublicBooking,
+  lookupPublicOrder,
+  lookupPublicTicket,
 } from '../lib/platformService';
 import { MobileBottomNav, type MobileNavItem } from './MobileBottomNav';
 import {
@@ -72,7 +76,7 @@ import {
   MANDATORY_STORE_PAGES,
   resolveWebsiteConfig,
 } from '../data/websiteDefaults';
-import { flagPublicReview } from '../lib/operationsService';
+import { flagPublicReview, submitVerifiedReview } from '../lib/operationsService';
 import { useLanguage } from '../lib/i18n';
 import { applyHeadSeo, trackSeoEvent } from '../lib/seoHead';
 import {
@@ -134,6 +138,7 @@ interface StorefrontDetailViewProps {
   onTrackCode: (code: string) => void;
   storeReviews: PublicReviewRecord[];
   onReviewFlagged: (reviewId: string) => void;
+  onReviewCreated?: (review: PublicReviewRecord) => void;
 }
 
 const DAY_LABELS: Array<{ key: keyof WeeklyHours; label: string }> = [
@@ -201,6 +206,7 @@ export function StorefrontDetailView({
   onTrackCode,
   storeReviews,
   onReviewFlagged,
+  onReviewCreated,
 }: StorefrontDetailViewProps) {
   const { t } = useLanguage();
   void t;
@@ -255,6 +261,208 @@ export function StorefrontDetailView({
   const [selectedProName, setSelectedProName] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
+  const [localCreatedReviews, setLocalCreatedReviews] = useState<PublicReviewRecord[]>([]);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewCodeInput, setReviewCodeInput] = useState('');
+  const [reviewVerifying, setReviewVerifying] = useState(false);
+  const [reviewVerifyError, setReviewVerifyError] = useState<string | null>(null);
+  const [verifiedVisit, setVerifiedVisit] = useState<{
+    code: string;
+    branchName: string;
+    serviceName: string;
+    kind: 'ticket' | 'booking' | 'order';
+  } | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewAuthor, setReviewAuthor] = useState(custName || '');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSubmitError, setReviewSubmitError] = useState<string | null>(null);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+
+  const displayedReviews = useMemo(() => {
+    const merged = [...localCreatedReviews, ...storeReviews];
+    const seen = new Set<string>();
+    return merged.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [localCreatedReviews, storeReviews]);
+
+  const verifyReviewCode = async (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (clean.length < 4) {
+      setReviewVerifyError('Enter a valid visit code (e.g. SS-XXXXXX, BK-XXXXXX, or OR-XXXXXX).');
+      setVerifiedVisit(null);
+      return;
+    }
+    setReviewVerifying(true);
+    setReviewVerifyError(null);
+    setReviewSubmitError(null);
+    setVerifiedVisit(null);
+    setReviewSubmitted(false);
+    try {
+      const order: Array<'booking' | 'order' | 'ticket'> = clean.startsWith('BK-')
+        ? ['booking', 'ticket', 'order']
+        : clean.startsWith('OR-')
+          ? ['order', 'ticket', 'booking']
+          : ['ticket', 'booking', 'order'];
+
+      let matched: {
+        kind: 'ticket' | 'booking' | 'order';
+        businessId: string;
+        status: string;
+        branchName: string;
+        serviceName: string;
+        code: string;
+      } | null = null;
+
+      for (const kind of order) {
+        if (kind === 'ticket') {
+          const t = await lookupPublicTicket(clean);
+          if (t) {
+            matched = {
+              kind: 'ticket',
+              businessId: t.businessId,
+              status: t.status,
+              branchName: t.branchName || 'Main Branch',
+              serviceName: t.serviceName || 'Salon visit',
+              code: t.ticketCode,
+            };
+            break;
+          }
+        } else if (kind === 'booking') {
+          const b = await lookupPublicBooking(clean);
+          if (b) {
+            matched = {
+              kind: 'booking',
+              businessId: b.businessId,
+              status: b.status,
+              branchName: b.branchName || 'Main Branch',
+              serviceName: b.serviceName || 'Booked service',
+              code: b.bookingCode,
+            };
+            break;
+          }
+        } else {
+          const o = await lookupPublicOrder(clean);
+          if (o) {
+            matched = {
+              kind: 'order',
+              businessId: o.businessId,
+              status: o.status,
+              branchName: 'Product Shop',
+              serviceName: o.itemsSummary || `Order (${o.itemCount} items)`,
+              code: o.orderCode,
+            };
+            break;
+          }
+        }
+      }
+
+      if (!matched) {
+        setReviewVerifyError(`We couldn't find code ${clean}. Double-check your ticket, booking, or order receipt.`);
+        return;
+      }
+      if (matched.businessId !== business.businessId) {
+        setReviewVerifyError(`Code ${clean} belongs to a different business.`);
+        return;
+      }
+      if (matched.status !== 'completed') {
+        setReviewVerifyError(
+          `Code ${clean} is currently "${matched.status.replace('_', ' ')}". Reviews unlock once your visit or order is marked completed.`,
+        );
+        return;
+      }
+      setVerifiedVisit({
+        code: matched.code,
+        branchName: matched.branchName,
+        serviceName: matched.serviceName,
+        kind: matched.kind,
+      });
+    } catch (err) {
+      setReviewVerifyError(
+        err instanceof Error ? err.message : 'Unable to verify this code right now.',
+      );
+    } finally {
+      setReviewVerifying(false);
+    }
+  };
+
+  const openVerifiedReviewModal = (prefillCode?: string) => {
+    setReviewModalOpen(true);
+    setReviewVerifyError(null);
+    setReviewSubmitError(null);
+    setReviewSubmitted(false);
+    setReviewRating(5);
+    if (!reviewAuthor && (custName || user?.displayName)) {
+      setReviewAuthor(custName || user?.displayName || '');
+    }
+    if (prefillCode) {
+      setReviewCodeInput(prefillCode);
+      void verifyReviewCode(prefillCode);
+    } else {
+      setVerifiedVisit(null);
+    }
+  };
+
+  const handleSubmitVerifiedReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifiedVisit) return;
+    setReviewSubmitting(true);
+    setReviewSubmitError(null);
+    try {
+      const id = await submitVerifiedReview({
+        businessId: business.businessId,
+        slug: business.slug,
+        branchName: verifiedVisit.branchName,
+        serviceName: verifiedVisit.serviceName,
+        ticketCode: verifiedVisit.code,
+        authorName: reviewAuthor.trim() || 'Verified guest',
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      const created: PublicReviewRecord = {
+        id,
+        businessId: business.businessId,
+        slug: business.slug,
+        branchName: verifiedVisit.branchName,
+        serviceName: verifiedVisit.serviceName,
+        ticketCode: verifiedVisit.code,
+        authorName: reviewAuthor.trim() || 'Verified guest',
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      };
+      setLocalCreatedReviews((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+      onReviewCreated?.(created);
+      setReviewSubmitted(true);
+      setReviewComment('');
+    } catch (err) {
+      setReviewSubmitError(
+        err instanceof Error ? err.message : 'Unable to submit your review. Please try again.',
+      );
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !showReviews) return;
+    const raw = new URLSearchParams(window.location.search).get('review');
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const isGeneric = trimmed === '1' || trimmed.toLowerCase() === 'true';
+    setReviewModalOpen(true);
+    setReviewVerifyError(null);
+    setReviewSubmitError(null);
+    setReviewSubmitted(false);
+    if (!isGeneric && trimmed.length >= 4) {
+      const upper = trimmed.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      setReviewCodeInput(upper);
+      void verifyReviewCode(upper);
+    }
+  }, [business.businessId]);
 
   const websiteConfig = useMemo(
     () => resolveWebsiteConfig(business.websiteConfig, business.category, business.brandColor),
@@ -679,9 +887,9 @@ export function StorefrontDetailView({
   }, [business.services, selectedServiceIds]);
 
   const avgRating = useMemo(() => {
-    if (storeReviews.length === 0) return null;
-    return (storeReviews.reduce((sum, r) => sum + r.rating, 0) / storeReviews.length).toFixed(1);
-  }, [storeReviews]);
+    if (displayedReviews.length === 0) return null;
+    return (displayedReviews.reduce((sum, r) => sum + r.rating, 0) / displayedReviews.length).toFixed(1);
+  }, [displayedReviews]);
 
   const baseShareUrl = isCustomDomain
     ? `https://${business.customDomain || window.location.host}`
@@ -2701,19 +2909,29 @@ export function StorefrontDetailView({
                 );
               }
 
-              if (sec.id === 'reviews' && showReviews && storeReviews.length > 0) {
+              if (sec.id === 'reviews' && showReviews && displayedReviews.length > 0) {
                 return (
                   <section key="reviews" className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 space-y-5">
-                    <div className="flex items-end justify-between gap-4">
+                    <div className="flex flex-wrap items-end justify-between gap-4">
                       <h2 className={`${fontCls} text-2xl sm:text-3xl font-extrabold`} style={{ color: primaryColor }}>
                         {sec.title?.trim() || 'Verified reviews'}
                       </h2>
-                      <button type="button" onClick={() => switchTab('reviews')} className="text-xs font-bold hover:underline cursor-pointer" style={{ color: accent }}>
-                        Read all ({storeReviews.length})
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openVerifiedReviewModal()}
+                          className={`px-3.5 py-1.5 text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer ${btnRadius}`}
+                          style={{ color: primaryColor }}
+                        >
+                          Write a review
+                        </button>
+                        <button type="button" onClick={() => switchTab('reviews')} className="text-xs font-bold hover:underline cursor-pointer" style={{ color: accent }}>
+                          Read all ({displayedReviews.length})
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {storeReviews.slice(0, 3).map((rev) => (
+                      {displayedReviews.slice(0, 3).map((rev) => (
                         <article key={rev.id} className={`p-5 ${cardCls} space-y-2`}>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold" style={{ color: primaryColor }}>{rev.authorName}</span>
@@ -3806,56 +4024,87 @@ export function StorefrontDetailView({
                     'Verified feedback linked to real completed visits.'}
                 </p>
               </div>
-              {avgRating && (
-                <div className={`px-5 py-3 bg-white border border-slate-200/80 inline-flex items-center gap-2.5 self-start ${btnRadius}`}>
-                  <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
-                  <span className={`${fontCls} text-2xl font-extrabold tabular-nums`} style={{ color: primaryColor }}>
-                    {avgRating}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">
-                    ({storeReviews.length} review{storeReviews.length === 1 ? '' : 's'})
-                  </span>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-3 self-start">
+                {avgRating && (
+                  <div className={`px-5 py-3 bg-white border border-slate-200/80 inline-flex items-center gap-2.5 ${btnRadius}`}>
+                    <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+                    <span className={`${fontCls} text-2xl font-extrabold tabular-nums`} style={{ color: primaryColor }}>
+                      {avgRating}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500">
+                      ({displayedReviews.length} review{displayedReviews.length === 1 ? '' : 's'})
+                    </span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openVerifiedReviewModal()}
+                  className={`px-5 py-3 text-xs font-extrabold text-white inline-flex items-center gap-2 hover:opacity-90 cursor-pointer ${btnRadius}`}
+                  style={{ backgroundColor: accent }}
+                >
+                  <Star className="w-4 h-4 fill-white" />
+                  Write a Verified Review
+                </button>
+              </div>
             </div>
           </section>
 
           <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {storeReviews.map((rev) => (
-                <article key={rev.id} className={`p-6 space-y-3 ${cardCls}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-sm" style={{ color: primaryColor }}>{rev.authorName}</p>
-                      <p className="text-[11px] text-slate-500">{rev.serviceName} · {rev.branchName}</p>
+            {displayedReviews.length === 0 ? (
+              <div className={`p-10 text-center space-y-3 border-dashed border-slate-300 bg-white ${btnRadius}`}>
+                <Star className="w-8 h-8 text-amber-400 mx-auto" />
+                <p className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
+                  Be the first to review {siteTitle}
+                </p>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Completed a visit or order? Enter your receipt code (<span className="font-mono">SS-</span>, <span className="font-mono">BK-</span>, or <span className="font-mono">OR-</span>) to share a verified rating.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openVerifiedReviewModal()}
+                  className={`px-5 py-2.5 text-xs font-extrabold text-white hover:opacity-90 cursor-pointer ${btnRadius}`}
+                  style={{ backgroundColor: accent }}
+                >
+                  Write a Verified Review
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {displayedReviews.map((rev) => (
+                  <article key={rev.id} className={`p-6 space-y-3 ${cardCls}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-sm" style={{ color: primaryColor }}>{rev.authorName}</p>
+                        <p className="text-[11px] text-slate-500">{rev.serviceName} · {rev.branchName}</p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                        {rev.rating}.0
+                      </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-600">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                      {rev.rating}.0
-                    </span>
-                  </div>
-                  <p className="text-sm text-slate-700 leading-relaxed">{rev.comment}</p>
-                  {rev.businessReply && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
-                      <p className="font-bold mb-0.5" style={{ color: primaryColor }}>{siteTitle} replied:</p>
-                      <p>{rev.businessReply}</p>
-                    </div>
-                  )}
-                  {user && !rev.flagged && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await flagPublicReview(rev.id, 'Reported by customer from storefront');
-                        onReviewFlagged(rev.id);
-                      }}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-red-600 cursor-pointer"
-                    >
-                      Report review
-                    </button>
-                  )}
-                </article>
-              ))}
-            </div>
+                    <p className="text-sm text-slate-700 leading-relaxed">{rev.comment}</p>
+                    {rev.businessReply && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
+                        <p className="font-bold mb-0.5" style={{ color: primaryColor }}>{siteTitle} replied:</p>
+                        <p>{rev.businessReply}</p>
+                      </div>
+                    )}
+                    {user && !rev.flagged && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await flagPublicReview(rev.id, 'Reported by customer from storefront');
+                          onReviewFlagged(rev.id);
+                        }}
+                        className="text-[11px] font-semibold text-slate-400 hover:text-red-600 cursor-pointer"
+                      >
+                        Report review
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -5949,6 +6198,182 @@ export function StorefrontDetailView({
             </div>
           );
         })(),
+        document.body,
+      )}
+
+      {/* Verified Review Modal */}
+      {reviewModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Write a verified review"
+        >
+          <div
+            className="fixed inset-0 bg-[#0b1526]/55 backdrop-blur-[2px]"
+            onClick={() => setReviewModalOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1" style={{ color: accent }}>
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Verified Visit Review
+                </p>
+                <h3 className={`${fontCls} text-lg font-extrabold`} style={{ color: primaryColor }}>
+                  Rate {siteTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewModalOpen(false)}
+                aria-label="Close review dialog"
+                className="p-2 rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5">
+              {reviewSubmitted ? (
+                <div className="text-center space-y-3 py-4">
+                  <CheckCircle2 className="w-12 h-12 text-[#006e51] mx-auto" />
+                  <h4 className={`${fontCls} text-xl font-extrabold`} style={{ color: primaryColor }}>
+                    Thank you for your review!
+                  </h4>
+                  <p className="text-sm text-slate-600">
+                    Your verified {reviewRating}-star review for {verifiedVisit?.serviceName} is now live on {siteTitle}&apos;s page.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewModalOpen(false);
+                      switchTab('reviews');
+                    }}
+                    className={`px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer ${btnRadius}`}
+                    style={{ backgroundColor: accent }}
+                  >
+                    View reviews
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Visit or order code
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Enter your completed queue ticket (<span className="font-mono">SS-</span>), booking (<span className="font-mono">BK-</span>), or order (<span className="font-mono">OR-</span>) code.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={reviewCodeInput}
+                        onChange={(e) => setReviewCodeInput(e.target.value.toUpperCase())}
+                        placeholder="e.g. SS-ABC123"
+                        className="flex-1 px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={reviewVerifying || !reviewCodeInput.trim()}
+                        onClick={() => void verifyReviewCode(reviewCodeInput)}
+                        className={`px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${btnRadius}`}
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        {reviewVerifying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        Verify
+                      </button>
+                    </div>
+                    {reviewVerifyError && (
+                      <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                        {reviewVerifyError}
+                      </p>
+                    )}
+                    {verifiedVisit && (
+                      <div className="flex items-start gap-2 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-2.5 text-xs text-[#006e51]">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold">Verified {verifiedVisit.code}</p>
+                          <p className="text-emerald-900/80">
+                            {verifiedVisit.serviceName} · {verifiedVisit.branchName}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {verifiedVisit && (
+                    <form onSubmit={(e) => void handleSubmitVerifiedReview(e)} className="space-y-4 border-t border-slate-100 pt-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700">Your rating</label>
+                        <div className="flex items-center gap-1.5">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRating(star)}
+                              aria-label={`Rate ${star} star${star === 1 ? '' : 's'}`}
+                              className="p-1 cursor-pointer transition-transform hover:scale-110"
+                            >
+                              <Star
+                                className={`w-7 h-7 ${
+                                  star <= reviewRating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-200'
+                                }`}
+                              />
+                            </button>
+                          ))}
+                          <span className="ml-2 text-xs font-bold text-slate-600">{reviewRating} / 5</span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-xs font-bold text-slate-700">Your name (optional)</label>
+                        <input
+                          type="text"
+                          value={reviewAuthor}
+                          onChange={(e) => setReviewAuthor(e.target.value)}
+                          placeholder="Verified guest"
+                          maxLength={80}
+                          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-xs font-bold text-slate-700">Share your experience</label>
+                        <textarea
+                          value={reviewComment}
+                          onChange={(e) => setReviewComment(e.target.value)}
+                          rows={3}
+                          maxLength={600}
+                          placeholder="What did you love about your visit?"
+                          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white resize-none"
+                        />
+                      </div>
+
+                      {reviewSubmitError && (
+                        <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                          {reviewSubmitError}
+                        </p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className={`w-full py-3 text-xs font-extrabold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer inline-flex items-center justify-center gap-2 ${btnRadius}`}
+                        style={{ backgroundColor: accent }}
+                      >
+                        {reviewSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {reviewSubmitting ? 'Publishing review...' : 'Submit Verified Review'}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>,
         document.body,
       )}
     </div>

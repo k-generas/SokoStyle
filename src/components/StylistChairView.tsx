@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Lock,
   MessageCircle,
   Play,
@@ -11,6 +13,7 @@ import {
   Ticket,
   UserCheck,
   UserX,
+  X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { formatRwf } from '../data/templates';
@@ -21,6 +24,7 @@ import {
 } from '../lib/operationsService';
 import {
   createQuickBlock,
+  toBusinessSlug,
   updateAppointmentStatus,
   updateQueueTicketStatus,
 } from '../lib/platformService';
@@ -29,6 +33,7 @@ import {
   buildQueueWhatsAppMessage,
   buildWhatsAppShareUrl,
 } from '../lib/whatsappUtils';
+import { buildBusinessReviewUrl, buildReviewWhatsAppUrl } from '../lib/reviewLinks';
 import type {
   AppointmentRecord,
   BranchRecord,
@@ -90,6 +95,13 @@ export function StylistChairView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reviewPrompt, setReviewPrompt] = useState<{
+    code: string;
+    customerName: string;
+    customerPhone?: string;
+    serviceName: string;
+  } | null>(null);
+  const [copiedPromptCode, setCopiedPromptCode] = useState(false);
 
   // Quick-Block state
   const activeBranches = useMemo(
@@ -208,6 +220,15 @@ export function StylistChairView({
       await updateQueueTicketStatus(user, business.id, ticket, next, myDisplayName);
       await onRefresh();
       flash(`${ticket.ticketCode} marked ${next.replace('_', ' ')}.`);
+      if (next === 'completed') {
+        setCopiedPromptCode(false);
+        setReviewPrompt({
+          code: ticket.ticketCode,
+          customerName: ticket.customerName,
+          customerPhone: ticket.customerPhone,
+          serviceName: ticket.serviceName,
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update ticket.');
     } finally {
@@ -225,6 +246,15 @@ export function StylistChairView({
       await updateAppointmentStatus(user, business.id, apt, next);
       await onRefresh();
       flash(`${apt.bookingCode} marked ${next.replace('_', ' ')}.`);
+      if (next === 'completed' && apt.serviceId !== 'quick_block') {
+        setCopiedPromptCode(false);
+        setReviewPrompt({
+          code: apt.bookingCode,
+          customerName: apt.customerName,
+          customerPhone: apt.customerPhone,
+          serviceName: apt.serviceName,
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update appointment.');
     } finally {
@@ -335,6 +365,75 @@ export function StylistChairView({
           <span>{notice}</span>
         </div>
       )}
+
+      {reviewPrompt && (() => {
+        const promptUrl = buildBusinessReviewUrl(
+          {
+            slug: toBusinessSlug(business.name, business.id),
+            customDomain: business.customDomain,
+            customDomainStatus: business.customDomainStatus,
+          },
+          reviewPrompt.code,
+        );
+        const promptWaUrl = buildReviewWhatsAppUrl(reviewPrompt.customerPhone, {
+          businessName: business.name,
+          reviewUrl: promptUrl,
+          customerName: reviewPrompt.customerName,
+          serviceName: reviewPrompt.serviceName,
+          code: reviewPrompt.code,
+        });
+        return (
+          <div className="rounded-2xl bg-[#ecfdf5] border border-[#a7f3d0] p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="text-xs font-extrabold text-[#006e51]">
+                  Ask {reviewPrompt.customerName} for a verified review
+                </p>
+                <p className="text-[11px] text-emerald-900/80">
+                  {reviewPrompt.serviceName} · <span className="font-mono">{reviewPrompt.code}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewPrompt(null)}
+                aria-label="Dismiss review invite"
+                className="p-1 text-emerald-800/70 hover:text-emerald-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {promptWaUrl && (
+                <a
+                  href={promptWaUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#006e51] hover:bg-[#005a42] text-white text-xs font-bold"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Send review link via WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(promptUrl);
+                    setCopiedPromptCode(true);
+                    window.setTimeout(() => setCopiedPromptCode(false), 2000);
+                  } catch {
+                    setCopiedPromptCode(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 text-xs font-bold text-[#006e51] cursor-pointer"
+              >
+                {copiedPromptCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedPromptCode ? 'Link copied' : 'Copy review link'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Inline Quick-Block Drawer */}
       {qbOpen && (

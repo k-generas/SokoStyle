@@ -777,6 +777,9 @@ export function CustomerPortalView({
             prev.map((item) => (item.id === reviewId ? { ...item, flagged: true } : item)),
           )
         }
+        onReviewCreated={(rev) =>
+          setStoreReviews((prev) => [rev, ...prev.filter((item) => item.id !== rev.id)])
+        }
       />
     );
   }
@@ -1320,6 +1323,9 @@ export function CustomerPortalView({
               setStoreReviews((prev) =>
                 prev.map((item) => (item.id === reviewId ? { ...item, flagged: true } : item)),
               )
+            }
+            onReviewCreated={(rev) =>
+              setStoreReviews((prev) => [rev, ...prev.filter((item) => item.id !== rev.id)])
             }
           />
         )}
