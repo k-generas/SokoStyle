@@ -16,11 +16,13 @@ import {
   loadCampaigns,
   updateCampaignStatus,
 } from '../lib/commerceService';
+import { loadSeoEvents } from '../lib/seoService';
 import type { BusinessBundle } from '../lib/firestoreService';
 import type {
   BusinessRecord,
   BusinessRole,
   MarketingCampaignRecord,
+  SeoEventRecord,
 } from '../types/sokostyle';
 
 interface GrowthAnalyticsViewProps {
@@ -38,6 +40,7 @@ export function GrowthAnalyticsView({
 }: GrowthAnalyticsViewProps) {
   const [subTab, setSubTab] = useState<'analytics' | 'loyalty' | 'campaigns'>('analytics');
   const [campaigns, setCampaigns] = useState<MarketingCampaignRecord[]>([]);
+  const [seoEvents, setSeoEvents] = useState<SeoEventRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,9 +62,16 @@ export function GrowthAnalyticsView({
   };
 
   useEffect(() => {
+    let active = true;
+    void loadSeoEvents(business.id).then((rows) => {
+      if (active) setSeoEvents(rows);
+    });
     if (canEditCampaigns || activeRole === 'branch_manager') {
       void reloadCampaigns();
     }
+    return () => {
+      active = false;
+    };
   }, [business.id, canEditCampaigns, activeRole]);
 
   // Real Analytics derived straight from Firestore bundle
@@ -109,6 +119,15 @@ export function GrowthAnalyticsView({
     const retentionPct =
       bundle.customers.length > 0 ? Math.round((repeatCustomers / bundle.customers.length) * 100) : 0;
 
+    const storefrontVisits = seoEvents.filter((e) => e.eventType === 'landing_view').length;
+    const productViews = seoEvents.filter((e) => e.eventType === 'product_view').length;
+    const whatsappInquiries = seoEvents.filter((e) => e.eventType === 'enquiry_click');
+    const inquiryByProduct = new Map<string, number>();
+    for (const ev of whatsappInquiries) {
+      if (!ev.itemName) continue;
+      inquiryByProduct.set(ev.itemName, (inquiryByProduct.get(ev.itemName) ?? 0) + 1);
+    }
+
     return {
       totalRevenue,
       topServices: Array.from(byService.entries()).sort((a, b) => b[1].revenue - a[1].revenue).slice(0, 6),
@@ -120,8 +139,14 @@ export function GrowthAnalyticsView({
       noShowRate,
       retentionPct,
       repeatCustomers,
+      storefrontVisits,
+      productViews,
+      whatsappInquiriesCount: whatsappInquiries.length,
+      topInquiredProducts: Array.from(inquiryByProduct.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6),
     };
-  }, [bundle, business.name]);
+  }, [bundle, business.name, seoEvents]);
 
   // Real Loyalty Tiers from actual customer visit & spend history
   const loyalty = useMemo(() => {
@@ -233,6 +258,40 @@ export function GrowthAnalyticsView({
               <p className="text-[11px] text-slate-500">recorded paid ledger</p>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Storefront Visits</p>
+              <p className="font-display text-2xl font-extrabold text-[#0b1526] mt-1 tabular-nums">{analytics.storefrontVisits}</p>
+              <p className="text-[11px] text-slate-500">recent public views</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Product Views</p>
+              <p className="font-display text-2xl font-extrabold text-[#0b1526] mt-1 tabular-nums">{analytics.productViews}</p>
+              <p className="text-[11px] text-slate-500">quick-view opens</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">WhatsApp Inquiries</p>
+              <p className="font-display text-2xl font-extrabold text-[#006e51] mt-1 tabular-nums">{analytics.whatsappInquiriesCount}</p>
+              <p className="text-[11px] text-slate-500">price &amp; order messages started</p>
+            </div>
+          </div>
+
+          {analytics.topInquiredProducts.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
+              <h2 className="font-display text-sm font-extrabold text-[#0b1526] inline-flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-[#006e51]" /> Top Inquired Products (WhatsApp)
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {analytics.topInquiredProducts.map(([prodName, count]) => (
+                  <div key={prodName} className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 text-xs font-semibold">
+                    <span className="truncate pr-2 text-[#0b1526]">{prodName}</span>
+                    <span className="font-mono text-[#006e51] tabular-nums">{count} {count === 1 ? 'inquiry' : 'inquiries'}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">

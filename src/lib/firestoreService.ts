@@ -288,7 +288,12 @@ export async function createBusinessDraft(
   input: {
     name: string;
     category: BusinessCategory;
+    businessSubcategory?: string;
+    businessStructure?: NonNullable<BusinessRecord['businessStructure']>;
+    offeringsMode?: NonNullable<BusinessRecord['offeringsMode']>;
+    locationMeta?: NonNullable<BusinessRecord['locationMeta']>;
     phone: string;
+    whatsappPhone?: string;
     email?: string;
     description?: string;
     website?: string;
@@ -308,9 +313,16 @@ export async function createBusinessDraft(
       ownerId: user.uid,
       name: input.name.trim().slice(0, 120),
       category: input.category,
+      ...(input.businessSubcategory?.trim()
+        ? { businessSubcategory: input.businessSubcategory.trim().slice(0, 60) }
+        : {}),
+      ...(input.businessStructure ? { businessStructure: input.businessStructure } : {}),
+      ...(input.offeringsMode ? { offeringsMode: input.offeringsMode } : {}),
+      ...(input.locationMeta ? { locationMeta: input.locationMeta } : {}),
       status: 'setup' as BusinessStatus,
       description: (input.description ?? '').trim().slice(0, 600),
       phone: input.phone.trim().slice(0, 40),
+      ...(input.whatsappPhone?.trim() ? { whatsappPhone: input.whatsappPhone.trim().slice(0, 40) } : {}),
       email: (input.email ?? user.email ?? '').trim().slice(0, 160),
       country: 'Rwanda',
       currency: 'RWF',
@@ -406,6 +418,10 @@ export async function updateBusinessIdentity(
   updates: Partial<{
     name: string;
     category: BusinessCategory;
+    businessSubcategory: string;
+    businessStructure: NonNullable<BusinessRecord['businessStructure']>;
+    offeringsMode: NonNullable<BusinessRecord['offeringsMode']>;
+    locationMeta: NonNullable<BusinessRecord['locationMeta']>;
     status: BusinessStatus;
     description: string;
     phone: string;
@@ -446,6 +462,7 @@ export async function updateBusinessIdentity(
   const path = `businesses/${business.id}`;
   const MAX_STRING_LEN: Record<string, number> = {
     name: 120,
+    businessSubcategory: 60,
     planBillingNote: 300,
     description: 600,
     phone: 40,

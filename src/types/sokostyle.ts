@@ -8,6 +8,19 @@ export type BusinessCategory =
   | 'spa'
   | 'other';
 
+export type BusinessStructure = 'independent' | 'single_branch' | 'multi_branch';
+
+export type OfferingsMode = 'services' | 'products' | 'both';
+
+export interface BusinessLocationMeta {
+  province?: string;
+  district?: string;
+  sector?: string;
+  cell?: string;
+  village?: string;
+  landmark?: string;
+}
+
 export type BusinessStatus =
   | 'setup'
   | 'active'
@@ -316,6 +329,10 @@ export interface BusinessRecord {
   ownerId: string;
   name: string;
   category: BusinessCategory;
+  businessSubcategory?: string;
+  businessStructure?: BusinessStructure;
+  offeringsMode?: OfferingsMode;
+  locationMeta?: BusinessLocationMeta;
   status: BusinessStatus;
   planId?: PlanId;
   planStatus?: PlanStatus;

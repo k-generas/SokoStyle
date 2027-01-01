@@ -25,6 +25,8 @@ import type {
   BusinessCategory,
   BusinessRecord,
   BusinessStatus,
+  BusinessStructure,
+  OfferingsMode,
   CustomerIdentification,
   EntryMethod,
   LockableConfigKey,
@@ -72,6 +74,12 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
   // Identity state
   const [bizName, setBizName] = useState(business.name);
   const [bizCategory, setBizCategory] = useState<BusinessCategory>(business.category);
+  const [bizStructure, setBizStructure] = useState<BusinessStructure>(
+    business.businessStructure ?? 'single_branch',
+  );
+  const [bizOfferings, setBizOfferings] = useState<OfferingsMode>(
+    business.offeringsMode ?? 'both',
+  );
   const [bizStatus, setBizStatus] = useState<BusinessStatus>(business.status);
   const [bizPhone, setBizPhone] = useState(business.phone);
   const [bizEmail, setBizEmail] = useState(business.email ?? '');
@@ -117,6 +125,8 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
   useEffect(() => {
     setBizName(business.name);
     setBizCategory(business.category);
+    setBizStructure(business.businessStructure ?? 'single_branch');
+    setBizOfferings(business.offeringsMode ?? 'both');
     setBizStatus(business.status);
     setBizPhone(business.phone);
     setBizEmail(business.email ?? '');
@@ -170,6 +180,8 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
         {
           name: bizName,
           category: bizCategory,
+          businessStructure: bizStructure,
+          offeringsMode: bizOfferings,
           status: bizStatus,
           phone: bizPhone,
           email: bizEmail,
@@ -465,6 +477,32 @@ export function OperationsView({ user, business, onRefresh, initialTab }: Operat
                   {BUSINESS_CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>{c.label}</option>
                   ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Business structure</span>
+                <select
+                  value={bizStructure}
+                  onChange={(e) => setBizStructure(e.target.value as BusinessStructure)}
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg bg-white"
+                >
+                  <option value="independent">Independent professional (solo)</option>
+                  <option value="single_branch">Single-location business</option>
+                  <option value="multi_branch">Multiple-branch business</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-neutral-700">Enabled offerings / modules</span>
+                <select
+                  value={bizOfferings}
+                  onChange={(e) => setBizOfferings(e.target.value as OfferingsMode)}
+                  className="mt-1.5 w-full px-3.5 py-2.5 text-sm border border-neutral-300 rounded-lg bg-white"
+                >
+                  <option value="services">Services only (booking &amp; queue)</option>
+                  <option value="products">Physical products only (WhatsApp shop)</option>
+                  <option value="both">Both services &amp; products</option>
                 </select>
               </label>
 

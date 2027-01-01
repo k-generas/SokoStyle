@@ -589,6 +589,11 @@ export function StorefrontDetailView({
   const openProductQuickView = (prod: PublicBusinessProductSummary) => {
     setSelectedProductDetail(prod);
     setSelectedProductVariant(prod.variants?.[0] ?? '');
+    trackSeoEvent(business.businessId, 'product_view', {
+      pagePath: '/products',
+      itemId: prod.id,
+      itemName: prod.name,
+    });
   };
 
   const filteredProducts = useMemo(() => {
@@ -1346,6 +1351,13 @@ export function StorefrontDetailView({
                     href={waProductUrl}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() =>
+                      trackSeoEvent(business.businessId, 'enquiry_click', {
+                        pagePath: '/products',
+                        itemId: prod.id,
+                        itemName: prod.name,
+                      })
+                    }
                     className={`h-9 px-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity ${btnRadius}`}
                     style={{ backgroundColor: accent, color: accentTextColor }}
                   >
@@ -1462,6 +1474,13 @@ export function StorefrontDetailView({
                   href={waProductUrl}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() =>
+                    trackSeoEvent(business.businessId, 'enquiry_click', {
+                      pagePath: '/products',
+                      itemId: prod.id,
+                      itemName: prod.name,
+                    })
+                  }
                   className={`flex-1 h-9 px-2.5 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap ${btnRadius}`}
                   style={{ backgroundColor: accent, color: accentTextColor }}
                 >
@@ -5641,6 +5660,13 @@ export function StorefrontDetailView({
                             href={waModalUrl}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() =>
+                              trackSeoEvent(business.businessId, 'enquiry_click', {
+                                pagePath: '/products',
+                                itemId: prod.id,
+                                itemName: prod.name,
+                              })
+                            }
                             className={`flex-1 h-11 px-4 text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity ${btnRadius}`}
                             style={{ backgroundColor: accent, color: accentTextColor }}
                           >

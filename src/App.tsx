@@ -1575,9 +1575,24 @@ function SokoStyleWorkspace() {
       : activeMembership?.role ?? 'staff'
     : 'owner';
 
-  const visibleNavItems = NAV_ITEMS.filter(
-    (item) => !item.roles || newBusinessMode || item.roles.includes(activeRole),
-  );
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.roles && !newBusinessMode && !item.roles.includes(activeRole)) return false;
+    if (!activeBusiness || newBusinessMode) return true;
+    const offerings = activeBusiness.offeringsMode;
+    const structure = activeBusiness.businessStructure;
+    // Conditional module activation (legacy businesses without these fields keep full navigation)
+    if (offerings === 'products' && ['my_chair', 'queue', 'bookings', 'services'].includes(item.id)) {
+      return false;
+    }
+    if (offerings === 'services' && ['products', 'orders', 'inventory'].includes(item.id)) {
+      return false;
+    }
+    if (structure === 'independent') {
+      if (item.id === 'team' && bundle.members.length <= 1) return false;
+      if (item.id === 'branches' && bundle.branches.length <= 1) return false;
+    }
+    return true;
+  });
 
   const validationIssues = activeBusiness
     ? validateConfiguration(
@@ -2087,6 +2102,7 @@ function SokoStyleWorkspace() {
                 setNewBusinessMode(false);
                 await refreshWorkspace(bizId);
               }}
+              onPublishToDirectory={(biz) => handlePublishToDirectory(biz)}
               onComplete={() => setTab('overview')}
             />
           ) : activeBusiness && tab === 'overview' ? (

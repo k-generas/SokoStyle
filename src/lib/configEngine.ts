@@ -208,7 +208,10 @@ export function validateConfiguration(
     });
   }
 
-  if (business.config.queue.enabled && business.config.entryMethods.length === 0) {
+  const offersServices = business.offeringsMode !== 'products';
+  const isIndependent = business.businessStructure === 'independent';
+
+  if (offersServices && business.config.queue.enabled && business.config.entryMethods.length === 0) {
     issues.push({
       id: 'biz-queue-entry',
       severity: 'error',
@@ -219,7 +222,7 @@ export function validateConfiguration(
     });
   }
 
-  if (business.config.appointments.mode !== 'disabled' && activeServices.length === 0) {
+  if (offersServices && business.config.appointments.mode !== 'disabled' && activeServices.length === 0) {
     issues.push({
       id: 'biz-appt-services',
       severity: 'error',
@@ -230,7 +233,7 @@ export function validateConfiguration(
     });
   }
 
-  if (business.config.queue.enabled && business.config.queue.assignmentControl === 'automatic' && activeMembers.length === 0) {
+  if (!isIndependent && offersServices && business.config.queue.enabled && business.config.queue.assignmentControl === 'automatic' && activeMembers.length === 0) {
     issues.push({
       id: 'biz-staff-alloc',
       severity: 'warning',
@@ -268,7 +271,7 @@ export function validateConfiguration(
       });
     }
 
-    if (eff.queue.enabled && eff.entryMethods.length === 0) {
+    if (offersServices && eff.queue.enabled && eff.entryMethods.length === 0) {
       issues.push({
         id: `br-entry-${branch.id}`,
         severity: 'error',
@@ -280,7 +283,7 @@ export function validateConfiguration(
     }
 
     const branchStaff = activeMembers.filter((m) => m.branchIds.includes(branch.id));
-    if (branch.status === 'active' && branchStaff.length === 0) {
+    if (!isIndependent && branch.status === 'active' && branchStaff.length === 0) {
       issues.push({
         id: `br-staff-${branch.id}`,
         severity: 'warning',

@@ -334,14 +334,14 @@ export function OwnerOverviewView({
     if (!business.onboardingCompleted && canManageStorefront) {
       list.push({
         id: 'rem-onboarding',
-        title: `Finish studio setup (Step ${business.onboardingStep}/8)`,
-        detail: 'Complete branch rules, services, and staff profiles to go fully live.',
+        title: `Finish studio setup (Step ${Math.min(12, business.onboardingStep || 1)}/12)`,
+        detail: 'Complete your profile, catalog, template, and publish checklist to go live.',
         tone: 'amber',
         actionLabel: 'Resume',
         target: 'onboarding',
       });
     }
-    if (stats.pendingAppointments > 0 && activeRole !== 'accountant') {
+    if (stats.pendingAppointments > 0 && activeRole !== 'accountant' && business.offeringsMode !== 'products') {
       list.push({
         id: 'rem-appts',
         title: `${stats.pendingAppointments} pending booking${stats.pendingAppointments > 1 ? 's' : ''} awaiting confirmation`,
@@ -374,7 +374,7 @@ export function OwnerOverviewView({
         target: 'inventory',
       });
     }
-    if (stats.activeServicesCount === 0 && canManageOps) {
+    if (stats.activeServicesCount === 0 && canManageOps && business.offeringsMode !== 'products') {
       list.push({
         id: 'rem-services',
         title: 'Add your first bookable service',
@@ -382,6 +382,16 @@ export function OwnerOverviewView({
         tone: 'slate',
         actionLabel: 'Add service',
         target: 'services',
+      });
+    }
+    if (stats.activeProductsCount === 0 && canViewCommerce && (business.offeringsMode === 'products' || business.offeringsMode === 'both')) {
+      list.push({
+        id: 'rem-products',
+        title: 'Add your first shop product',
+        detail: 'List products so customers can browse and ask prices directly on WhatsApp.',
+        tone: 'slate',
+        actionLabel: 'Add product',
+        target: 'products',
       });
     }
     return list;

@@ -238,7 +238,8 @@ service cloud.firestore {
           'config', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'name', 'category', 'status', 'planId', 'planStatus', 'planBillingNote',
+          'ownerId', 'name', 'category', 'businessSubcategory', 'businessStructure', 'offeringsMode',
+          'locationMeta', 'status', 'planId', 'planStatus', 'planBillingNote',
           'description', 'phone',
           'whatsappPhone', 'email', 'country', 'currency', 'timezone', 'website',
           'logoUrl', 'coverImageUrl', 'brandColor', 'customDomain',
@@ -254,6 +255,10 @@ service cloud.firestore {
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
         && data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other']
+        && isOptString(data, 'businessSubcategory', 60)
+        && (!('businessStructure' in data) || data.businessStructure in ['independent', 'single_branch', 'multi_branch'])
+        && (!('offeringsMode' in data) || data.offeringsMode in ['services', 'products', 'both'])
+        && (!('locationMeta' in data) || data.locationMeta is map)
         && data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived']
         && (!('planId' in data) || data.planId in ['free', 'starter', 'growth', 'multi_branch'])
         && (!('planStatus' in data) || data.planStatus in ['active', 'trial', 'pending_payment', 'past_due'])
@@ -295,7 +300,7 @@ service cloud.firestore {
         && data.templateId is string && data.templateId.size() <= 80 && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.templateVersion is int && data.templateVersion >= 1
         && data.configVersion is int && data.configVersion >= 1
-        && data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 8
+        && data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 12
         && data.onboardingCompleted is bool
         && data.config is map
         && data.createdAt is timestamp
@@ -307,6 +312,10 @@ service cloud.firestore {
         && (!('createdAt' in changed))
         && (!('name' in changed) || (data.name is string && data.name.size() >= 2 && data.name.size() <= 120))
         && (!('category' in changed) || data.category in ['barbershop', 'hair_salon', 'beauty_salon', 'nail_studio', 'spa', 'other'])
+        && (!('businessSubcategory' in changed) || isOptString(data, 'businessSubcategory', 60))
+        && (!('businessStructure' in changed) || data.businessStructure in ['independent', 'single_branch', 'multi_branch'])
+        && (!('offeringsMode' in changed) || data.offeringsMode in ['services', 'products', 'both'])
+        && (!('locationMeta' in changed) || data.locationMeta is map)
         && (!('status' in changed) || data.status in ['setup', 'active', 'temporarily_closed', 'suspended', 'archived'])
         && (!('planId' in changed) || data.planId in ['free', 'starter', 'growth', 'multi_branch'])
         && (!('planStatus' in changed) || data.planStatus in ['active', 'trial', 'pending_payment', 'past_due'])
@@ -348,7 +357,7 @@ service cloud.firestore {
         && (!('templateId' in changed) || (data.templateId is string && data.templateId.size() <= 80 && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')))
         && (!('templateVersion' in changed) || (data.templateVersion is int && data.templateVersion >= 1))
         && (!('configVersion' in changed) || (data.configVersion is int && data.configVersion >= 1))
-        && (!('onboardingStep' in changed) || (data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 8))
+        && (!('onboardingStep' in changed) || (data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 12))
         && (!('onboardingCompleted' in changed) || data.onboardingCompleted is bool)
         && (!('config' in changed) || data.config is map)
         && data.updatedAt is timestamp;
