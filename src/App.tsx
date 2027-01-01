@@ -516,7 +516,6 @@ function SokoStyleWorkspace() {
   const [newBusinessMode, setNewBusinessMode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
   const [supportSubject, setSupportSubject] = useState('');
@@ -1234,47 +1233,24 @@ function SokoStyleWorkspace() {
           <div className="shrink-0">
             <SokoLogo />
           </div>
-          <div className="relative flex items-center gap-2 sm:gap-3 shrink-0">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => navigate('/admin', 'admin')}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#fbbf24] bg-[#0b1526] rounded-xl hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
-                title="Open Super Admin Suite"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">Admin</span>
-                <span className="hidden sm:inline">Admin Suite</span>
-              </button>
-            )}
+          <div className="relative flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setAccountMenuOpen((o) => !o)}
-              className="flex items-center gap-2 pl-1.5 pr-1 py-1 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-slate-100 hover:ring-[#006e51]/40 shadow-xs transition-all cursor-pointer"
               aria-label="Open account menu"
               aria-expanded={accountMenuOpen}
             >
-              <div className="hidden sm:block text-right leading-tight">
-                <p className="text-xs font-extrabold text-[#0b1526] truncate max-w-[140px]">
-                  {hubDisplayName}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500 truncate max-w-[140px]">
-                  {isAdmin ? 'Super Admin' : 'Personal account'}
-                </p>
-              </div>
-              <div className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-white shadow-xs">
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={hubDisplayName}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  hubInitials
-                )}
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              {user.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={hubDisplayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                hubInitials
+              )}
             </button>
 
             {accountMenuOpen && (
@@ -1453,24 +1429,133 @@ function SokoStyleWorkspace() {
       },
     ];
 
+    const accountDisplayName =
+      user.displayName ||
+      (isPhoneAliasEmail(user.email)
+        ? `+${user.email?.split('@')[0] ?? ''}`
+        : user.email?.split('@')[0] ?? 'Owner');
+    const accountInitials =
+      accountDisplayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((s) => s[0]?.toUpperCase() ?? '')
+        .join('') || 'SS';
+
     return (
       <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] pb-32 md:pb-8">
         <header className="h-[68px] bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
           <button
             type="button"
             onClick={() => navigate('/', 'hub')}
-            className="cursor-pointer"
+            className="cursor-pointer shrink-0"
           >
             <SokoLogo />
           </button>
-          <button
-            type="button"
-            onClick={() => void signOut(auth)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign out
-          </button>
+          <div className="relative flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={() => setAccountMenuOpen((o) => !o)}
+              className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-slate-100 hover:ring-[#006e51]/40 shadow-xs transition-all cursor-pointer"
+              aria-label="Open account menu"
+              aria-expanded={accountMenuOpen}
+            >
+              {user.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={accountDisplayName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                accountInitials
+              )}
+            </button>
+
+            {accountMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setAccountMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-[54px] z-40 w-[260px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-100">
+                    <p className="text-xs font-extrabold text-[#0b1526] truncate">
+                      {accountDisplayName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {isPhoneAliasEmail(user.email)
+                        ? `+${user.email?.split('@')[0] ?? ''}`
+                        : user.email}
+                    </p>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="bg-[#0b1526] p-3 space-y-2">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#fbbf24]">
+                          Super Admin Suite
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-[#fbbf24] text-[#0b1526] text-[10px] font-extrabold uppercase">
+                          Active
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          navigate('/admin', 'admin');
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-[#fbbf24] cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>Super Admin Console</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="p-2 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigate('/', 'hub');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <LayoutGrid className="w-4 h-4 text-[#006e51]" />
+                      <span>Workspace Hub</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigate('/app', 'customer');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 text-slate-500" />
+                      <span>Customer App</span>
+                    </button>
+                  </div>
+
+                  <div className="p-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        void signOut(auth);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
         </header>
         <AccountSecurityView
           user={user}
@@ -1943,12 +2028,12 @@ function SokoStyleWorkspace() {
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-[68px] bg-white border-b border-slate-200 px-4 sm:px-7 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-[68px] bg-white border-b border-slate-200 px-3.5 sm:px-7 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-700 cursor-pointer"
+              className="lg:hidden p-2 -ml-2 text-slate-700 cursor-pointer shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
@@ -1956,7 +2041,7 @@ function SokoStyleWorkspace() {
 
             {/* Compact Business Switcher Pill */}
             {businesses.length > 0 && (
-              <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl border border-slate-200 bg-white max-w-[260px]">
+              <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl border border-slate-200 bg-white min-w-0 max-w-full sm:max-w-[260px] overflow-hidden">
                 <div className="w-7 h-7 rounded-lg bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0">
                   {(activeBusiness?.name ?? 'S').slice(0, 2).toUpperCase()}
                 </div>
@@ -1972,7 +2057,7 @@ function SokoStyleWorkspace() {
                       void handleSelectBusiness(e.target.value);
                     }
                   }}
-                  className="bg-transparent text-xs font-extrabold text-[#0b1526] pr-1 focus:outline-none truncate cursor-pointer"
+                  className="bg-transparent text-xs font-extrabold text-[#0b1526] pr-1 focus:outline-none truncate cursor-pointer min-w-0 flex-1"
                 >
                   {businesses.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -1987,7 +2072,7 @@ function SokoStyleWorkspace() {
               </div>
             )}
 
-            <div className="hidden xl:flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
+            <div className="hidden xl:flex items-center gap-1.5 text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
               <span>SokoStyle</span>
               <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
               <span>Workspace</span>
@@ -1996,151 +2081,15 @@ function SokoStyleWorkspace() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 relative">
-            {/* Live Action Bell */}
-            {activeBusiness && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifMenuOpen((o) => !o);
-                    setAccountMenuOpen(false);
-                  }}
-                  aria-label="Open live action alerts"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer ${
-                    totalActionAlerts > 0
-                      ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
-                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                  }`}
-                >
-                  <Bell className="w-4 h-4" />
-                  {totalActionAlerts > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-mono font-bold tabular-nums leading-none">
-                      {totalActionAlerts}
-                    </span>
-                  )}
-                </button>
-                {notifMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setNotifMenuOpen(false)}
-                    />
-                    <div className="absolute right-0 top-[50px] z-40 w-[280px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
-                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-[#0b1526]">Needs your attention</span>
-                        <span className="text-[11px] font-mono font-bold text-slate-400">
-                          {totalActionAlerts}
-                        </span>
-                      </div>
-                      <div className="p-2 space-y-1">
-                        {totalActionAlerts === 0 ? (
-                          <div className="px-3 py-5 text-center space-y-1">
-                            <CheckCircle2 className="w-6 h-6 text-[#006e51] mx-auto" />
-                            <p className="text-xs font-bold text-slate-800">All caught up</p>
-                            <p className="text-[11px] text-slate-500">
-                              No waiting walk-ins or pending bookings right now.
-                            </p>
-                          </div>
-                        ) : (
-                          <>
-                            {pendingApptsCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNotifMenuOpen(false);
-                                  setTab('bookings');
-                                }}
-                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-amber-50 text-left cursor-pointer"
-                              >
-                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
-                                  <CalendarClock className="w-4 h-4 text-amber-600 shrink-0" />
-                                  Pending appointments
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[11px] font-bold">
-                                  {pendingApptsCount}
-                                </span>
-                              </button>
-                            )}
-                            {waitingCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNotifMenuOpen(false);
-                                  setTab('queue');
-                                }}
-                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-emerald-50 text-left cursor-pointer"
-                              >
-                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
-                                  <Ticket className="w-4 h-4 text-[#006e51] shrink-0" />
-                                  Walk-in queue waiting
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-[#006e51] font-mono text-[11px] font-bold">
-                                  {waitingCount}
-                                </span>
-                              </button>
-                            )}
-                            {setupPendingCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNotifMenuOpen(false);
-                                  setTab('onboarding');
-                                }}
-                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-left cursor-pointer"
-                              >
-                                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
-                                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                                  Finish studio setup
-                                </span>
-                                <span className="text-[11px] font-mono font-bold text-slate-500">
-                                  {Math.min(12, activeBusiness?.onboardingStep || 1)}/12
-                                </span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountMenuOpen((o) => !o);
-                  setNotifMenuOpen(false);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#0b1526] text-[#fbbf24] text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-                title="Open Super Admin Suite menu"
-                aria-label="Open Super Admin Suite menu"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <MoreVertical className="w-3.5 h-3.5 opacity-80" />
-              </button>
-            )}
-
+          <div className="relative flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setAccountMenuOpen((o) => !o);
-                setNotifMenuOpen(false);
-              }}
-              className="flex items-center gap-2.5 pl-2 pr-1.5 py-1 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+              onClick={() => setAccountMenuOpen((o) => !o)}
+              className="relative w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 ring-2 ring-slate-100 hover:ring-[#006e51]/40 shadow-xs transition-all cursor-pointer"
+              aria-label="Open account menu"
               aria-expanded={accountMenuOpen}
             >
-              <div className="hidden sm:block text-right leading-tight">
-                <p className="text-xs font-extrabold text-[#0b1526] truncate max-w-[140px]">
-                  {displayName}
-                </p>
-                <p className="text-[11px] font-medium text-slate-500 truncate max-w-[140px]">
-                  {activeBusiness ? ROLE_META[activeRole]?.label ?? activeRole : 'Personal account'}
-                </p>
-              </div>
-              <div className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-white shadow-xs">
+              <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
@@ -2151,8 +2100,12 @@ function SokoStyleWorkspace() {
                 ) : (
                   initials
                 )}
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </span>
+              {activeBusiness && totalActionAlerts > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold leading-4 text-center ring-2 ring-white">
+                  {totalActionAlerts}
+                </span>
+              )}
             </button>
 
             {accountMenuOpen && (
@@ -2161,7 +2114,16 @@ function SokoStyleWorkspace() {
                   className="fixed inset-0 z-30"
                   onClick={() => setAccountMenuOpen(false)}
                 />
-                <div className="absolute right-0 top-[54px] z-40 w-[268px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                <div className="absolute right-0 top-[54px] z-40 w-[280px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-100">
+                    <p className="text-xs font-extrabold text-[#0b1526] truncate">
+                      {displayName}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500 truncate">
+                      {activeBusiness ? ROLE_META[activeRole]?.label ?? activeRole : 'Personal account'}
+                    </p>
+                  </div>
+
                   {isAdmin && (
                     <div className="bg-[#0b1526] p-3 space-y-2">
                       <div className="flex items-center justify-between px-1">
@@ -2183,6 +2145,74 @@ function SokoStyleWorkspace() {
                         <ShieldCheck className="w-4 h-4 shrink-0" />
                         <span>Super Admin Console</span>
                       </button>
+                    </div>
+                  )}
+
+                  {activeBusiness && totalActionAlerts > 0 && (
+                    <div className="p-2 bg-amber-50/60 border-b border-amber-100 space-y-1">
+                      <div className="flex items-center justify-between px-2 py-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-amber-800">
+                          <Bell className="w-3 h-3" />
+                          Needs your attention
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-amber-700">
+                          {totalActionAlerts}
+                        </span>
+                      </div>
+                      {pendingApptsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setTab('bookings');
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-amber-100/70 text-left cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                            <CalendarClock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                            Pending appointments
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-mono text-[10px] font-bold">
+                            {pendingApptsCount}
+                          </span>
+                        </button>
+                      )}
+                      {waitingCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setTab('queue');
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-amber-100/70 text-left cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                            <Ticket className="w-3.5 h-3.5 text-[#006e51] shrink-0" />
+                            Walk-in queue waiting
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-[#006e51] font-mono text-[10px] font-bold">
+                            {waitingCount}
+                          </span>
+                        </button>
+                      )}
+                      {setupPendingCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setTab('onboarding');
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-amber-100/70 text-left cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0b1526]">
+                            <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            Finish studio setup
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-slate-600">
+                            {Math.min(12, activeBusiness?.onboardingStep || 1)}/12
+                          </span>
+                        </button>
+                      )}
                     </div>
                   )}
 
