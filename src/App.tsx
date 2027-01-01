@@ -1216,37 +1216,163 @@ function SokoStyleWorkspace() {
           ]
         : []),
     ];
+    const hubDisplayName =
+      user.displayName ||
+      (isPhoneAliasEmail(user.email)
+        ? `+${user.email?.split('@')[0] ?? ''}`
+        : user.email?.split('@')[0] ?? 'Owner');
+    const hubInitials =
+      hubDisplayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((s) => s[0]?.toUpperCase() ?? '')
+        .join('') || 'SS';
     return (
       <div className="min-h-screen bg-[#f8fafc] text-[#0b1526] pb-32 md:pb-8">
-        <header className="h-[68px] bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <SokoLogo />
-          <div className="flex items-center gap-3">
+        <header className="h-[68px] bg-white border-b border-slate-200 px-3.5 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20">
+          <div className="shrink-0">
+            <SokoLogo />
+          </div>
+          <div className="relative flex items-center gap-2 sm:gap-3 shrink-0">
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => navigate('/admin', 'admin')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#fbbf24] bg-[#0b1526] rounded-lg hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#fbbf24] bg-[#0b1526] rounded-xl hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                title="Open Super Admin Suite"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Admin Suite
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Admin</span>
+                <span className="hidden sm:inline">Admin Suite</span>
               </button>
             )}
             <button
               type="button"
-              onClick={() => navigate('/account', 'account')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
+              onClick={() => setAccountMenuOpen((o) => !o)}
+              className="flex items-center gap-2 pl-1.5 pr-1 py-1 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+              aria-label="Open account menu"
+              aria-expanded={accountMenuOpen}
             >
-              <UserCog className="w-3.5 h-3.5" />
-              Account
+              <div className="hidden sm:block text-right leading-tight">
+                <p className="text-xs font-extrabold text-[#0b1526] truncate max-w-[140px]">
+                  {hubDisplayName}
+                </p>
+                <p className="text-[11px] font-medium text-slate-500 truncate max-w-[140px]">
+                  {isAdmin ? 'Super Admin' : 'Personal account'}
+                </p>
+              </div>
+              <div className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-white shadow-xs">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={hubDisplayName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  hubInitials
+                )}
+              </div>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </button>
-            <button
-              type="button"
-              onClick={() => void signOut(auth)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0b1526] cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign out
-            </button>
+
+            {accountMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setAccountMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-[54px] z-40 w-[260px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-100">
+                    <p className="text-xs font-extrabold text-[#0b1526] truncate">
+                      {hubDisplayName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {isPhoneAliasEmail(user.email)
+                        ? `+${user.email?.split('@')[0] ?? ''}`
+                        : user.email}
+                    </p>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="bg-[#0b1526] p-3 space-y-2">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#fbbf24]">
+                          Super Admin Suite
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-[#fbbf24] text-[#0b1526] text-[10px] font-extrabold uppercase">
+                          Active
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          navigate('/admin', 'admin');
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-[#fbbf24] cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>Super Admin Console</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="p-2 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigate('/account', 'account');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <UserCog className="w-4 h-4 text-slate-500" />
+                      <span>Profile &amp; Security</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigate('/app', 'customer');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 text-slate-500" />
+                      <span>Customer App</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setNewBusinessMode(true);
+                        setTab('onboarding');
+                        navigate('/business/new', 'business');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 text-slate-500" />
+                      <span>Register New Business</span>
+                    </button>
+                  </div>
+
+                  <div className="p-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        void signOut(auth);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </header>
         {workspaceError && (
@@ -2014,8 +2140,17 @@ function SokoStyleWorkspace() {
                   {activeBusiness ? ROLE_META[activeRole]?.label ?? activeRole : 'Personal account'}
                 </p>
               </div>
-              <div className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0">
-                {initials}
+              <div className="w-9 h-9 rounded-full bg-[#006e51] text-white font-display font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-white shadow-xs">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
               </div>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
